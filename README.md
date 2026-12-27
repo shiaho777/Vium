@@ -1,36 +1,28 @@
 # Vium
 
-**简体中文** · [English](README.en.md)　｜　[官网](https://shiaho.sbs/vium/) · [隐私政策](https://shiaho.sbs/vium/privacy/) · [反馈问题](https://github.com/shiaho777/Vium/issues)
+**简体中文** · [English](README.en.md)　｜　[官网](https://shiaho.sbs/vium/) · [使用指南](docs/guide.md) · [参与讨论](https://github.com/shiaho777/Vium/issues)
 
-Vium 是一款开源 Android 浏览器。打开就能用，无需注册。书签和浏览历史默认保存在设备上。换手机时，你可以带走一份加密备份，也可以选择让两台设备通过 Google Drive 同步。
+Vium 的目标是做一款现代、强大、支持**深度定制**的开源 Android 浏览器。
 
-Vium 复用 Chromium 的浏览器界面、标签页管理、书签和历史服务。网页由设备上的 **Android System WebView** 渲染，因此网页兼容性也会随系统 WebView 版本变化。
+单手浏览时，你可能希望把常用按钮放在拇指够得到的位置。查资料时，你可能更想把十几个标签页按任务排好，随时切回上次读到的地方。我们希望把这些选择交给你，从界面布局到操作方式，都能按自己的习惯来。
 
-| 新标签页的本地推荐 | 下载语言模型后离线翻译 | 同步与备份 |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/local-recommendations.png" width="220" alt="新标签页根据本机书签和最近访问推荐网页"> | <img src="docs/screenshots/translation.png" width="220" alt="离线将法语测试页译成中文，保留指定的法语段落"> | <img src="docs/screenshots/sync-and-backup.png" width="220" alt="设置中的文件备份、恢复和可选的 Google Drive 同步"> |
+**目前是基础版。** 我们先打通了从打开网页、切换标签页到恢复浏览会话的流程。上面这些定制体验是接下来要探索的方向。
 
-## 开始使用
+## 基础版做到了什么
 
-当前提供源码，尚未在 GitHub 发布 APK。默认构建面向 **Android 10 及以上的 ARM64 设备**，应用 ID 为 `vium.browser`。开发者可以按下方说明自行构建。
+Vium 复用 Chromium 的 Android 界面、标签页管理和浏览器服务，由 Android System WebView 渲染网页。浏览器通过统一的页面接口控制导航、接收页面状态和处理网站请求。这样，开发者可以单独改进标签页和工具栏的交互，不必同时改动渲染引擎。
 
-- 想**找回最近读过的网页**，可以开启「设置 → 本地个性化推荐」。新标签页会从本机书签和历史中挑选网页，你可以逐条隐藏。此功能默认关闭。
-- 想**翻译网页**，在普通标签页的菜单中选择「翻译」。Vium 优先使用系统翻译服务。在 Android 11 及以上，支持的语言还可按需下载 ML Kit 模型，下载后可离线翻译。
-- 想**让浏览资料留在本机**，保持同步关闭即可。使用搜索引擎、访问网站或下载翻译模型时，设备仍会连接相应服务。
+| 日常操作 | 已接入的能力 | 对应源码 |
+| --- | --- | --- |
+| 在多个页面之间切换 | 新建和切换标签页、前进后退、恢复上次的浏览会话 | [标签页管理](overlay/chrome/android/java/src/org/chromium/chrome/browser/tabmodel) · [会话存储](overlay/chrome/android/java/src/org/chromium/chrome/browser/app/tabmodel/BrowserTabSessionStorage.java) |
+| 阅读与浏览 | 地址栏导航、长按链接菜单、页内查找、页面翻译 | [页面接口](overlay/chrome/browser/engine/android/java/src/org/chromium/chrome/browser/engine/PageSession.java) · [翻译](overlay/chrome/browser/language/android/java/src/org/chromium/chrome/browser/translate) |
+| 与网站交互 | 网站权限、文件选择、上传和下载 | [WebView 适配](overlay/chrome/browser/engine/android/webview/java/src/org/chromium/chrome/browser/engine/webview) · [下载](overlay/chrome/browser/download/android) |
 
-## 备份、换机和同步
+当前提供源码，尚未在 GitHub 发布 APK。默认构建面向 **Android 10 及以上的 ARM64 设备**。网页兼容性会受到设备上 WebView 版本的影响。
 
-打开 **设置 → 同步与备份**。默认只选择书签和文件夹，浏览历史需要单独勾选。密码、Cookie、自动填充资料、打开的标签页和隐身会话都不进入存档。
+## 参与设计
 
-| 想做什么 | 操作 |
-| --- | --- |
-| 离线备份或换手机 | 选择「备份到文件」，设置至少 8 位的备份密码。把文件传到新设备，选择「从文件恢复」，输入原密码并核对合并预览。 |
-| 维护一份共享文件 | 选择「与已有文件同步」，通过系统文件选择器打开可读写的 Vium 存档。合并会更新该文件，建议另外保留一份备份。 |
-| 通过 Google Drive 同步 | 选择「与 Google Drive 同步」，授权后核对变更。在另一台设备选择同一 Google 账号，输入相同的备份密码。 |
-
-**请把备份密码与存档分开保管。** Vium 无法找回丢失的密码。Drive 同步需要 Google Play 服务，只请求 `drive.appdata` 权限，将加密存档放在 Vium 的应用专属目录中。它与 Chrome Sync 相互独立，无需自建同步服务器。
-
-「自动同步」和「双向同步删除」默认都关闭。启用后，Android 决定后台任务的运行时间。删除只会传播到已同步过的条目。如果两端给同一书签改了不同的名字，自动同步会暂停。重新选择原同步目标，核对预览并确认合并后，可以保留两个版本。
+你在手机上浏览网页时，最想改掉哪一步操作？欢迎在 [Issues](https://github.com/shiaho777/Vium/issues) 里描述当时的场景、现在需要怎么做，以及你希望怎样完成。一个具体的例子就能帮助我们判断哪些地方最值得开放定制。
 
 ## 从源码构建
 
@@ -74,9 +66,10 @@ gn gen out/vium --root-target=//chrome/android:chrome_public_apk --root-pattern=
 ninja -C out/vium chrome_public_apk
 ```
 
-输出位于 `out/vium/apks/Vium.apk`。自行签名的版本若要使用 Drive，同步客户端必须与应用 ID 和签名证书匹配。发布者可参考[签名与 OAuth 配置](overlay/vium/DRIVE.md)，普通用户无需创建 Google Cloud 项目。
+输出位于 `out/vium/apks/Vium.apk`，应用 ID 为 `vium.browser`。更多细节见[构建与迁移记录](overlay/vium/README.md)。
 
-## 测试与贡献
+<details>
+<summary>开发者测试命令</summary>
 
 在已构建的 Chromium 工作树中，使用与构建产物兼容的 JDK，把 `JSON_JAR` 设为本机 `org.json` JAR 的路径。以下测试使用两个独立资料库和内存中的 Drive 接口，可离线检查加密读写、双向同步、删除与冲突处理，无需账号或模拟器。
 
@@ -87,14 +80,13 @@ python3 vium/tools/test_sync.py out/vium --json-jar "$JSON_JAR"
 
 仅运行 Gradle 的 HTTPS 仪器测试时，才需要执行 `python3 "$VIUM/tools/test_tls.py" "$SRC"` 为本机回环地址生成测试证书。请勿提交生成的密钥。
 
-| 想了解的部分 | 从这里开始 |
-| --- | --- |
-| 页面会话与 WebView 适配 | [浏览器引擎接口](overlay/chrome/browser/engine/android) |
-| 书签、历史、推荐与同步 | [本地服务](overlay/chrome/android/webview/java/src/org/chromium/chrome/browser/local) |
-| 翻译、构建与测试工具 | [页面翻译](overlay/chrome/browser/language/android/java/src/org/chromium/chrome/browser/translate) · [构建工具](overlay/vium/tools) · [测试](overlay/vium/tests) |
-| Chromium 原有文件的改动 | [模块补丁](patches) · [源码还原工具](tools/apply.py) · [迁移记录](overlay/vium/README.md) |
+</details>
 
-欢迎提交 [Issue](https://github.com/shiaho777/Vium/issues) 或 Pull Request。报告网页兼容性问题时，请提供 Android 版本、WebView 版本、复现步骤和预期结果。请先移除截图和日志中的个人信息。贡献代码时，将新增文件按 Chromium 目录结构放入 `overlay/`，对原有文件的修改放入 `patches/`，并说明验证方式。
+## 贡献代码
+
+- **新增文件**按 Chromium 的目录结构放入 [overlay](overlay)。对上游已有文件的改动保存在 [patches](patches) 中，按模块拆分。
+- **提交 Pull Request** 时请描述改动前后的用户体验、测试环境和验证步骤。可参考[页面会话测试](overlay/vium/android/src/androidTest/java/org/chromium/chrome/browser/engine/testing/WebViewPageSessionCheck.java)和[本机测试](overlay/vium/tests)。
+- **报告兼容性问题**时请附上 Android 和 WebView 版本、复现步骤及预期结果。请先移除截图和日志中的个人信息。
 
 ## 许可
 

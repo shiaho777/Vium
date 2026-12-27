@@ -1,36 +1,28 @@
 # Vium
 
-[简体中文](README.md) · **English**　｜　[Website](https://shiaho.sbs/en/vium/) · [Privacy policy](https://shiaho.sbs/en/vium/privacy/) · [Report an issue](https://github.com/shiaho777/Vium/issues)
+[简体中文](README.md) · **English**　｜　[Website](https://shiaho.sbs/en/vium/) · [User guide](docs/guide.en.md) · [Join the discussion](https://github.com/shiaho777/Vium/issues)
 
-Vium is an open-source Android browser that works without an account. Bookmarks and history stay on your device by default. When you switch phones, you can take an encrypted backup with you or sync two devices through Google Drive.
+Vium is an open-source Android browser in early development. Our goal is a powerful, modern browser **you can shape around the way you browse**.
 
-Vium uses Chromium’s browser interface, tab management, bookmarks and history services. **Android System WebView** renders pages, so site compatibility can vary with the WebView version installed on your device.
+When you’re using one hand, you might want the controls you use most within reach of your thumb. When you’re researching a topic, you might want a dozen tabs arranged by task so you can pick up where you left off. We want you to decide how the interface, controls and tabs work together.
 
-| Local recommendations | Offline translation | Sync and backup |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/local-recommendations.png" width="220" alt="A new tab suggesting bookmarks and recently visited pages from this device"> | <img src="docs/screenshots/translation.png" width="220" alt="A French test page translated into Chinese offline, with one paragraph left in French"> | <img src="docs/screenshots/sync-and-backup.png" width="220" alt="Settings for file backups, restore and optional Google Drive sync"> |
+**This first build lays the foundation.** You can open pages, switch tabs and restore a browsing session. The customization ideas above are directions we’re exploring next.
 
-## Getting started
+## What works today
 
-Vium is available as source code. There is no APK on GitHub Releases yet. The default build targets **ARM64 devices running Android 10 or later** and uses the application ID `vium.browser`.
+Vium reuses Chromium’s Android interface, tab management and browser services. Android System WebView renders pages. A shared interface handles navigation, page state and website requests, so developers can change how tabs and toolbars behave independently of the rendering engine.
 
-- To **revisit a page**, turn on **Settings → Local recommendations**. New tabs suggest pages from your bookmarks and history on this device. You can hide individual suggestions. Recommendations are off by default.
-- To **translate a page**, open the menu in a regular tab and select **Translate**. Vium tries the system translation service first. On Android 11 and later, you can also download ML Kit models for supported languages and translate offline.
-- To **keep your profile local**, leave sync off. Searches, website visits and model downloads still connect to their respective services.
+| Task | Current capabilities | Source |
+| --- | --- | --- |
+| Work across tabs | Open and switch tabs, navigate back and forward, restore a browsing session | [Tab management](overlay/chrome/android/java/src/org/chromium/chrome/browser/tabmodel) · [Session storage](overlay/chrome/android/java/src/org/chromium/chrome/browser/app/tabmodel/BrowserTabSessionStorage.java) |
+| Browse and read | Address bar navigation, long-press link menus, find in page and translation | [Page interface](overlay/chrome/browser/engine/android/java/src/org/chromium/chrome/browser/engine/PageSession.java) · [Translation](overlay/chrome/browser/language/android/java/src/org/chromium/chrome/browser/translate) |
+| Interact with sites | Site permissions, file selection, uploads and downloads | [WebView integration](overlay/chrome/browser/engine/android/webview/java/src/org/chromium/chrome/browser/engine/webview) · [Downloads](overlay/chrome/browser/download/android) |
 
-## Backups and sync
+Vium is available as source code. There is no APK on GitHub Releases yet. The default build targets **ARM64 devices running Android 10 or later**. Site compatibility can vary with the WebView version installed on your device.
 
-Open **Settings → Sync and backup**. Bookmarks and folders are selected by default. You can include browsing history separately. Archives exclude passwords, cookies, autofill data, open tabs and private sessions.
+## Help shape Vium
 
-| Goal | Steps |
-| --- | --- |
-| Back up offline or switch phones | Choose **Back up to file** and set a password of at least eight characters. Transfer the file to the other device, choose **Restore from file**, enter the password and review the merge. |
-| Keep a shared file up to date | Choose **Sync with an existing file** and select a writable Vium archive in the Android file picker. A merge updates the file, so keep a separate backup. |
-| Sync through Google Drive | Choose **Sync with Google Drive**, grant access and review the changes. On the other device, select the same Google account and enter the same backup password. |
-
-**Keep the password separate from your backup.** Vium cannot recover a lost password. Drive sync uses Google Play services, requests only `drive.appdata` and stores the encrypted archive in Vium’s private app data folder. It operates independently of Chrome Sync and requires no Vium server.
-
-**Sync automatically** and **Sync deletions both ways** are off by default. Android schedules background work. Only previously synced items are eligible for deletion. If you rename the same bookmark differently on two devices, automatic sync pauses. Select the same sync target again, review the changes and approve the merge to keep both versions.
+Which part of browsing on your phone would you change first? [Open an issue](https://github.com/shiaho777/Vium/issues) and describe what you were trying to do, the steps you take today and how you’d like it to work. A concrete example helps us decide where more control would make a difference.
 
 ## Build from source
 
@@ -74,9 +66,10 @@ gn gen out/vium --root-target=//chrome/android:chrome_public_apk --root-pattern=
 ninja -C out/vium chrome_public_apk
 ```
 
-The APK is written to `out/vium/apks/Vium.apk`. To enable Drive in a build you sign yourself, register an Android OAuth client matching the package name and signing certificate. See [Signing and OAuth setup](overlay/vium/DRIVE.md) (Chinese). End users do not need a Google Cloud project.
+The APK is written to `out/vium/apks/Vium.apk` with the application ID `vium.browser`. See the [build and migration notes](overlay/vium/README.md) for implementation details.
 
-## Tests and contributions
+<details>
+<summary>Test commands for developers</summary>
 
 Use a JDK compatible with the Chromium build and set `JSON_JAR` to a local `org.json` JAR. The offline tests run two independent profiles against an in-memory Drive endpoint. They cover encrypted archives, two-way sync, deletions and conflicts without an account or emulator.
 
@@ -87,14 +80,13 @@ python3 vium/tools/test_sync.py out/vium --json-jar "$JSON_JAR"
 
 Only the Gradle HTTPS instrumentation tests need a loopback certificate. Generate it locally with `python3 "$VIUM/tools/test_tls.py" "$SRC"` and keep the generated keys out of Git.
 
-| Area | Start here |
-| --- | --- |
-| Page sessions and WebView integration | [Browser engine interfaces](overlay/chrome/browser/engine/android) |
-| Bookmarks, history, recommendations and sync | [Local services](overlay/chrome/android/webview/java/src/org/chromium/chrome/browser/local) |
-| Translation, build and testing | [Page translation](overlay/chrome/browser/language/android/java/src/org/chromium/chrome/browser/translate) · [Tools](overlay/vium/tools) · [Tests](overlay/vium/tests) |
-| Changes to existing Chromium files | [Module patches](patches) · [Source assembly](tools/apply.py) · [Migration notes](overlay/vium/README.md) |
+</details>
 
-[Issues](https://github.com/shiaho777/Vium/issues) and pull requests are welcome. For site compatibility bugs, include the Android and WebView versions, reproduction steps and expected behavior. Remove personal information from screenshots and logs. For code changes, put new files under `overlay/` using Chromium’s directory structure, update `patches/` for existing files and describe how you tested the change.
+## Contributing code
+
+- Put **new files** in [overlay](overlay) using Chromium’s directory structure. Keep changes to existing upstream files in [patches](patches), grouped by module.
+- In a **pull request**, describe the change in behavior, your test environment and how you verified it. See the [page session tests](overlay/vium/android/src/androidTest/java/org/chromium/chrome/browser/engine/testing/WebViewPageSessionCheck.java) and [host tests](overlay/vium/tests) for examples.
+- For **compatibility reports**, include your Android and WebView versions, reproduction steps and expected behavior. Remove personal information from screenshots and logs.
 
 ## License
 
