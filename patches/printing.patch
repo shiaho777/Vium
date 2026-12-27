@@ -1,0 +1,52 @@
+diff --git a/printing/BUILD.gn b/printing/BUILD.gn
+index 9aa693b3cb92b2b1c3749f6a2ab25b3079a13c81..2fbd681f08e3f0e6e0ae761e30acbcfabb7e85ce 100644
+--- a/printing/BUILD.gn
++++ b/printing/BUILD.gn
+@@ -10,6 +10,7 @@ import("//printing/buildflags/buildflags.gni")
+ import("//testing/test.gni")
+ if (is_android) {
+   import("//build/config/android/rules.gni")
++  import("//build/config/android/vium.gni")
+   import("//third_party/jni_zero/jni_zero.gni")
+ }
+ 
+@@ -502,20 +503,22 @@ if (is_android) {
+       "//base:unowned_user_data_java",
+       "//build/android:build_java",
+       "//third_party/androidx:androidx_annotation_annotation_java",
+-      "//third_party/jni_zero:jni_zero_java",
+       "//ui/android:ui_java",
+     ]
+-    srcjar_deps = [ ":printing_jni_headers" ]
+     sources = [
+       "android/java/src/org/chromium/printing/PrintDocumentAdapterWrapper.java",
+       "android/java/src/org/chromium/printing/PrintManagerDelegate.java",
+       "android/java/src/org/chromium/printing/PrintManagerDelegateImpl.java",
+       "android/java/src/org/chromium/printing/PrintSession.java",
+       "android/java/src/org/chromium/printing/Printable.java",
+-      "android/java/src/org/chromium/printing/PrintingContext.java",
+       "android/java/src/org/chromium/printing/PrintingController.java",
+       "android/java/src/org/chromium/printing/PrintingControllerImpl.java",
+     ]
++    if (!vium_webview_apk) {
++      deps += [ "//third_party/jni_zero:jni_zero_java" ]
++      srcjar_deps = [ ":printing_jni_headers" ]
++      sources += [ "android/java/src/org/chromium/printing/PrintingContext.java" ]
++    }
+   }
+ 
+   robolectric_library("printing_junit_tests") {
+diff --git a/printing/android/java/src/org/chromium/printing/PrintingController.java b/printing/android/java/src/org/chromium/printing/PrintingController.java
+index fbd74aa1db968ecd56164ea267be537411b97303..353466c6c5c3435998b8610e815704d62a2653c2 100644
+--- a/printing/android/java/src/org/chromium/printing/PrintingController.java
++++ b/printing/android/java/src/org/chromium/printing/PrintingController.java
+@@ -9,9 +9,6 @@ import org.chromium.build.annotations.NullMarked;
+ /**
+  * This interface describes a class which is responsible of talking to the printing backend.
+  *
+- * <p>Such class communicates with a {@link PrintingContext}, which in turn talks to the native
+- * side.
+- *
+  * <p>Implementations are typically scoped to a specific {@link org.chromium.ui.base.WindowAndroid}
+  * to allow concurrent printing operations in different windows.
+  */

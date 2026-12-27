@@ -1,0 +1,1447 @@
+diff --git a/chrome/browser/download/BUILD.gn b/chrome/browser/download/BUILD.gn
+index ac7f9d9bd05ff70dc29eb8a0c13e7e045203a81a..85965a3029023b88b1d9ab6474963456c4875113 100644
+--- a/chrome/browser/download/BUILD.gn
++++ b/chrome/browser/download/BUILD.gn
+@@ -9,6 +9,23 @@ import("//components/safe_browsing/buildflags.gni")
+ import("//extensions/buildflags/buildflags.gni")
+ import("//pdf/features.gni")
+ 
++source_set("fail_state_message") {
++  sources = [ "download_fail_state_message.cc" ]
++  public = [ "download_fail_state_message.h" ]
++  public_deps = [
++    "//components/download/public/common:interrupt_reasons",
++    "//components/offline_items_collection/core:fail_state",
++  ]
++  deps = [
++    "//chrome/app:generated_resources",
++    "//ui/base",
++  ]
++}
++
++source_set("prompt_status") {
++  public = [ "download_prompt_status.h" ]
++}
++
+ source_set("download") {
+   public = [
+     "background_download_service_factory.h",
+@@ -33,7 +50,6 @@ source_set("download") {
+     "download_offline_content_provider_factory.h",
+     "download_permission_request.h",
+     "download_prefs.h",
+-    "download_prompt_status.h",
+     "download_query.h",
+     "download_request_limiter.h",
+     "download_stats.h",
+@@ -53,6 +69,7 @@ source_set("download") {
+   ]
+ 
+   public_deps = [
++    ":prompt_status",
+     "//base",
+     "//chrome/browser/profiles",
+     "//components/content_settings/core/browser",
+@@ -183,6 +200,7 @@ source_set("impl") {
+   public_deps = [ ":download" ]
+ 
+   deps = [
++    ":fail_state_message",
+     ":status_text_builder_utils",
+     "//chrome/browser:browser_process",
+     "//chrome/browser:primitives",
+@@ -261,7 +279,6 @@ source_set("impl") {
+       "android/policy_warning_download_dialog_bridge.cc",
+       "android/service/download_background_task.cc",
+       "android/service/download_task_scheduler.cc",
+-      "android/string_utils.cc",
+     ]
+ 
+     deps += [
+@@ -271,6 +288,8 @@ source_set("impl") {
+       "//chrome/browser/android:resource_mapper",
+       "//chrome/browser/android:tabs_public",
+       "//chrome/browser/download/android:jni_headers",
++      "//chrome/browser/download/android:resume_policy",
++      "//chrome/browser/download/android:status_strings",
+       "//chrome/browser/flags:flags_android",
+       "//chrome/browser/offline_pages:impl",
+       "//chrome/browser/permissions",
+diff --git a/chrome/browser/download/android/BUILD.gn b/chrome/browser/download/android/BUILD.gn
+index 76183f7cefc3af2729f73832989fed149c522d49..8aa3e1b94054c40e273ba41cdd623f0707a14cdb 100644
+--- a/chrome/browser/download/android/BUILD.gn
++++ b/chrome/browser/download/android/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//chrome/android/features/android_library_factory_tmpl.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+@@ -32,6 +33,7 @@ android_library("features_java") {
+       [ "java/src/org/chromium/chrome/browser/download/DownloadFeatures.java" ]
+   deps = [
+     "//base:base_java",
++    "//chrome/browser/engine/android:java",
+     "//chrome/browser/flags:java",
+   ]
+ }
+@@ -50,7 +52,6 @@ android_library("toolbar_button_state_java") {
+ 
+ android_library("java") {
+   sources = [
+-    "java/src/org/chromium/chrome/browser/download/DangerousDownloadDialogBridge.java",
+     "java/src/org/chromium/chrome/browser/download/DownloadConstants.java",
+     "java/src/org/chromium/chrome/browser/download/DownloadDelegateImpl.java",
+     "java/src/org/chromium/chrome/browser/download/DownloadDialogBridge.java",
+@@ -59,15 +60,13 @@ android_library("java") {
+     "java/src/org/chromium/chrome/browser/download/DownloadInfo.java",
+     "java/src/org/chromium/chrome/browser/download/DownloadManagerBridge.java",
+     "java/src/org/chromium/chrome/browser/download/DownloadMessageUiController.java",
+-    "java/src/org/chromium/chrome/browser/download/DownloadStartupUtils.java",
++    "java/src/org/chromium/chrome/browser/download/DownloadResumePolicy.java",
+     "java/src/org/chromium/chrome/browser/download/DownloadStateModel.java",
+     "java/src/org/chromium/chrome/browser/download/DownloadStatus.java",
+     "java/src/org/chromium/chrome/browser/download/DownloadToolbarButtonController.java",
+     "java/src/org/chromium/chrome/browser/download/DownloadToolbarButtonMetrics.java",
+-    "java/src/org/chromium/chrome/browser/download/InsecureDownloadDialogBridge.java",
+     "java/src/org/chromium/chrome/browser/download/MediaStoreHelper.java",
+     "java/src/org/chromium/chrome/browser/download/MimeUtils.java",
+-    "java/src/org/chromium/chrome/browser/download/PolicyWarningDownloadDialogBridge.java",
+     "java/src/org/chromium/chrome/browser/download/StringUtils.java",
+     "java/src/org/chromium/chrome/browser/download/dialogs/DangerousDownloadDialog.java",
+     "java/src/org/chromium/chrome/browser/download/dialogs/DownloadDialogUtils.java",
+@@ -89,7 +88,13 @@ android_library("java") {
+     "java/src/org/chromium/chrome/browser/download/interstitial/DownloadInterstitialCoordinator.java",
+     "java/src/org/chromium/chrome/browser/download/interstitial/NewDownloadTab.java",
+     "java/src/org/chromium/chrome/browser/download/interstitial/NewDownloadTabProvider.java",
+-    "java/src/org/chromium/chrome/browser/download/items/OfflineContentAggregatorFactory.java",
++    "java/src/org/chromium/chrome/browser/download/items/ExternalPageArchiveImport.java",
++    "java/src/org/chromium/chrome/browser/download/items/OfflineArchiveProvider.java",
++    "java/src/org/chromium/chrome/browser/download/items/PageArchiveStore.java",
++    "java/src/org/chromium/chrome/browser/download/items/PdfDownloadStore.java",
++    "java/src/org/chromium/chrome/browser/download/items/PngDownloadStore.java",
++    "java/src/org/chromium/chrome/browser/download/items/PrivatePageArchiveStore.java",
++    "java/src/org/chromium/chrome/browser/download/items/PublishedDownloadStore.java",
+     "java/src/org/chromium/chrome/browser/download/settings/DownloadDirectoryAdapter.java",
+     "java/src/org/chromium/chrome/browser/download/settings/DownloadLocationHelperImpl.java",
+     "java/src/org/chromium/chrome/browser/download/settings/DownloadLocationPreference.java",
+@@ -108,9 +113,12 @@ android_library("java") {
+   deps = [
+     ":file_provider_java",
+     ":java_resources",
++    ":resume_policy_jni_java",
++    ":status_strings_jni_java",
+     ":toolbar_button_state_java",
+     "//base:base_java",
+     "//base:content_uri_utils_java",
++    "//base:service_loader_java",
+     "//build/android:build_java",
+     "//chrome/browser/flags:java",
+     "//chrome/browser/preferences:java",
+@@ -158,6 +166,54 @@ android_library("java") {
+   ]
+ 
+   resources_package = "org.chromium.chrome.browser.download"
++  if (vium_webview_apk) {
++    deps += [
++      ":webview_download_file_types_assets",
++      ":webview_download_file_types_jni_java",
++    ]
++    sources += [
++      "webview/java/src/org/chromium/chrome/browser/download/DownloadStartupUtils.java",
++      "webview/java/src/org/chromium/chrome/browser/download/WebViewDownloadFileTypes.java",
++      "webview/java/src/org/chromium/chrome/browser/download/items/OfflineContentAggregatorFactory.java",
++      "webview/java/src/org/chromium/chrome/browser/download/items/NetworkDownloadStore.java",
++      "webview/java/src/org/chromium/chrome/browser/download/items/PlatformDownloadProvider.java",
++    ]
++  } else {
++    sources += [
++      "java/src/org/chromium/chrome/browser/download/ChromiumDownloadManagerBridge.java",
++      "java/src/org/chromium/chrome/browser/download/DownloadStartupUtils.java",
++      "java/src/org/chromium/chrome/browser/download/items/OfflineContentAggregatorFactory.java",
++    ]
++  }
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/chrome/browser/download/ChromiumDownloadDialogBindings.java",
++      "java/src/org/chromium/chrome/browser/download/DangerousDownloadDialogBridge.java",
++      "java/src/org/chromium/chrome/browser/download/InsecureDownloadDialogBridge.java",
++      "java/src/org/chromium/chrome/browser/download/PolicyWarningDownloadDialogBridge.java",
++    ]
++  }
++}
++
++if (vium_webview_apk) {
++  android_assets("webview_download_file_types_assets") {
++    sources = [ "$root_gen_dir/components/safe_browsing/content/resources/download_file_types/download_file_types.pb" ]
++    deps = [ "//components/safe_browsing/content/resources/download_file_types:make_file_types_protobuf" ]
++    disable_compression = true
++  }
++  generate_jni("webview_download_file_types_jni") {
++    sources = [ "webview/java/src/org/chromium/chrome/browser/download/WebViewDownloadFileTypes.java" ]
++  }
++  source_set("webview_download_file_types") {
++    sources = [ "webview_download_file_types.cc" ]
++    deps = [
++      ":webview_download_file_types_jni",
++      "//base",
++      "//components/safe_browsing/content/common/file_type_policies",
++      "//net",
++      "//url",
++    ]
++  }
+ }
+ 
+ android_library_factory("factory_java") {
+@@ -181,20 +237,63 @@ android_library_factory("factory_java") {
+   ]
+ }
+ 
++generate_jni("status_strings_jni") {
++  sources = [ "java/src/org/chromium/chrome/browser/download/StringUtils.java" ]
++}
++
++generate_jni("resume_policy_jni") {
++  sources = [
++    "java/src/org/chromium/chrome/browser/download/DownloadResumePolicy.java",
++  ]
++}
++
++source_set("resume_policy") {
++  sources = [ "download_resume_policy.cc" ]
++  deps = [
++    ":resume_policy_jni",
++    "//base",
++    "//chrome/browser/download:fail_state_message",
++    "//url",
++  ]
++  if (vium_webview_apk) {
++    deps += [ "//components/download/public/common:resume_mode" ]
++  } else {
++    deps += [ "//components/download/public/common:public" ]
++  }
++}
++
++source_set("status_strings") {
++  sources = [ "string_utils.cc" ]
++  deps = [
++    ":status_strings_jni",
++    "//base",
++    "//chrome/app:generated_resources",
++    "//chrome/browser/download:fail_state_message",
++    "//ui/base",
++  ]
++}
++
+ generate_jni("jni_headers") {
+   sources = [
+-    "java/src/org/chromium/chrome/browser/download/DangerousDownloadDialogBridge.java",
+-    "java/src/org/chromium/chrome/browser/download/DownloadDialogBridge.java",
+     "java/src/org/chromium/chrome/browser/download/DownloadIconUtils.java",
+     "java/src/org/chromium/chrome/browser/download/DownloadInfo.java",
+-    "java/src/org/chromium/chrome/browser/download/DownloadManagerBridge.java",
+-    "java/src/org/chromium/chrome/browser/download/DownloadStartupUtils.java",
+-    "java/src/org/chromium/chrome/browser/download/InsecureDownloadDialogBridge.java",
+     "java/src/org/chromium/chrome/browser/download/MimeUtils.java",
+-    "java/src/org/chromium/chrome/browser/download/PolicyWarningDownloadDialogBridge.java",
+-    "java/src/org/chromium/chrome/browser/download/StringUtils.java",
+-    "java/src/org/chromium/chrome/browser/download/items/OfflineContentAggregatorFactory.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/chrome/browser/download/ChromiumDownloadManagerBridge.java",
++      "java/src/org/chromium/chrome/browser/download/DownloadStartupUtils.java",
++      "java/src/org/chromium/chrome/browser/download/items/OfflineContentAggregatorFactory.java",
++    ]
++  }
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/chrome/browser/download/DangerousDownloadDialogBridge.java",
++      "java/src/org/chromium/chrome/browser/download/DownloadDialogBridge.java",
++      "java/src/org/chromium/chrome/browser/download/InsecureDownloadDialogBridge.java",
++      "java/src/org/chromium/chrome/browser/download/PolicyWarningDownloadDialogBridge.java",
++    ]
++  }
+ }
+ 
+ robolectric_library("junit_tests") {
+diff --git a/chrome/browser/download/android/download_manager_bridge.cc b/chrome/browser/download/android/download_manager_bridge.cc
+index 8ef854497874029ebccd4510162f9f6f2e6cb39e..c935ae190bc8a8840fbbf622b596132f2c7a4e6a 100644
+--- a/chrome/browser/download/android/download_manager_bridge.cc
++++ b/chrome/browser/download/android/download_manager_bridge.cc
+@@ -11,9 +11,9 @@
+ #include "base/android/jni_string.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/browser/download/android/jni_headers/DownloadManagerBridge_jni.h"
++#include "chrome/browser/download/android/jni_headers/ChromiumDownloadManagerBridge_jni.h"
+ 
+-static void JNI_DownloadManagerBridge_OnAddCompletedDownloadDone(
++static void JNI_ChromiumDownloadManagerBridge_OnAddCompletedDownloadDone(
+     int64_t callback_id,
+     int64_t download_id) {
+   CHECK(callback_id, base::NotFatalUntil::M161);
+@@ -33,14 +33,14 @@ void DownloadManagerBridge::AddCompletedDownload(
+   intptr_t callback_id = reinterpret_cast<intptr_t>(
+       new AddCompletedDownloadCallback(std::move(callback)));
+ 
+-  Java_DownloadManagerBridge_addCompletedDownload(env, callback_id);
++  Java_ChromiumDownloadManagerBridge_addCompletedDownload(env, callback_id);
+ }
+ 
+ void DownloadManagerBridge::RemoveCompletedDownload(
+     download::DownloadItem* download) {
+   JNIEnv* env = base::android::AttachCurrentThread();
+-  Java_DownloadManagerBridge_removeCompletedDownload(
++  Java_ChromiumDownloadManagerBridge_removeCompletedDownload(
+       env, download->GetGuid(), download->GetFileExternallyRemoved());
+ }
+ 
+-DEFINE_JNI(DownloadManagerBridge)
++DEFINE_JNI(ChromiumDownloadManagerBridge)
+diff --git a/chrome/browser/download/android/download_utils.cc b/chrome/browser/download/android/download_utils.cc
+index 63b7cc9c43b75f7e48fe0c8659678ac2255b1c40..527da82fc88d2999ee32ad8d690fab896dc2d880 100644
+--- a/chrome/browser/download/android/download_utils.cc
++++ b/chrome/browser/download/android/download_utils.cc
+@@ -4,14 +4,10 @@
+ 
+ #include "chrome/browser/download/android/download_utils.h"
+ 
+-#include <utility>
+-
+ #include "base/android/jni_string.h"
+ #include "base/metrics/field_trial_params.h"
+-#include "chrome/browser/download/offline_item_utils.h"
+ #include "chrome/browser/flags/android/chrome_feature_list.h"
+ #include "chrome/browser/profiles/profile.h"
+-#include "components/download/public/common/download_utils.h"
+ #include "content/public/browser/browser_context.h"
+ #include "content/public/browser/download_item_utils.h"
+ #include "content/public/browser/download_manager.h"
+@@ -20,8 +16,7 @@
+ #include "ui/base/page_transition_types.h"
+ #include "url/gurl.h"
+ 
+-// Must come after other headers because it uses
+-// offline_items_collection::FailState.
++#include "chrome/android/chrome_jni_headers/ChromiumDownloadPolicy_jni.h"
+ #include "chrome/android/chrome_jni_headers/DownloadUtils_jni.h"
+ #include "chrome/browser/download/android/jni_headers/MimeUtils_jni.h"
+ 
+@@ -31,17 +26,7 @@ namespace {
+ constexpr int kDefaultAutoResumptionSizeLimit = 10 * 1024 * 1024;  // 10 MB
+ }  // namespace
+ 
+-static int32_t JNI_DownloadUtils_GetResumeMode(
+-    const std::string& url,
+-    offline_items_collection::FailState failState) {
+-  auto reason =
+-      OfflineItemUtils::ConvertFailStateToDownloadInterruptReason(failState);
+-  return static_cast<int32_t>(download::GetDownloadResumeMode(
+-      GURL(std::move(url)), reason, false /* restart_required */,
+-      true /* user_action_required */));
+-}
+-
+-static bool JNI_DownloadUtils_IsDownloadRestrictedByPolicy(Profile* profile) {
++static bool JNI_ChromiumDownloadPolicy_IsDownloadRestrictedByPolicy(Profile* profile) {
+   content::DownloadManager* manager = profile->GetDownloadManager();
+   if (manager) {
+     return manager->GetDelegate()->IsDownloadRestrictedByPolicy();
+@@ -117,3 +102,4 @@ bool DownloadUtils::IsDownloadUserInitiated(download::DownloadItem* download) {
+ 
+ DEFINE_JNI(MimeUtils)
+ DEFINE_JNI(DownloadUtils)
++DEFINE_JNI(ChromiumDownloadPolicy)
+diff --git a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadDialogBridge.java b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadDialogBridge.java
+index 0c9ff7f46b113d4ff68b8bce35173eb075accf8a..74c657e19949b577c2af86cc29b3b3a49db88ff4 100644
+--- a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadDialogBridge.java
++++ b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadDialogBridge.java
+@@ -4,6 +4,8 @@
+ 
+ package org.chromium.chrome.browser.download;
+ 
++import static org.chromium.build.NullUtil.assertNonNull;
++
+ import android.app.Activity;
+ import android.content.Context;
+ 
+@@ -13,12 +15,14 @@ import org.jni_zero.CalledByNative;
+ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.download.dialogs.DownloadDialogUtils;
+ import org.chromium.chrome.browser.download.dialogs.DownloadLocationDialogController;
+ import org.chromium.chrome.browser.download.dialogs.DownloadLocationDialogCoordinator;
+ import org.chromium.chrome.browser.download.interstitial.NewDownloadTab;
++import org.chromium.chrome.browser.download.settings.DownloadLocationHelperImpl;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.preferences.Pref;
+ import org.chromium.chrome.browser.profiles.Profile;
+@@ -32,6 +36,17 @@ import org.chromium.ui.modaldialog.ModalDialogManagerHolder;
+ /** Glues download dialogs UI code and handles the communication to download native backend. */
+ @NullMarked
+ public class DownloadDialogBridge implements DownloadLocationDialogController {
++    public interface NativeBindings {
++        Natives get();
++    }
++
++    private static final @Nullable NativeBindings NATIVE_BINDINGS =
++            ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++    private static Natives nativeMethods() {
++        return assertNonNull(NATIVE_BINDINGS).get();
++    }
++
+     private long mNativeDownloadDialogBridge;
+ 
+     private final DownloadLocationDialogCoordinator mLocationDialog;
+@@ -127,7 +142,12 @@ public class DownloadDialogBridge implements DownloadLocationDialogController {
+         mSuggestedPath = suggestedPath;
+ 
+         mLocationDialog.showDialog(
+-                mContext, mModalDialogManager, totalBytes, dialogType, suggestedPath, profile);
++                mContext,
++                mModalDialogManager,
++                totalBytes,
++                dialogType,
++                suggestedPath,
++                new DownloadLocationHelperImpl(profile));
+     }
+ 
+     private void onComplete() {
+@@ -136,7 +156,7 @@ public class DownloadDialogBridge implements DownloadLocationDialogController {
+             return;
+         }
+ 
+-        DownloadDialogBridgeJni.get()
++        nativeMethods()
+                 .onComplete(mNativeDownloadDialogBridge, mSuggestedPath, mDidUserConfirm);
+         resetDialogState();
+     }
+@@ -146,7 +166,7 @@ public class DownloadDialogBridge implements DownloadLocationDialogController {
+             resetDialogState();
+             return;
+         }
+-        DownloadDialogBridgeJni.get().onCanceled(mNativeDownloadDialogBridge);
++        nativeMethods().onCanceled(mNativeDownloadDialogBridge);
+         if (mWindowAndroid != null) {
+             NewDownloadTab.closeExistingNewDownloadTab(mWindowAndroid);
+         }
+@@ -190,9 +210,14 @@ public class DownloadDialogBridge implements DownloadLocationDialogController {
+      */
+     public static void setDownloadAndSaveFileDefaultDirectory(
+             Profile profile, @Nullable String directory) {
+-        DownloadDialogBridgeJni.get()
+-                .setDownloadAndSaveFileDefaultDirectory(
+-                        UserPrefs.get(profile.getOriginalProfile()), directory);
++        PrefService prefs = UserPrefs.get(profile.getOriginalProfile());
++        if (NATIVE_BINDINGS != null) {
++            nativeMethods().setDownloadAndSaveFileDefaultDirectory(prefs, directory);
++            return;
++        }
++        String path = directory == null ? "" : directory;
++        prefs.setString(Pref.DOWNLOAD_DEFAULT_DIRECTORY, path);
++        prefs.setString(Pref.SAVE_FILE_DEFAULT_DIRECTORY, path);
+     }
+ 
+     /** Returns the status of prompt for download pref, defined by {@link DownloadPromptStatus}. */
+@@ -215,7 +240,8 @@ public class DownloadDialogBridge implements DownloadLocationDialogController {
+ 
+     /** Returns the value for {@link Pref#PROMPT_FOR_DOWNLOAD}. */
+     public static boolean getPromptForDownload(Profile profile) {
+-        return UserPrefs.get(profile.getOriginalProfile()).getBoolean(Pref.PROMPT_FOR_DOWNLOAD);
++        return UserPrefs.get(profile.getOriginalProfile())
++                .getBoolean(Pref.PROMPT_FOR_DOWNLOAD);
+     }
+ 
+     /**
+@@ -225,7 +251,8 @@ public class DownloadDialogBridge implements DownloadLocationDialogController {
+      * @param enabled New value to update {@link Pref#PROMPT_FOR_DOWNLOAD}.
+      */
+     public static void setPromptForDownload(Profile profile, boolean enabled) {
+-        UserPrefs.get(profile.getOriginalProfile()).setBoolean(Pref.PROMPT_FOR_DOWNLOAD, enabled);
++        UserPrefs.get(profile.getOriginalProfile())
++                .setBoolean(Pref.PROMPT_FOR_DOWNLOAD, enabled);
+     }
+ 
+     /**
+diff --git a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadDialogBridgeUnitTest.java b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadDialogBridgeUnitTest.java
+index 5977149a745e2c69da88da528b592812d6254627..51cae79e98f3c036249c4a2235d9e7acac5a9880 100644
+--- a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadDialogBridgeUnitTest.java
++++ b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadDialogBridgeUnitTest.java
+@@ -26,6 +26,7 @@ import org.robolectric.Robolectric;
+ 
+ import org.chromium.base.test.BaseRobolectricTestRunner;
+ import org.chromium.chrome.browser.download.dialogs.DownloadLocationDialogCoordinator;
++import org.chromium.chrome.browser.download.dialogs.DownloadLocationDialogCoordinator.DownloadLocationSettings;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.net.ConnectionType;
+ import org.chromium.ui.modaldialog.ModalDialogManager;
+@@ -95,7 +96,7 @@ public class DownloadDialogBridgeUnitTest {
+                         eq(TOTAL_BYTES),
+                         eq(LOCATION_DIALOG_TYPE),
+                         eq(SUGGESTED_PATH),
+-                        eq(mProfile));
++                        any(DownloadLocationSettings.class));
+ 
+         showDialog();
+         verify(mLocationDialog)
+@@ -105,7 +106,7 @@ public class DownloadDialogBridgeUnitTest {
+                         eq(TOTAL_BYTES),
+                         eq(LOCATION_DIALOG_TYPE),
+                         eq(SUGGESTED_PATH),
+-                        eq(mProfile));
++                        any(DownloadLocationSettings.class));
+         verify(mNativeMock).onComplete(anyLong(), eq(NEW_SUGGESTED_PATH), eq(true));
+     }
+ 
+@@ -124,7 +125,7 @@ public class DownloadDialogBridgeUnitTest {
+                         eq(TOTAL_BYTES),
+                         eq(LOCATION_DIALOG_TYPE),
+                         eq(SUGGESTED_PATH),
+-                        eq(mProfile));
++                        any(DownloadLocationSettings.class));
+ 
+         showDialog();
+         verify(mLocationDialog)
+@@ -134,7 +135,7 @@ public class DownloadDialogBridgeUnitTest {
+                         eq(TOTAL_BYTES),
+                         eq(LOCATION_DIALOG_TYPE),
+                         eq(SUGGESTED_PATH),
+-                        eq(mProfile));
++                        any(DownloadLocationSettings.class));
+         verify(mNativeMock).onComplete(anyLong(), eq(NEW_SUGGESTED_PATH), eq(false));
+     }
+ 
+@@ -158,7 +159,7 @@ public class DownloadDialogBridgeUnitTest {
+                         eq(TOTAL_BYTES),
+                         eq(LOCATION_DIALOG_TYPE),
+                         eq(SUGGESTED_PATH),
+-                        eq(mProfile));
++                        any(DownloadLocationSettings.class));
+ 
+         showDialog();
+         verify(mNativeMock).onCanceled(anyLong());
+@@ -180,7 +181,7 @@ public class DownloadDialogBridgeUnitTest {
+                         eq(TOTAL_BYTES),
+                         eq(LOCATION_DIALOG_TYPE),
+                         eq(SUGGESTED_PATH),
+-                        eq(mProfile));
++                        any(DownloadLocationSettings.class));
+ 
+         showDialog();
+         assertNull(mBridge.getContextForTesting());
+@@ -201,7 +202,7 @@ public class DownloadDialogBridgeUnitTest {
+                         eq(TOTAL_BYTES),
+                         eq(LOCATION_DIALOG_TYPE),
+                         eq(SUGGESTED_PATH),
+-                        eq(mProfile));
++                        any(DownloadLocationSettings.class));
+ 
+         showDialog();
+         assertNull(mBridge.getContextForTesting());
+diff --git a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadManagerBridge.java b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadManagerBridge.java
+index d4ba6c8ac5c365fc2346efacbd5451c945577119..1564c0d966e7f49d67f0884bf5f0c0977fae92c0 100644
+--- a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadManagerBridge.java
++++ b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadManagerBridge.java
+@@ -12,10 +12,6 @@ import android.net.Uri;
+ import android.os.Environment;
+ import android.text.TextUtils;
+ 
+-import org.jni_zero.CalledByNative;
+-import org.jni_zero.JniType;
+-import org.jni_zero.NativeMethods;
+-
+ import org.chromium.base.Callback;
+ import org.chromium.base.ContextUtils;
+ import org.chromium.base.Log;
+@@ -28,7 +24,6 @@ import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.browser_ui.util.DownloadUtils;
+ 
+ import java.io.File;
+-import java.util.concurrent.RejectedExecutionException;
+ 
+ /** A wrapper for Android DownloadManager to provide utility functions. */
+ @NullMarked
+@@ -68,6 +63,7 @@ public class DownloadManagerBridge {
+         public @Nullable String cookie;
+         public @Nullable String referrer;
+         public @Nullable String userAgent;
++        public @Nullable File destinationDirectory;
+         public boolean notifyCompleted;
+     }
+ 
+@@ -85,9 +81,7 @@ public class DownloadManagerBridge {
+      * @param downloadGuid The GUID of the download.
+      * @param externallyRemoved If download is externally removed in other application.
+      */
+-    @CalledByNative
+-    public static void removeCompletedDownload(
+-            @JniType("std::string") String downloadGuid, boolean externallyRemoved) {
++    public static void removeCompletedDownload(String downloadGuid, boolean externallyRemoved) {
+         PostTask.postTask(
+                 TaskTraits.BEST_EFFORT_MAY_BLOCK,
+                 () -> {
+@@ -238,35 +232,6 @@ public class DownloadManagerBridge {
+         return ContextUtils.getApplicationContext();
+     }
+ 
+-    /**
+-     * This function is meant to be called as the last step of a download. It will add the download
+-     * to the android's DownloadManager if the download is not a content URI.
+-     */
+-    @CalledByNative
+-    private static void addCompletedDownload(long callbackId) {
+-        AsyncTask<Long> task =
+-                new AsyncTask<>() {
+-                    @Override
+-                    protected Long doInBackground() {
+-                        return DownloadConstants.INVALID_DOWNLOAD_ID;
+-                    }
+-
+-                    @Override
+-                    protected void onPostExecute(Long downloadId) {
+-                        DownloadManagerBridgeJni.get()
+-                                .onAddCompletedDownloadDone(callbackId, downloadId);
+-                    }
+-                };
+-        try {
+-            task.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
+-        } catch (RejectedExecutionException e) {
+-            // Reaching thread limit, update will be reschduled for the next run.
+-            Log.e(TAG, "Thread limit reached, reschedule notification update later.");
+-            DownloadManagerBridgeJni.get()
+-                    .onAddCompletedDownloadDone(callbackId, DownloadConstants.INVALID_DOWNLOAD_ID);
+-        }
+-    }
+-
+     private static int getDownloadStatus(int downloadManagerStatus) {
+         switch (downloadManagerStatus) {
+             case DownloadManager.STATUS_SUCCESSFUL:
+@@ -329,10 +294,16 @@ public class DownloadManagerBridge {
+             try {
+                 if (mEnqueueRequest.notifyCompleted) {
+                     if (mEnqueueRequest.fileName != null) {
+-                        // Set downloaded file destination to /sdcard/Download or, should it be
+-                        // set to one of several Environment.DIRECTORY* dirs depending on mimetype?
+-                        request.setDestinationInExternalPublicDir(
+-                                Environment.DIRECTORY_DOWNLOADS, mEnqueueRequest.fileName);
++                        File destination = mEnqueueRequest.destinationDirectory;
++                        if (destination != null) {
++                            request.setDestinationUri(
++                                    Uri.fromFile(new File(destination, mEnqueueRequest.fileName)));
++                        } else {
++                            // Set downloaded file destination to /sdcard/Download or, should it be
++                            // set to one of several Environment.DIRECTORY* dirs depending on mimetype?
++                            request.setDestinationInExternalPublicDir(
++                                    Environment.DIRECTORY_DOWNLOADS, mEnqueueRequest.fileName);
++                        }
+                     }
+                 } else {
+                     File dir = new File(getContext().getExternalFilesDir(null), DOWNLOAD_DIRECTORY);
+@@ -345,7 +316,7 @@ public class DownloadManagerBridge {
+                         return false;
+                     }
+                 }
+-            } catch (IllegalStateException e) {
++            } catch (IllegalStateException | IllegalArgumentException | SecurityException e) {
+                 Log.e(TAG, "Cannot create download directory");
+                 mFailureReason = DownloadManager.ERROR_FILE_ERROR;
+                 return false;
+@@ -366,9 +337,15 @@ public class DownloadManagerBridge {
+             }
+             request.setDescription(description);
+             request.setTitle(mEnqueueRequest.fileName);
+-            request.addRequestHeader("Cookie", mEnqueueRequest.cookie);
+-            request.addRequestHeader("referrer", mEnqueueRequest.referrer);
+-            request.addRequestHeader("User-Agent", mEnqueueRequest.userAgent);
++            if (mEnqueueRequest.cookie != null) {
++                request.addRequestHeader("Cookie", mEnqueueRequest.cookie);
++            }
++            if (mEnqueueRequest.referrer != null) {
++                request.addRequestHeader("referrer", mEnqueueRequest.referrer);
++            }
++            if (mEnqueueRequest.userAgent != null) {
++                request.addRequestHeader("User-Agent", mEnqueueRequest.userAgent);
++            }
+ 
+             DownloadManager manager =
+                     (DownloadManager) getContext().getSystemService(Context.DOWNLOAD_SERVICE);
+@@ -399,9 +376,4 @@ public class DownloadManagerBridge {
+             mCallback.onResult(enqueueResult);
+         }
+     }
+-
+-    @NativeMethods
+-    interface Natives {
+-        void onAddCompletedDownloadDone(long callbackId, long downloadId);
+-    }
+ }
+diff --git a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadStartupUtils.java b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadStartupUtils.java
+index 1dcb74b4979d8d549011a450895976856c4de2ea..738d304a615a0813e4eef4ad562503ee512350af 100644
+--- a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadStartupUtils.java
++++ b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadStartupUtils.java
+@@ -6,7 +6,11 @@ package org.chromium.chrome.browser.download;
+ 
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ResettersForTesting;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++
++import java.util.function.BiConsumer;
+ 
+ /**
+  * Handles initialization for the downloads system, i.e. creating in-progress download manager or
+@@ -14,6 +18,14 @@ import org.chromium.build.annotations.NullMarked;
+  */
+ @NullMarked
+ public class DownloadStartupUtils {
++    private static @Nullable BiConsumer<Boolean, Boolean> sInitializerForTesting;
++
++    public static void setInitializerForTesting(BiConsumer<Boolean, Boolean> initializer) {
++        var previous = sInitializerForTesting;
++        sInitializerForTesting = initializer;
++        ResettersForTesting.register(() -> sInitializerForTesting = previous);
++    }
++
+     /**
+      * Initializes the downloads system if not already initialized.
+      * @param isFullBrowserStarted Whether full browser process has been started.
+@@ -21,15 +33,14 @@ public class DownloadStartupUtils {
+      */
+     public static void ensureDownloadSystemInitialized(
+             boolean isFullBrowserStarted, boolean isOffTheRecord) {
++        if (sInitializerForTesting != null) {
++            sInitializerForTesting.accept(isFullBrowserStarted, isOffTheRecord);
++            return;
++        }
+         DownloadStartupUtilsJni.get()
+                 .ensureDownloadSystemInitialized(isFullBrowserStarted, isOffTheRecord);
+     }
+ 
+-    /** Sets the native interface for testing. */
+-    public static void setInstanceForTesting(Natives instance) {
+-        DownloadStartupUtilsJni.setInstanceForTesting(instance);
+-    }
+-
+     @NativeMethods
+     public interface Natives {
+         void ensureDownloadSystemInitialized(boolean isFullBrowserStarted, boolean isInCognito);
+diff --git a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/dialogs/DownloadLocationDialogCoordinator.java b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/dialogs/DownloadLocationDialogCoordinator.java
+index c0859a163c26dd4ab2ff1abcaae65fe1eed5aedb..dd821c639e00786d2ce530adb82888a2070045ac 100644
+--- a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/dialogs/DownloadLocationDialogCoordinator.java
++++ b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/dialogs/DownloadLocationDialogCoordinator.java
+@@ -19,16 +19,12 @@ import org.chromium.build.annotations.Initializer;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.download.DirectoryOption;
+-import org.chromium.chrome.browser.download.DownloadDialogBridge;
+ import org.chromium.chrome.browser.download.DownloadDirectoryProvider;
+ import org.chromium.chrome.browser.download.DownloadLocationDialogType;
+ import org.chromium.chrome.browser.download.DownloadPromptStatus;
+ import org.chromium.chrome.browser.download.R;
+ import org.chromium.chrome.browser.download.settings.DownloadDirectoryAdapter;
+ import org.chromium.chrome.browser.download.settings.DownloadDirectoryAdapter.DownloadLocationHelper;
+-import org.chromium.chrome.browser.download.settings.DownloadLocationHelperImpl;
+-import org.chromium.chrome.browser.flags.ChromeFeatureList;
+-import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.components.browser_ui.util.DownloadUtils;
+ import org.chromium.ui.UiUtils;
+ import org.chromium.ui.modaldialog.DialogDismissalCause;
+@@ -48,6 +44,23 @@ import java.util.ArrayList;
+ @NullMarked
+ public class DownloadLocationDialogCoordinator
+         implements ModalDialogProperties.Controller, DownloadDirectoryAdapter.Delegate {
++    public interface DownloadLocationSettings extends DownloadLocationHelper {
++        boolean isOffTheRecord();
++
++        boolean isLocationDialogManaged();
++
++        boolean isSmartSuggestionEnabled();
++
++        @DownloadPromptStatus
++        int getPromptStatus();
++
++        void setPromptStatus(@DownloadPromptStatus int status);
++
++        boolean isSystemFilePromptEnabled();
++
++        void setSystemFilePromptEnabled(boolean enabled);
++    }
++
+     private DownloadLocationDialogController mController;
+     private @Nullable PropertyModel mDialogModel;
+     private @Nullable PropertyModel mDownloadLocationDialogModel;
+@@ -63,11 +76,11 @@ public class DownloadLocationDialogCoordinator
+     private @Nullable Context mContext;
+ 
+     private boolean mHasMultipleDownloadLocations;
+-    private @Nullable Profile mProfile;
++    private @Nullable DownloadLocationSettings mSettings;
++    private int mDialogGeneration;
+ 
+     private boolean mLocationDialogManaged;
+     private @Nullable DownloadDirectoryAdapter mDirectoryAdapter;
+-    private @Nullable DownloadLocationHelper mDownloadLocationHelper;
+ 
+     /**
+      * Initializes the download location dialog.
+@@ -94,7 +107,7 @@ public class DownloadLocationDialogCoordinator
+             long totalBytes,
+             @DownloadLocationDialogType int dialogType,
+             String suggestedPath,
+-            Profile profile) {
++            DownloadLocationSettings settings) {
+         if (context == null || modalDialogManager == null) {
+             onDismiss(null, DialogDismissalCause.ACTIVITY_DESTROYED);
+             return;
+@@ -105,13 +118,14 @@ public class DownloadLocationDialogCoordinator
+         mTotalBytes = totalBytes;
+         mDialogType = dialogType;
+         mSuggestedPath = suggestedPath;
+-        mLocationDialogManaged = DownloadDialogBridge.isLocationDialogManaged(profile);
+-        mProfile = profile;
++        mLocationDialogManaged = settings.isLocationDialogManaged();
++        mSettings = settings;
++        int generation = ++mDialogGeneration;
+ 
+         DownloadDirectoryProvider.getInstance()
+                 .getAllDirectoriesOptions(
+                         (ArrayList<DirectoryOption> dirs) -> {
+-                            onDirectoryOptionsRetrieved(dirs);
++                            if (generation == mDialogGeneration) onDirectoryOptionsRetrieved(dirs);
+                         });
+     }
+ 
+@@ -121,7 +135,7 @@ public class DownloadLocationDialogCoordinator
+             mModalDialogManager.dismissDialog(
+                     mDialogModel, DialogDismissalCause.DISMISSED_BY_NATIVE);
+         }
+-        if (mPropertyModelChangeProcessor != null) mPropertyModelChangeProcessor.destroy();
++        resetDialogState();
+     }
+ 
+     @Override
+@@ -154,20 +168,20 @@ public class DownloadLocationDialogCoordinator
+                 cancel();
+                 break;
+         }
+-        mDialogModel = null;
+-        mCustomView = null;
+         resetDialogState();
+     }
+ 
+     // Drop references to per-dialog activity-scoped objects so the (long-lived) coordinator
+     // does not keep them alive after a dialog is dismissed.
+     private void resetDialogState() {
++        mDialogModel = null;
++        mCustomView = null;
+         mContext = null;
+         mModalDialogManager = null;
+         mSuggestedPath = null;
+-        mProfile = null;
++        mSettings = null;
++        mDialogGeneration++;
+         mDirectoryAdapter = null;
+-        mDownloadLocationHelper = null;
+         mDownloadLocationDialogModel = null;
+         if (mPropertyModelChangeProcessor != null) {
+             mPropertyModelChangeProcessor.destroy();
+@@ -183,7 +197,7 @@ public class DownloadLocationDialogCoordinator
+         assertNonNull(mContext);
+         assertNonNull(mModalDialogManager);
+         assertNonNull(mSuggestedPath);
+-        assertNonNull(mProfile);
++        DownloadLocationSettings settings = assertNonNull(mSettings);
+ 
+         // If there is only one directory available, don't show the default dialog, and set the
+         // download directory to default. Dialog will still show for other types of dialogs, like
+@@ -191,11 +205,11 @@ public class DownloadLocationDialogCoordinator
+         if (dirs.size() == 1
+                 && !mLocationDialogManaged
+                 && mDialogType == DownloadLocationDialogType.DEFAULT
+-                && !mProfile.isOffTheRecord()) {
++                && !settings.isOffTheRecord()) {
+             final DirectoryOption dir = dirs.get(0);
+             if (dir.type == DirectoryOption.DownloadLocationDirectoryType.DEFAULT) {
+                 assert !TextUtils.isEmpty(dir.location);
+-                DownloadDialogBridge.setDownloadAndSaveFileDefaultDirectory(mProfile, dir.location);
++                settings.setDownloadAndSaveFileDefaultDirectory(dir.location);
+                 mController.onDownloadLocationDialogComplete(
+                         mSuggestedPath, /* didUserConfirm= */ false);
+             }
+@@ -218,13 +232,11 @@ public class DownloadLocationDialogCoordinator
+                 mDialogType,
+                 mTotalBytes,
+                 (isChecked) -> {
+-                    DownloadDialogBridge.setPromptForDownloadAndroid(
+-                            assertNonNull(mProfile),
++                    settings.setPromptStatus(
+                             isChecked
+                                     ? DownloadPromptStatus.DONT_SHOW
+                                     : DownloadPromptStatus.SHOW_PREFERENCE);
+                 });
+-        mDownloadLocationHelper = new DownloadLocationHelperImpl(mProfile);
+         mDirectoryAdapter = new DownloadDirectoryAdapter(mContext, this);
+         mDirectoryAdapter.update();
+         mPropertyModelChangeProcessor =
+@@ -261,11 +273,8 @@ public class DownloadLocationDialogCoordinator
+     private PropertyModel getLocationDialogModel() {
+         assumeNonNull(mContext);
+         assumeNonNull(mSuggestedPath);
+-        assumeNonNull(mProfile);
+-
+-        boolean isInitial =
+-                DownloadDialogBridge.getPromptForDownloadAndroid(mProfile)
+-                        == DownloadPromptStatus.SHOW_INITIAL;
++        DownloadLocationSettings settings = assumeNonNull(mSettings);
++        boolean isInitial = settings.getPromptStatus() == DownloadPromptStatus.SHOW_INITIAL;
+ 
+         PropertyModel.Builder builder =
+                 new PropertyModel.Builder(DownloadLocationDialogProperties.ALL_KEYS);
+@@ -338,7 +347,7 @@ public class DownloadLocationDialogCoordinator
+                 break;
+         }
+ 
+-        if (mProfile.isOffTheRecord()) {
++        if (settings.isOffTheRecord()) {
+             builder.with(DownloadLocationDialogProperties.SHOW_INCOGNITO_WARNING, true);
+             builder.with(DownloadLocationDialogProperties.DONT_SHOW_AGAIN_CHECKBOX_SHOWN, false);
+         }
+@@ -348,10 +357,10 @@ public class DownloadLocationDialogCoordinator
+ 
+     private String getDefaultTitle() {
+         assumeNonNull(mContext);
+-        assumeNonNull(mProfile);
++        DownloadLocationSettings settings = assumeNonNull(mSettings);
+         return mContext.getString(
+                 mLocationDialogManaged
+-                                || (mProfile.isOffTheRecord() && !mHasMultipleDownloadLocations)
++                                || (settings.isOffTheRecord() && !mHasMultipleDownloadLocations)
+                         ? R.string.download_location_dialog_title_confirm_download
+                         : R.string.download_location_dialog_title);
+     }
+@@ -373,10 +382,8 @@ public class DownloadLocationDialogCoordinator
+             return;
+         }
+ 
+-        assumeNonNull(mProfile);
+-        // Update native with new path.
+-        DownloadDialogBridge.setDownloadAndSaveFileDefaultDirectory(
+-                mProfile, directoryOption.location);
++        DownloadLocationSettings settings = assumeNonNull(mSettings);
++        settings.setDownloadAndSaveFileDefaultDirectory(directoryOption.location);
+ 
+         File file = new File(directoryOption.location, fileName);
+ 
+@@ -387,8 +394,7 @@ public class DownloadLocationDialogCoordinator
+         // Update preference to show prompt based on whether checkbox is checked only when the user
+         // click the positive button.
+         if (!mLocationDialogManaged) {
+-            DownloadDialogBridge.setPromptForDownloadAndroid(
+-                    mProfile,
++            settings.setPromptStatus(
+                     dontShowAgain
+                             ? DownloadPromptStatus.DONT_SHOW
+                             : DownloadPromptStatus.SHOW_PREFERENCE);
+@@ -419,7 +425,7 @@ public class DownloadLocationDialogCoordinator
+         mCustomView.setFileLocationSpinner(mDirectoryAdapter, selectedItemId);
+ 
+         // Show "not enough space" error text when the chosen storage doesn't have enough space.
+-        if (ChromeFeatureList.isEnabled(ChromeFeatureList.SMART_SUGGESTION_FOR_LARGE_DOWNLOADS)) {
++        if (assumeNonNull(mSettings).isSmartSuggestionEnabled()) {
+             mCustomView.setFileLocationSpinnerListener(
+                     new AdapterView.OnItemSelectedListener() {
+                         @Override
+@@ -446,6 +452,6 @@ public class DownloadLocationDialogCoordinator
+ 
+     @Override
+     public @Nullable DownloadLocationHelper getDownloadLocationHelper() {
+-        return mDownloadLocationHelper;
++        return mSettings;
+     }
+ }
+diff --git a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/items/OfflineContentAggregatorFactory.java b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/items/OfflineContentAggregatorFactory.java
+index 41dc0c4238ffcbd62c21cad31d302b8976709444..3d1093aeafe34f47722cde22c9ed174a8131b7c4 100644
+--- a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/items/OfflineContentAggregatorFactory.java
++++ b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/items/OfflineContentAggregatorFactory.java
+@@ -12,6 +12,7 @@ import org.chromium.base.ResettersForTesting;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.profiles.Profile;
++import org.chromium.components.offline_items_collection.ContentId;
+ import org.chromium.components.offline_items_collection.OfflineContentProvider;
+ 
+ /**
+@@ -25,6 +26,24 @@ public class OfflineContentAggregatorFactory {
+ 
+     private OfflineContentAggregatorFactory() {}
+ 
++    public static boolean usesPlatformDownloads() {
++        return false;
++    }
++
++    public static boolean isAppManagedNetworkDownload(ContentId id) {
++        return false;
++    }
++
++    public static void resumePendingNetworkDownloads() {}
++
++    public static boolean hasActiveBackgroundDownloads() {
++        return false;
++    }
++
++    public static boolean hasRetryableBackgroundDownloads() {
++        return false;
++    }
++
+     /**
+      * Allows tests to push a custom {@link OfflineContentProvider} to be used instead of the one
+      * pulled from a {@link Profile}.
+diff --git a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/settings/DownloadLocationHelperImpl.java b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/settings/DownloadLocationHelperImpl.java
+index cb5df1bf1818133b16eb291fcbef37a6001d4def..ee6dac627fb2cc8c8578ae16a7a392c712fb95e9 100644
+--- a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/settings/DownloadLocationHelperImpl.java
++++ b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/settings/DownloadLocationHelperImpl.java
+@@ -7,12 +7,14 @@ package org.chromium.chrome.browser.download.settings;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.download.DownloadDialogBridge;
+-import org.chromium.chrome.browser.download.settings.DownloadDirectoryAdapter.DownloadLocationHelper;
++import org.chromium.chrome.browser.download.DownloadPromptStatus;
++import org.chromium.chrome.browser.download.dialogs.DownloadLocationDialogCoordinator.DownloadLocationSettings;
++import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.profiles.Profile;
+ 
+ /** Profile aware helper to access and set the default download directory. */
+ @NullMarked
+-public class DownloadLocationHelperImpl implements DownloadLocationHelper {
++public class DownloadLocationHelperImpl implements DownloadLocationSettings {
+     private final Profile mProfile;
+ 
+     public DownloadLocationHelperImpl(Profile profile) {
+@@ -28,4 +30,39 @@ public class DownloadLocationHelperImpl implements DownloadLocationHelper {
+     public void setDownloadAndSaveFileDefaultDirectory(@Nullable String directory) {
+         DownloadDialogBridge.setDownloadAndSaveFileDefaultDirectory(mProfile, directory);
+     }
++
++    @Override
++    public boolean isOffTheRecord() {
++        return mProfile.isOffTheRecord();
++    }
++
++    @Override
++    public boolean isLocationDialogManaged() {
++        return DownloadDialogBridge.isLocationDialogManaged(mProfile);
++    }
++
++    @Override
++    public boolean isSmartSuggestionEnabled() {
++        return ChromeFeatureList.isEnabled(ChromeFeatureList.SMART_SUGGESTION_FOR_LARGE_DOWNLOADS);
++    }
++
++    @Override
++    public @DownloadPromptStatus int getPromptStatus() {
++        return DownloadDialogBridge.getPromptForDownloadAndroid(mProfile);
++    }
++
++    @Override
++    public void setPromptStatus(@DownloadPromptStatus int status) {
++        DownloadDialogBridge.setPromptForDownloadAndroid(mProfile, status);
++    }
++
++    @Override
++    public boolean isSystemFilePromptEnabled() {
++        return DownloadDialogBridge.getPromptForDownload(mProfile);
++    }
++
++    @Override
++    public void setSystemFilePromptEnabled(boolean enabled) {
++        DownloadDialogBridge.setPromptForDownload(mProfile, enabled);
++    }
+ }
+diff --git a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/settings/DownloadSettings.java b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/settings/DownloadSettings.java
+index 14ba929ceb7e9c0bf9e81f1dbaef2578453f5dea..8ce8d46f63793b2797a8f8787a2c19b909431f7c 100644
+--- a/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/settings/DownloadSettings.java
++++ b/chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/settings/DownloadSettings.java
+@@ -15,11 +15,11 @@ import org.chromium.base.supplier.ObservableSuppliers;
+ import org.chromium.base.supplier.SettableMonotonicObservableSupplier;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+-import org.chromium.chrome.browser.download.DownloadDialogBridge;
+ import org.chromium.chrome.browser.download.DownloadDirectoryProvider;
+ import org.chromium.chrome.browser.download.DownloadPromptStatus;
+ import org.chromium.chrome.browser.download.MimeUtils;
+ import org.chromium.chrome.browser.download.R;
++import org.chromium.chrome.browser.download.dialogs.DownloadLocationDialogCoordinator.DownloadLocationSettings;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.pdf.PdfUtils;
+ import org.chromium.chrome.browser.preferences.Pref;
+@@ -45,6 +45,7 @@ public class DownloadSettings extends ChromeBaseSettingsFragment
+     private ChromeSwitchPreference mLocationPromptEnabledPref;
+     private ManagedPreferenceDelegate mLocationPromptEnabledPrefDelegate;
+     private ChromeSwitchPreference mAutoOpenPdfEnabledPref;
++    private DownloadLocationSettings mLocationSettings;
+     private final SettableMonotonicObservableSupplier<String> mPageTitle =
+             ObservableSuppliers.createMonotonic();
+ 
+@@ -52,6 +53,7 @@ public class DownloadSettings extends ChromeBaseSettingsFragment
+     public void onCreatePreferences(@Nullable Bundle savedInstanceState, @Nullable String s) {
+         mPageTitle.set(getString(R.string.menu_downloads));
+         SettingsUtils.addPreferencesFromResource(this, R.xml.download_preferences);
++        mLocationSettings = new DownloadLocationHelperImpl(getProfile());
+ 
+         mLocationPromptEnabledPref =
+                 (ChromeSwitchPreference) findPreference(PREF_LOCATION_PROMPT_ENABLED);
+@@ -59,7 +61,7 @@ public class DownloadSettings extends ChromeBaseSettingsFragment
+                 new ChromeManagedPreferenceDelegate(getProfile()) {
+                     @Override
+                     public boolean isPreferenceControlledByPolicy(Preference preference) {
+-                        return DownloadDialogBridge.isLocationDialogManaged(getProfile());
++                        return mLocationSettings.isLocationDialogManaged();
+                     }
+                 };
+         mLocationPromptEnabledPref.setManagedPreferenceDelegate(mLocationPromptEnabledPrefDelegate);
+@@ -70,7 +72,7 @@ public class DownloadSettings extends ChromeBaseSettingsFragment
+         }
+ 
+         mLocationChangePref = (DownloadLocationPreference) findPreference(PREF_LOCATION_CHANGE);
+-        mLocationChangePref.setDownloadLocationHelper(new DownloadLocationHelperImpl(getProfile()));
++        mLocationChangePref.setDownloadLocationHelper(mLocationSettings);
+ 
+         mAutoOpenPdfEnabledPref =
+                 (ChromeSwitchPreference) findPreference(PREF_AUTO_OPEN_PDF_ENABLED);
+@@ -134,21 +136,18 @@ public class DownloadSettings extends ChromeBaseSettingsFragment
+     private void updateDownloadSettings() {
+         mLocationChangePref.updateSummary();
+ 
+-        boolean isLocationDialogManaged =
+-                DownloadDialogBridge.isLocationDialogManaged(getProfile());
++        boolean isLocationDialogManaged = mLocationSettings.isLocationDialogManaged();
+         if (isLocationDialogManaged || isSystemFileDialogEnabled()) {
+             // Location prompt can be controlled by enterprise policy or synced pref when OS file
+             // picker is enabled.
+-            mLocationPromptEnabledPref.setChecked(
+-                    DownloadDialogBridge.getPromptForDownload(getProfile()));
++            mLocationPromptEnabledPref.setChecked(mLocationSettings.isSystemFilePromptEnabled());
+             if (!isLocationDialogManaged) {
+                 mLocationPromptEnabledPref.setEnabled(true);
+             }
+         } else {
+             // Location prompt is marked enabled if the prompt status is not DONT_SHOW.
+             boolean isLocationPromptEnabled =
+-                    DownloadDialogBridge.getPromptForDownloadAndroid(getProfile())
+-                            != DownloadPromptStatus.DONT_SHOW;
++                    mLocationSettings.getPromptStatus() != DownloadPromptStatus.DONT_SHOW;
+             mLocationPromptEnabledPref.setChecked(isLocationPromptEnabled);
+             mLocationPromptEnabledPref.setEnabled(true);
+         }
+@@ -164,17 +163,14 @@ public class DownloadSettings extends ChromeBaseSettingsFragment
+     public boolean onPreferenceChange(Preference preference, Object newValue) {
+         if (PREF_LOCATION_PROMPT_ENABLED.equals(preference.getKey())) {
+             if (isSystemFileDialogEnabled()) {
+-                DownloadDialogBridge.setPromptForDownload(getProfile(), (boolean) newValue);
++                mLocationSettings.setSystemFilePromptEnabled((boolean) newValue);
+             } else if ((boolean) newValue) {
+                 // Only update if the download location dialog has been shown before.
+-                if (DownloadDialogBridge.getPromptForDownloadAndroid(getProfile())
+-                        != DownloadPromptStatus.SHOW_INITIAL) {
+-                    DownloadDialogBridge.setPromptForDownloadAndroid(
+-                            getProfile(), DownloadPromptStatus.SHOW_PREFERENCE);
++                if (mLocationSettings.getPromptStatus() != DownloadPromptStatus.SHOW_INITIAL) {
++                    mLocationSettings.setPromptStatus(DownloadPromptStatus.SHOW_PREFERENCE);
+                 }
+             } else {
+-                DownloadDialogBridge.setPromptForDownloadAndroid(
+-                        getProfile(), DownloadPromptStatus.DONT_SHOW);
++                mLocationSettings.setPromptStatus(DownloadPromptStatus.DONT_SHOW);
+             }
+         } else if (PREF_AUTO_OPEN_PDF_ENABLED.equals(preference.getKey())) {
+             UserPrefs.get(getProfile()).setBoolean(Pref.AUTO_OPEN_PDF_ENABLED, (boolean) newValue);
+diff --git a/chrome/browser/download/android/string_utils.cc b/chrome/browser/download/android/string_utils.cc
+index db78d76db76a35b3b3903420f9679a2f46cc0b03..7b06f5aa98d8cd69079cce07f29e0a9cfd43cc32 100644
+--- a/chrome/browser/download/android/string_utils.cc
++++ b/chrome/browser/download/android/string_utils.cc
+@@ -3,17 +3,17 @@
+ // found in the LICENSE file.
+ 
+ #include "base/android/jni_string.h"
+-#include "chrome/browser/download/offline_item_utils.h"
++#include "chrome/browser/download/download_fail_state_message.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "components/offline_items_collection/core/fail_state.h"
+ #include "ui/base/l10n/l10n_util.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/browser/download/android/jni_headers/StringUtils_jni.h"
++#include "chrome/browser/download/android/status_strings_jni/StringUtils_jni.h"
+ 
+ static std::u16string JNI_StringUtils_GetFailStateMessage(
+     offline_items_collection::FailState fail_state) {
+-  std::u16string message = OfflineItemUtils::GetFailStateMessage(fail_state);
++  std::u16string message = download::GetFailStateMessage(fail_state);
+   return l10n_util::GetStringFUTF16(IDS_DOWNLOAD_STATUS_INTERRUPTED, message);
+ }
+ 
+diff --git a/chrome/browser/download/internal/android/BUILD.gn b/chrome/browser/download/internal/android/BUILD.gn
+index 51401b398b001c41db58de08cadfdceb6c942f88..e187a3cda311b256a1a90666f8cfada8a465a8ab 100644
+--- a/chrome/browser/download/internal/android/BUILD.gn
++++ b/chrome/browser/download/internal/android/BUILD.gn
+@@ -378,6 +378,7 @@ source_set("android") {
+   visibility = [
+     "//chrome/browser",
+     "//chrome/browser/android",
++    "//chrome/browser/engine/android:*",
+   ]
+ 
+   sources = [ "rename_utils.cc" ]
+diff --git a/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/filter/OffTheRecordOfflineItemFilterTest.java b/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/filter/OffTheRecordOfflineItemFilterTest.java
+index 9881c24e1aa584541c3094cc4a1118ee92a066f1..1e4d1c91144cda4be1e716939f2ed75b1c7b46e1 100644
+--- a/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/filter/OffTheRecordOfflineItemFilterTest.java
++++ b/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/filter/OffTheRecordOfflineItemFilterTest.java
+@@ -18,7 +18,6 @@ import org.mockito.junit.MockitoRule;
+ 
+ import org.chromium.base.test.BaseRobolectricTestRunner;
+ import org.chromium.chrome.browser.profiles.OtrProfileId;
+-import org.chromium.chrome.browser.profiles.OtrProfileIdJni;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.profiles.ProfileManager;
+ import org.chromium.components.offline_items_collection.OfflineItem;
+@@ -30,8 +29,6 @@ import java.util.Set;
+ @RunWith(BaseRobolectricTestRunner.class)
+ public class OffTheRecordOfflineItemFilterTest {
+ 
+-    @Mock private OtrProfileId.Natives mOtrProfileIdNatives;
+-
+     @Mock private OfflineItemFilterSource mSource;
+ 
+     @Mock private Profile mRegularProfile;
+@@ -41,7 +38,6 @@ public class OffTheRecordOfflineItemFilterTest {
+     @Before
+     public void setup() {
+         ProfileManager.setLastUsedProfileForTesting(mRegularProfile);
+-        OtrProfileIdJni.setInstanceForTesting(mOtrProfileIdNatives);
+         when(mRegularProfile.hasOffTheRecordProfile(any())).thenReturn(true);
+     }
+ 
+diff --git a/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/list/UiUtils.java b/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/list/UiUtils.java
+index 06904f4157e3a9e30ea56cdb4bcb05b0c7d9b56b..3156be65dcf1969296a6ae88baaec0e836d70fe6 100644
+--- a/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/list/UiUtils.java
++++ b/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/list/UiUtils.java
+@@ -313,7 +313,8 @@ public final class UiUtils {
+ 
+         // TODO(dtrainor): This will need to be updated once we nail down failure cases
+         // (specifically non-retriable failures).
+-        view.setState(shownState);
++        view.setState(
++                item.isExternallyManaged ? CircularProgressView.UiState.PROGRESS_ONLY : shownState);
+         view.setProgress(shownProgress);
+     }
+ 
+diff --git a/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/list/holder/InProgressViewHolder.java b/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/list/holder/InProgressViewHolder.java
+index 9d45ecfceb5c23707b17f43209ed22b7e52312a1..7a8768d2eaf53c833b6dffa7b6bdcbaa4f16e537 100644
+--- a/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/list/holder/InProgressViewHolder.java
++++ b/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/list/holder/InProgressViewHolder.java
+@@ -54,6 +54,13 @@ public abstract class InProgressViewHolder extends ListItemViewHolder {
+                 v -> properties.get(ListProperties.CALLBACK_CANCEL).onResult(offlineItem));
+         mCancelButton.setVisibility(
+                 offlineItem.state == OfflineItemState.CANCELLED ? View.INVISIBLE : View.VISIBLE);
++        if (offlineItem.isExternallyManaged) {
++            mActionButton.setOnClickListener(null);
++            mActionButton.setClickable(false);
++            mActionButton.setFocusable(false);
++            return;
++        }
++        mActionButton.setFocusable(View.FOCUSABLE_AUTO);
+         mActionButton.setOnClickListener(
+                 view -> {
+                     switch (offlineItem.state) {
+diff --git a/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/list/view/CircularProgressView.java b/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/list/view/CircularProgressView.java
+index 97626d382800b9485a203ab6b263466450024992..8d5cdc6d173c56191e30e374115f3b3ebb869830 100644
+--- a/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/list/view/CircularProgressView.java
++++ b/chrome/browser/download/internal/android/java/src/org/chromium/chrome/browser/download/home/list/view/CircularProgressView.java
+@@ -46,7 +46,7 @@ public class CircularProgressView extends ChromeImageButton {
+     public static final int INDETERMINATE = -1;
+ 
+     /** The various states this {@link CircularProgressView} can be in. */
+-    @IntDef({UiState.RUNNING, UiState.PAUSED, UiState.RETRY, UiState.SCANNING})
++    @IntDef({UiState.RUNNING, UiState.PAUSED, UiState.RETRY, UiState.SCANNING, UiState.PROGRESS_ONLY})
+     @Retention(RetentionPolicy.SOURCE)
+     public @interface UiState {
+         /** This progress bar will look like it is actively running based on the XML drawable. */
+@@ -63,6 +63,7 @@ public class CircularProgressView extends ChromeImageButton {
+          * drawable.
+          */
+         int SCANNING = 3;
++        int PROGRESS_ONLY = 4;
+     }
+ 
+     private static final int MAX_LEVEL = 10000;
+@@ -146,6 +147,10 @@ public class CircularProgressView extends ChromeImageButton {
+         Drawable imageDrawable;
+         @StringRes int contentDescription;
+         switch (state) {
++            case UiState.PROGRESS_ONLY:
++                imageDrawable = null;
++                contentDescription = 0;
++                break;
+             case UiState.SCANNING:
+                 imageDrawable = mScanningButtonSrc;
+                 contentDescription = R.string.download_notification_scanning_button;
+@@ -166,9 +171,8 @@ public class CircularProgressView extends ChromeImageButton {
+         }
+ 
+         setImageDrawable(imageDrawable);
+-        if (contentDescription != 0) {
+-            setContentDescription(getContext().getText(contentDescription));
+-        }
++        setContentDescription(
++                contentDescription == 0 ? null : getContext().getText(contentDescription));
+     }
+ 
+     // AppCompatImageButton implementation.
+diff --git a/chrome/browser/download/offline_item_utils.cc b/chrome/browser/download/offline_item_utils.cc
+index de0322857ad689904aaf7e340dadcaf9cbe3417d..e1f9a3f026249d3eb9903ac17c1b0b949169c389 100644
+--- a/chrome/browser/download/offline_item_utils.cc
++++ b/chrome/browser/download/offline_item_utils.cc
+@@ -7,6 +7,7 @@
+ #include "base/strings/string_util.h"
+ #include "base/time/time.h"
+ #include "build/build_config.h"
++#include "chrome/browser/download/download_fail_state_message.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/grit/generated_resources.h"
+ #include "components/download/public/common/download_item_impl.h"
+@@ -225,125 +226,12 @@ FailState OfflineItemUtils::ConvertDownloadInterruptReasonToFailState(
+ download::DownloadInterruptReason
+ OfflineItemUtils::ConvertFailStateToDownloadInterruptReason(
+     offline_items_collection::FailState fail_state) {
+-  switch (fail_state) {
+-    case offline_items_collection::FailState::NO_FAILURE:
+-    // These two enum values are not converted from download interrupted reason,
+-    // maps them to none error.
+-    case offline_items_collection::FailState::CANNOT_DOWNLOAD:
+-    case offline_items_collection::FailState::NETWORK_INSTABILITY:
+-      return download::DOWNLOAD_INTERRUPT_REASON_NONE;
+-#define INTERRUPT_REASON(name, value)             \
+-  case offline_items_collection::FailState::name: \
+-    return download::DOWNLOAD_INTERRUPT_REASON_##name;
+-#include "components/download/public/common/download_interrupt_reason_values.h"
+-#undef INTERRUPT_REASON
+-  }
++  return download::GetInterruptReason(fail_state);
+ }
+ 
+ // static
+ std::u16string OfflineItemUtils::GetFailStateMessage(FailState fail_state) {
+-  int string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS;
+-
+-  switch (fail_state) {
+-    case FailState::FILE_ACCESS_DENIED:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_ACCESS_DENIED;
+-      break;
+-    case FailState::FILE_NO_SPACE:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_DISK_FULL;
+-      break;
+-    case FailState::FILE_NAME_TOO_LONG:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_PATH_TOO_LONG;
+-      break;
+-    case FailState::FILE_TOO_LARGE:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_FILE_TOO_LARGE;
+-      break;
+-    case FailState::FILE_VIRUS_INFECTED:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_VIRUS;
+-      break;
+-    case FailState::FILE_TRANSIENT_ERROR:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_TEMPORARY_PROBLEM;
+-      break;
+-    case FailState::LOCAL_DOWNLOAD_BLOCKED:
+-      string_id =
+-          IDS_DOWNLOAD_INTERRUPTED_STATUS_LOCAL_DOWNLOAD_BLOCKED_DOWNLOAD_UI;
+-      break;
+-    case FailState::FILE_BLOCKED:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_BLOCKED;
+-      break;
+-    case FailState::FILE_SECURITY_CHECK_FAILED:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_SECURITY_CHECK_FAILED;
+-      break;
+-    case FailState::FILE_TOO_SHORT:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_FILE_TOO_SHORT;
+-      break;
+-    case FailState::FILE_SAME_AS_SOURCE:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_FILE_SAME_AS_SOURCE;
+-      break;
+-    case FailState::NETWORK_INVALID_REQUEST:
+-      [[fallthrough]];
+-    case FailState::NETWORK_FAILED:
+-      [[fallthrough]];
+-    case FailState::NETWORK_INSTABILITY:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_NETWORK_ERROR;
+-      break;
+-    case FailState::NETWORK_TIMEOUT:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_NETWORK_TIMEOUT;
+-      break;
+-    case FailState::NETWORK_DISCONNECTED:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_NETWORK_DISCONNECTED;
+-      break;
+-    case FailState::NETWORK_SERVER_DOWN:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_SERVER_DOWN;
+-      break;
+-    case FailState::SERVER_FAILED:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_SERVER_PROBLEM;
+-      break;
+-    case FailState::SERVER_BAD_CONTENT:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_NO_FILE;
+-      break;
+-    case FailState::USER_CANCELED:
+-      string_id = IDS_DOWNLOAD_STATUS_CANCELLED;
+-      break;
+-    case FailState::USER_SHUTDOWN:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_SHUTDOWN;
+-      break;
+-    case FailState::CRASH:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_CRASH;
+-      break;
+-    case FailState::SERVER_UNAUTHORIZED:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_UNAUTHORIZED;
+-      break;
+-    case FailState::SERVER_CERT_PROBLEM:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_SERVER_CERT_PROBLEM;
+-      break;
+-    case FailState::SERVER_FORBIDDEN:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_FORBIDDEN;
+-      break;
+-    case FailState::SERVER_UNREACHABLE:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_UNREACHABLE;
+-      break;
+-    case FailState::SERVER_CONTENT_LENGTH_MISMATCH:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS_CONTENT_LENGTH_MISMATCH;
+-      break;
+-
+-    case FailState::NO_FAILURE:
+-      // We reach here if the received bytes is zero. Ideally, we should have a
+-      // separate FailState outside of download interrupt reasons, and pass the
+-      // bytes info to every function that invokes this.
+-      [[fallthrough]];
+-    case FailState::CANNOT_DOWNLOAD:
+-      [[fallthrough]];
+-    case FailState::SERVER_NO_RANGE:
+-      [[fallthrough]];
+-    case FailState::SERVER_CROSS_ORIGIN_REDIRECT:
+-      [[fallthrough]];
+-    case FailState::FILE_FAILED:
+-      [[fallthrough]];
+-    case FailState::FILE_HASH_MISMATCH:
+-      string_id = IDS_DOWNLOAD_INTERRUPTED_STATUS;
+-  }
+-
+-  return l10n_util::GetStringUTF16(string_id);
++  return download::GetFailStateMessage(fail_state);
+ }
+ 
+ // static

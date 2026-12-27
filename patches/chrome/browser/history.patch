@@ -1,0 +1,650 @@
+diff --git a/chrome/browser/history/BUILD.gn b/chrome/browser/history/BUILD.gn
+index 5386d395964e60635a06c25ab2dae17bd049d4fe..563d7ad22ec34f0fe2f0d576c5e65be1214feb8e 100644
+--- a/chrome/browser/history/BUILD.gn
++++ b/chrome/browser/history/BUILD.gn
+@@ -4,6 +4,17 @@
+ 
+ import("//extensions/buildflags/buildflags.gni")
+ 
++source_set("url_filter") {
++  sources = [
++    "history_utils.cc",
++    "history_utils.h",
++  ]
++  deps = [ "//url" ]
++  if (!is_android) {
++    deps += [ "//components/webapps/isolated_web_apps:scheme" ]
++  }
++}
++
+ source_set("history") {
+   public = [
+     "chrome_history_backend_client.h",
+@@ -11,12 +22,12 @@ source_set("history") {
+     "domain_diversity_reporter_factory.h",
+     "history_service_factory.h",
+     "history_tab_helper.h",
+-    "history_utils.h",
+     "profile_based_browsing_history_driver.h",
+     "top_sites_factory.h",
+     "web_history_service_factory.h",
+   ]
+   public_deps = [
++    ":url_filter",
+     "//base",
+     "//chrome/browser/profiles:profile",
+     "//components/bookmarks/browser",
+@@ -35,7 +46,6 @@ source_set("impl") {
+     "domain_diversity_reporter_factory.cc",
+     "history_service_factory.cc",
+     "history_tab_helper.cc",
+-    "history_utils.cc",
+     "profile_based_browsing_history_driver.cc",
+     "top_sites_factory.cc",
+     "web_history_service_factory.cc",
+@@ -107,6 +117,7 @@ source_set("impl") {
+ if (is_android) {
+   import("//build/config/android/config.gni")
+   import("//build/config/android/rules.gni")
++  import("//build/config/android/vium.gni")
+   import("//chrome/browser/buildflags.gni")
+   import("//third_party/jni_zero/jni_zero.gni")
+ 
+@@ -153,17 +164,28 @@ if (is_android) {
+       "java/src/org/chromium/chrome/browser/history/HistoryItemView.java",
+       "java/src/org/chromium/chrome/browser/history/HistoryManagerToolbar.java",
+       "java/src/org/chromium/chrome/browser/history/HistoryProvider.java",
+-      "java/src/org/chromium/chrome/browser/history/HistoryTabHelper.java",
+       "java/src/org/chromium/chrome/browser/history/HistoryUmaRecorder.java",
+       "java/src/org/chromium/chrome/browser/history/IncognitoHistoryDisclaimerCoordinator.java",
+       "java/src/org/chromium/chrome/browser/history/InfoHeaderPref.java",
+-      "java/src/org/chromium/chrome/browser/history/QueryOptions.java",
+     ]
++    if (vium_webview_apk) {
++      sources += [
++        "webview/java/src/org/chromium/chrome/browser/history/HistoryDeletionBackend.java",
++        "webview/java/src/org/chromium/chrome/browser/history/HistoryTabHelper.java",
++      ]
++    } else {
++      sources += [
++        "java/src/org/chromium/chrome/browser/history/ChromiumBrowsingHistoryBindings.java",
++        "java/src/org/chromium/chrome/browser/history/HistoryDeletionBackend.java",
++        "java/src/org/chromium/chrome/browser/history/HistoryTabHelper.java",
++      ]
++    }
+ 
+     deps = [
+       ":features_java",
+       ":java_resources",
+       "//base:base_java",
++      "//base:service_loader_java",
+       "//chrome/app:java_strings_grd",
+       "//chrome/browser/feature_engagement:java",
+       "//chrome/browser/flags:java",
+@@ -180,6 +202,8 @@ if (is_android) {
+       "//components/critical_actions/core/browser:critical_actions_enums_java",
+       "//components/favicon/android:java",
+       "//components/feature_engagement/public:public_java",
++      "//components/prefs/android:java",
++      "//components/user_prefs/android:java",
+       "//content/public/android:content_java",
+       "//third_party/androidx:androidx_annotation_annotation_java",
+       "//third_party/androidx:androidx_appcompat_appcompat_resources_java",
+@@ -190,16 +214,22 @@ if (is_android) {
+       "//ui/android:ui_full_java",
+       "//url:gurl_java",
+     ]
++    public_deps = [ "//chrome/browser/history/android:local_api_java" ]
+     resources_package = "org.chromium.chrome.browser.history"
+   }
+ 
+   generate_jni("jni_headers") {
+     sources = [
+-      "java/src/org/chromium/chrome/browser/history/BrowsingHistoryBridge.java",
+       "java/src/org/chromium/chrome/browser/history/HistoryDeletionBridge.java",
+       "java/src/org/chromium/chrome/browser/history/HistoryDeletionInfo.java",
+-      "java/src/org/chromium/chrome/browser/history/HistoryTabHelper.java",
+     ]
++    if (!vium_webview_apk) {
++      sources += [
++        "java/src/org/chromium/chrome/browser/history/BrowsingHistoryBridge.java",
++        "java/src/org/chromium/chrome/browser/history/HistoryDeletionBackend.java",
++        "java/src/org/chromium/chrome/browser/history/HistoryTabHelper.java",
++      ]
++    }
+   }
+ 
+   android_resources("java_resources") {
+@@ -240,13 +270,15 @@ if (is_android) {
+       "java/src/org/chromium/chrome/browser/history/CriticalActionsMediatorTest.java",
+       "java/src/org/chromium/chrome/browser/history/CriticalActionsViewBinderTest.java",
+       "java/src/org/chromium/chrome/browser/history/FilterSheetCoordinatorTest.java",
+-      "java/src/org/chromium/chrome/browser/history/HistoryDeletionBridgeTest.java",
+       "java/src/org/chromium/chrome/browser/history/HistoryDesktopNavigationMediatorUnitTest.java",
+       "java/src/org/chromium/chrome/browser/history/HistoryFeaturesUnitTest.java",
+       "java/src/org/chromium/chrome/browser/history/HistoryFilterChipUnitTest.java",
+       "java/src/org/chromium/chrome/browser/history/IncognitoHistoryDisclaimerCoordinatorAnchorUnitTest.java",
+       "java/src/org/chromium/chrome/browser/history/IncognitoHistoryDisclaimerCoordinatorUnitTest.java",
+     ]
++    if (!vium_webview_apk) {
++      sources += [ "java/src/org/chromium/chrome/browser/history/HistoryDeletionBridgeTest.java" ]
++    }
+ 
+     deps = [
+       ":features_java",
+diff --git a/chrome/browser/history/history_utils.cc b/chrome/browser/history/history_utils.cc
+index e52cc4e0cba3be0083b00fe4b44483c46f388e3c..5196fe6c4c5bf468a069830eda155a7c7d5c0d12 100644
+--- a/chrome/browser/history/history_utils.cc
++++ b/chrome/browser/history/history_utils.cc
+@@ -5,9 +5,8 @@
+ #include "chrome/browser/history/history_utils.h"
+ 
+ #include "build/build_config.h"
+-#include "chrome/common/url_constants.h"
+-#include "components/web_distiller/core/url_constants.h"
+ #include "url/gurl.h"
++#include "url/url_constants.h"
+ 
+ #if !BUILDFLAG(IS_ANDROID)
+ #include "components/webapps/isolated_web_apps/scheme.h"
+@@ -22,14 +21,10 @@ bool CanAddURLToHistory(const GURL& url) {
+   // by a shortcut or menu action.
+   // Right now, URLs like about:version are not registered in the history.
+   if (url.SchemeIs(url::kJavaScriptScheme) || url.SchemeIs(url::kAboutScheme) ||
+-      url.SchemeIs(url::kContentScheme) ||
+-      url.SchemeIs(content::kChromeDevToolsScheme) ||
+-      url.SchemeIs(content::kChromeUIScheme) ||
+-      url.SchemeIs(content::kChromeUIUntrustedScheme) ||
+-      url.SchemeIs(content::kViewSourceScheme) ||
+-      url.SchemeIs(chrome::kChromeNativeScheme) ||
+-      url.SchemeIs(chrome::kChromeSearchScheme) ||
+-      url.SchemeIs(web_distiller::kWebDistillerScheme)) {
++      url.SchemeIs(url::kContentScheme) || url.SchemeIs("devtools") ||
++      url.SchemeIs("chrome") || url.SchemeIs("chrome-untrusted") ||
++      url.SchemeIs("view-source") || url.SchemeIs("chrome-native") ||
++      url.SchemeIs("chrome-search") || url.SchemeIs("chrome-distiller")) {
+     return false;
+   }
+ 
+diff --git a/chrome/browser/history/java/src/org/chromium/chrome/browser/history/BrowsingHistoryBridge.java b/chrome/browser/history/java/src/org/chromium/chrome/browser/history/BrowsingHistoryBridge.java
+index 857ac5c19eca70dc69de76761d7ebd574b1aa5ac..ee45f7979099c796429a545d446a1e20bcf5a719 100644
+--- a/chrome/browser/history/java/src/org/chromium/chrome/browser/history/BrowsingHistoryBridge.java
++++ b/chrome/browser/history/java/src/org/chromium/chrome/browser/history/BrowsingHistoryBridge.java
+@@ -10,16 +10,22 @@ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.Callback;
+ import org.chromium.base.CallbackController;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.metrics.RecordHistogram;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.history.HistoryProvider.ClientGroup;
+ import org.chromium.chrome.browser.history.HistoryProvider.TimePeriodOption;
++import org.chromium.chrome.browser.history.LocalProfileHistory.Session;
++import org.chromium.chrome.browser.preferences.Pref;
+ import org.chromium.chrome.browser.profiles.Profile;
++import org.chromium.chrome.browser.profiles.ProfileManager;
+ import org.chromium.chrome.browser.tab.Tab;
+ import org.chromium.components.browsing_data.DeleteBrowsingDataAction;
+ import org.chromium.components.critical_actions.ActionType;
+ import org.chromium.components.critical_actions.OpenConversationResult;
++import org.chromium.components.prefs.PrefService;
++import org.chromium.components.user_prefs.UserPrefs;
+ import org.chromium.url.GURL;
+ 
+ import java.util.ArrayList;
+@@ -29,16 +35,27 @@ import java.util.Map;
+ 
+ /** The JNI bridge for Android to fetch and manipulate browsing history. */
+ @NullMarked
+-public class BrowsingHistoryBridge implements HistoryProvider {
++public class BrowsingHistoryBridge implements HistoryProvider, LocalProfileHistory.Observer {
+     // Drops pending openCriticalActionConversation() callbacks on destroy().
+     private final CallbackController mCallbackController = new CallbackController();
+     private @Nullable BrowsingHistoryObserver mObserver;
++    private final @Nullable Session mLocalSession;
++    private final @Nullable PrefService mLocalPrefs;
+     private long mNativeHistoryBridge;
++    private boolean mDestroyed;
+     private boolean mRemovingItems;
+     private boolean mHasPendingRemoveRequest;
+ 
+     public BrowsingHistoryBridge(Profile profile) {
+-        mNativeHistoryBridge = BrowsingHistoryBridgeJni.get().init(this, profile);
++        var directory = ProfileManager.getLocalOriginalProfileDirectory(profile);
++        if (directory == null) {
++            mLocalSession = null;
++            mLocalPrefs = null;
++            mNativeHistoryBridge = getChromiumBindings().init(this, profile);
++        } else {
++            mLocalPrefs = UserPrefs.get(profile);
++            mLocalSession = LocalProfileHistory.get().openSession(directory, this);
++        }
+     }
+ 
+     @Override
+@@ -48,8 +65,15 @@ public class BrowsingHistoryBridge implements HistoryProvider {
+ 
+     @Override
+     public void destroy() {
++        if (mDestroyed) return;
++        mDestroyed = true;
++        if (mLocalSession != null) {
++            mLocalSession.destroy();
++            mCallbackController.destroy();
++            return;
++        }
+         if (mNativeHistoryBridge != 0) {
+-            BrowsingHistoryBridgeJni.get().destroy(mNativeHistoryBridge);
++            getChromiumBindings().destroy(mNativeHistoryBridge);
+             mNativeHistoryBridge = 0;
+             // Must stay inside the check, as CallbackController#destroy() asserts if called twice.
+             mCallbackController.destroy();
+@@ -58,7 +82,11 @@ public class BrowsingHistoryBridge implements HistoryProvider {
+ 
+     @Override
+     public void queryHistory(String query, QueryOptions options) {
+-        BrowsingHistoryBridgeJni.get()
++        if (mLocalSession != null) {
++            mLocalSession.queryHistory(query, options);
++            return;
++        }
++        getChromiumBindings()
+                 .queryHistory(
+                         mNativeHistoryBridge,
+                         new ArrayList<>(),
+@@ -74,20 +102,30 @@ public class BrowsingHistoryBridge implements HistoryProvider {
+ 
+     @Override
+     public void queryHistoryContinuation() {
+-        BrowsingHistoryBridgeJni.get()
++        if (mLocalSession != null) {
++            mLocalSession.queryHistoryContinuation();
++            return;
++        }
++        getChromiumBindings()
+                 .queryHistoryContinuation(mNativeHistoryBridge, new ArrayList<>());
+     }
+ 
+     @Override
+     public void queryApps() {
+-        BrowsingHistoryBridgeJni.get().getAllAppIds(mNativeHistoryBridge);
++        if (mLocalSession != null) {
++            mLocalSession.queryApps();
++            return;
++        }
++        getChromiumBindings().getAllAppIds(mNativeHistoryBridge);
+         // Native will call onQueryAppsComplete asynchronously.
+     }
+ 
+     @Override
+     public void queryClients() {
+         List<ClientGroup> clients =
+-                BrowsingHistoryBridgeJni.get().getAllClients(mNativeHistoryBridge);
++                mLocalSession != null
++                        ? List.of()
++                        : getChromiumBindings().getAllClients(mNativeHistoryBridge);
+         if (mObserver != null) mObserver.onQueryClientsComplete(clients);
+     }
+ 
+@@ -100,7 +138,18 @@ public class BrowsingHistoryBridge implements HistoryProvider {
+ 
+     @Override
+     public void queryTimePeriodOptions() {
+-        List<TimePeriodOption> options = BrowsingHistoryBridgeJni.get().getTimePeriodOptions();
++        if (mLocalSession != null) {
++            if (mObserver == null) return;
++            List<TimePeriodOption> options = new ArrayList<>();
++            for (var period : mLocalSession.getTimePeriods()) {
++                options.add(
++                        createTimePeriodOption(
++                                period.id(), period.label(), period.beginTimeMs(), period.endTimeMs()));
++            }
++            mObserver.onQueryTimePeriodOptionsComplete(options);
++            return;
++        }
++        List<TimePeriodOption> options = getChromiumBindings().getTimePeriodOptions();
+         if (mObserver != null) mObserver.onQueryTimePeriodOptionsComplete(options);
+     }
+ 
+@@ -116,14 +165,22 @@ public class BrowsingHistoryBridge implements HistoryProvider {
+     @Override
+     public void getLastVisitToHostBeforeRecentNavigations(
+             String hostName, Callback<Long> callback) {
+-        BrowsingHistoryBridgeJni.get()
++        if (mLocalSession != null) {
++            mLocalSession.getLastVisitToHostBeforeRecentNavigations(hostName, callback);
++            return;
++        }
++        getChromiumBindings()
+                 .getLastVisitToHostBeforeRecentNavigations(
+                         mNativeHistoryBridge, hostName, callback);
+     }
+ 
+     @Override
+     public void markItemForRemoval(HistoryItem item) {
+-        BrowsingHistoryBridgeJni.get()
++        if (mLocalSession != null) {
++            mLocalSession.markItemForRemoval(item.getUrl(), item.getAppId(), item.getAllTimestamps());
++            return;
++        }
++        getChromiumBindings()
+                 .markItemForRemoval(
+                         mNativeHistoryBridge,
+                         item.getUrl(),
+@@ -133,6 +190,7 @@ public class BrowsingHistoryBridge implements HistoryProvider {
+ 
+     @Override
+     public void removeItems() {
++        if (mDestroyed) return;
+         // Only one remove request may be in-flight at any given time. If items are currently being
+         // removed, queue the new request and return early.
+         if (mRemovingItems) {
+@@ -147,7 +205,13 @@ public class BrowsingHistoryBridge implements HistoryProvider {
+                 DeleteBrowsingDataAction.HISTORY_PAGE_ENTRIES,
+                 DeleteBrowsingDataAction.MAX_VALUE + 1);
+ 
+-        BrowsingHistoryBridgeJni.get().removeItems(mNativeHistoryBridge);
++        if (mLocalSession != null) {
++            mLocalSession.removeItems(
++                    mLocalPrefs != null
++                            && mLocalPrefs.getBoolean(Pref.ALLOW_DELETING_BROWSER_HISTORY));
++        } else {
++            getChromiumBindings().removeItems(mNativeHistoryBridge);
++        }
+     }
+ 
+     @Override
+@@ -162,7 +226,7 @@ public class BrowsingHistoryBridge implements HistoryProvider {
+             callback.onResult(OpenConversationResult.ERROR_INTERNAL);
+             return;
+         }
+-        BrowsingHistoryBridgeJni.get()
++        getChromiumBindings()
+                 .openCriticalActionConversation(
+                         mNativeHistoryBridge,
+                         criticalActionId,
+@@ -216,7 +280,40 @@ public class BrowsingHistoryBridge implements HistoryProvider {
+         if (mObserver != null) mObserver.onQueryHistoryComplete(items, hasMorePotentialMatches);
+     }
+ 
++    @Override
++    public void onQueryComplete(List<LocalProfileHistory.Entry> entries, boolean hasMore) {
++        List<HistoryItem> items = new ArrayList<>(entries.size());
++        for (var entry : entries) {
++            items.add(
++                    new HistoryItem(
++                            entry.url(),
++                            entry.domain(),
++                            entry.title(),
++                            entry.appId(),
++                            entry.mostRecentTimeMs(),
++                            entry.timestamps(),
++                            entry.blocked(),
++                            entry.actorVisit()));
++        }
++        onQueryHistoryComplete(items, hasMore);
++    }
++
++    @Override
++    public void onRemoveComplete(boolean succeeded) {
++        if (succeeded) {
++            onRemoveComplete();
++        } else {
++            onRemoveFailed();
++        }
++    }
++
++    @Override
++    public void onOtherFormsOfHistory(boolean available) {
++        hasOtherFormsOfBrowsingData(available);
++    }
++
+     @CalledByNative
++    @Override
+     public void onQueryAppsComplete(@JniType("std::vector<std::string>") List<String> items) {
+         if (mObserver != null) mObserver.onQueryAppsComplete(items);
+     }
+@@ -235,6 +332,7 @@ public class BrowsingHistoryBridge implements HistoryProvider {
+     }
+ 
+     @CalledByNative
++    @Override
+     public void onHistoryDeleted() {
+         if (mObserver != null) mObserver.onHistoryDeleted();
+     }
+@@ -247,7 +345,8 @@ public class BrowsingHistoryBridge implements HistoryProvider {
+     }
+ 
+     public static boolean isBrowsingHistoryFilterByDeviceEnabled() {
+-        return BrowsingHistoryBridgeJni.get().isBrowsingHistoryFilterByDeviceEnabled();
++        return !LocalProfileHistory.isInstalled()
++                && getChromiumBindings().isBrowsingHistoryFilterByDeviceEnabled();
+     }
+ 
+     /**
+@@ -259,7 +358,12 @@ public class BrowsingHistoryBridge implements HistoryProvider {
+      * @param callback Callback invoked asynchronously with the resolved page title.
+      */
+     public static void getPageTitleForUrl(Profile profile, GURL url, Callback<String> callback) {
+-        BrowsingHistoryBridgeJni.get().getPageTitleForUrl(profile, url, callback);
++        var directory = ProfileManager.getLocalOriginalProfileDirectory(profile);
++        if (directory != null) {
++            LocalProfileHistory.get().getPageTitleForUrl(directory, url, callback);
++            return;
++        }
++        getChromiumBindings().getPageTitleForUrl(profile, url, callback);
+     }
+ 
+     /**
+@@ -269,10 +373,25 @@ public class BrowsingHistoryBridge implements HistoryProvider {
+      */
+     public static void addPageToHistoryForTesting(
+             Profile profile, GURL url, String title, long visitTimeMs) {
+-        BrowsingHistoryBridgeJni.get()
++        getChromiumBindings()
+                 .addPageToHistoryForTesting(profile, url, title, visitTimeMs); // IN-TEST
+     }
+ 
++    public interface ChromiumBindings {
++        Natives get();
++    }
++
++    private static final class ChromiumBindingsHolder {
++        private static final @Nullable ChromiumBindings INSTANCE =
++                ServiceLoaderUtil.maybeCreate(ChromiumBindings.class);
++    }
++
++    private static Natives getChromiumBindings() {
++        var bindings = ChromiumBindingsHolder.INSTANCE;
++        if (bindings == null) throw new IllegalStateException("Chromium history is unavailable");
++        return bindings.get();
++    }
++
+     @NativeMethods
+     interface Natives {
+         long init(BrowsingHistoryBridge self, @JniType("Profile*") Profile profile);
+diff --git a/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryDeletionBridge.java b/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryDeletionBridge.java
+index 8a01bc6216dd96bae71ff8279453cc5e3a6bae67..72f32bf975610d7d954ea9a0495c7ee5f512c053 100644
+--- a/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryDeletionBridge.java
++++ b/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryDeletionBridge.java
+@@ -7,8 +7,6 @@ package org.chromium.chrome.browser.history;
+ import androidx.annotation.VisibleForTesting;
+ 
+ import org.jni_zero.CalledByNative;
+-import org.jni_zero.JniType;
+-import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.ObserverList;
+ import org.chromium.base.ThreadUtils;
+@@ -18,6 +16,8 @@ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.profiles.ProfileKeyedMap;
+ 
++import java.io.File;
++
+ /** The JNI bridge for Android to receive notifications about history deletions. */
+ @NullMarked
+ public class HistoryDeletionBridge implements Destroyable {
+@@ -42,19 +42,31 @@ public class HistoryDeletionBridge implements Destroyable {
+     }
+ 
+     private final ObserverList<Observer> mObservers = new ObserverList<>();
+-    private final long mNativeHistoryDeletionBridge;
++    private @Nullable Runnable mStopObserving;
+ 
+     HistoryDeletionBridge(Profile profile) {
+-        mNativeHistoryDeletionBridge = HistoryDeletionBridgeJni.get().init(this, profile);
++        mStopObserving = HistoryDeletionBackend.observe(this, profile);
++    }
++
++    Runnable observeLocalDeletions(File directory) {
++        return LocalProfileHistory.get()
++                .observeDeletions(
++                        directory,
++                        (urls, validTimeRange, allTime) ->
++                                onURLsDeleted(
++                                        new HistoryDeletionInfo(urls, validTimeRange, allTime)));
+     }
+ 
+     @Override
+     public void destroy() {
+-        HistoryDeletionBridgeJni.get().destroy(mNativeHistoryDeletionBridge);
++        Runnable stopObserving = mStopObserving;
++        mStopObserving = null;
++        mObservers.clear();
++        if (stopObserving != null) stopObserving.run();
+     }
+ 
+     public void addObserver(Observer observer) {
+-        mObservers.addObserver(observer);
++        if (mStopObserving != null) mObservers.addObserver(observer);
+     }
+ 
+     public void removeObserver(Observer observer) {
+@@ -66,11 +78,4 @@ public class HistoryDeletionBridge implements Destroyable {
+     void onURLsDeleted(HistoryDeletionInfo historyDeletionInfo) {
+         for (Observer observer : mObservers) observer.onURLsDeleted(historyDeletionInfo);
+     }
+-
+-    @NativeMethods
+-    interface Natives {
+-        long init(HistoryDeletionBridge self, @JniType("Profile*") Profile profile);
+-
+-        void destroy(long nativeHistoryDeletionBridge);
+-    }
+ }
+diff --git a/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryDeletionBridgeTest.java b/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryDeletionBridgeTest.java
+index 64284aa9613118c342cf1da685cc07cdf37b5a70..0aee6aafa5cb732dc92296242cb69c58bc6f115f 100644
+--- a/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryDeletionBridgeTest.java
++++ b/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryDeletionBridgeTest.java
+@@ -21,7 +21,7 @@ import org.chromium.chrome.browser.profiles.Profile;
+ public class HistoryDeletionBridgeTest {
+ 
+     @Rule public final MockitoRule mMockitoRule = MockitoJUnit.rule();
+-    @Mock HistoryDeletionBridge.Natives mNativeMocks;
++    @Mock HistoryDeletionBackend.Natives mNativeMocks;
+ 
+     @Mock HistoryDeletionBridge.Observer mHistoryDeletionBridgeObserverOne;
+ 
+@@ -35,7 +35,7 @@ public class HistoryDeletionBridgeTest {
+ 
+     @Before
+     public void setUp() {
+-        HistoryDeletionBridgeJni.setInstanceForTesting(mNativeMocks);
++        HistoryDeletionBackendJni.setInstanceForTesting(mNativeMocks);
+         mHistoryDeletionBridge = new HistoryDeletionBridge(mProfile);
+     }
+ 
+diff --git a/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryTabHelper.java b/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryTabHelper.java
+index 4cc6c88313382ee7ddf6e97dc28c7c8e04f29bca..1a77a31c5fff4a3e1865fc81f0b2beed6e38710a 100644
+--- a/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryTabHelper.java
++++ b/chrome/browser/history/java/src/org/chromium/chrome/browser/history/HistoryTabHelper.java
+@@ -22,6 +22,7 @@ public class HistoryTabHelper extends TabWebContentsUserData {
+ 
+     private static final Class<HistoryTabHelper> USER_DATA_KEY = HistoryTabHelper.class;
+     private @Nullable String mAppId;
++    private @Nullable String mPendingViewIntentAppId;
+ 
+     public static HistoryTabHelper from(Tab tab) {
+         HistoryTabHelper handler = get(tab);
+@@ -42,29 +43,46 @@ public class HistoryTabHelper extends TabWebContentsUserData {
+     /**
+      * @param appId App ID
+      */
+-    public void setAppId(String appId, WebContents webContents) {
++    public void setAppId(String appId) {
+         mAppId = appId;
+-        setAppId(webContents);
++        mPendingViewIntentAppId = null;
++        WebContents webContents = getWebContents();
++        if (webContents != null) setAppIdOnWebContents(webContents);
+     }
+ 
+-    public void setAppIdForViewIntent(String appId, WebContents webContents) {
++    public void setAppIdForViewIntent(String appId) {
+         // For view intent, appId is stored in the native class and nulled out
+         // after the first commit.
+-        assert webContents != null : "WebContents should be non-null";
+-        HistoryTabHelperJni.get().setAppIdForViewIntentNative(appId, webContents);
++        mPendingViewIntentAppId = appId;
++        WebContents webContents = getWebContents();
++        if (webContents != null) setPendingViewIntentAppIdOnWebContents(webContents);
+     }
+ 
+-    private void setAppId(WebContents webContents) {
+-        assert webContents != null : "WebContents should be non-null";
++    private void setAppIdOnWebContents(WebContents webContents) {
+         HistoryTabHelperJni.get().setAppIdNative(mAppId, webContents);
+     }
+ 
++    private void setPendingViewIntentAppIdOnWebContents(WebContents webContents) {
++        HistoryTabHelperJni.get().setAppIdForViewIntentNative(mPendingViewIntentAppId, webContents);
++        mPendingViewIntentAppId = null;
++    }
++
++    public @Nullable String getLocalHistoryAppId() {
++        return mPendingViewIntentAppId != null ? mPendingViewIntentAppId : mAppId;
++    }
++
++    public void onLocalVisitRecorded() {
++        mPendingViewIntentAppId = null;
++    }
++
+     @Override
+     public void initWebContents(WebContents webContents) {
+         // Avoid a redundant null JNI call during from(tab) before setAppId() or
+         // setAppIdForViewIntent() runs; native HistoryTabHelper defaults app_id_ to nullopt.
+-        if (mAppId != null) {
+-            setAppId(webContents);
++        if (mPendingViewIntentAppId != null) {
++            setPendingViewIntentAppIdOnWebContents(webContents);
++        } else if (mAppId != null) {
++            setAppIdOnWebContents(webContents);
+         }
+     }
+ 
+@@ -72,9 +90,11 @@ public class HistoryTabHelper extends TabWebContentsUserData {
+     public void cleanupWebContents(WebContents webContents) {}
+ 
+     @Nullable
+-    public static String getAppIdForTesting(WebContents webContents) {
+-        assert webContents != null : "WebContents should be non-null";
+-        return HistoryTabHelperJni.get().getAppIdForTestingNative(webContents);
++    public static String getAppIdForTesting(Tab tab) {
++        WebContents webContents = tab.getWebContents();
++        return webContents == null
++                ? null
++                : HistoryTabHelperJni.get().getAppIdForTestingNative(webContents);
+     }
+ 
+     @NativeMethods
+@@ -88,6 +108,7 @@ public class HistoryTabHelper extends TabWebContentsUserData {
+                 WebContents webContents);
+ 
+         @JniType("std::optional<std::string>")
+-        @Nullable String getAppIdForTestingNative(WebContents webContents);
++        @Nullable
++        String getAppIdForTestingNative(WebContents webContents);
+     }
+ }

@@ -1,0 +1,1226 @@
+diff --git a/chrome/android/java/AndroidManifest.xml b/chrome/android/java/AndroidManifest.xml
+index d1682586580eac50b0143401b62a69802ad26085..87c0ba0828c11f88d6e0803ee453e5b370f1fe54 100644
+--- a/chrome/android/java/AndroidManifest.xml
++++ b/chrome/android/java/AndroidManifest.xml
+@@ -155,7 +155,9 @@ by a child template that "extends" this file.
+     <uses-permission-sdk-23 android:name="android.permission.HAND_TRACKING" />
+     {% endif %}
+ 
++    {% if use_system_webview|default('false') != 'true' %}
+     <permission android:name="{{ manifest_package }}.permission.CHILD_SERVICE" android:protectionLevel="signature" />
++    {% endif %}
+     <permission android:name="{{ manifest_package }}.permission.READ_WRITE_BOOKMARK_FOLDERS" android:protectionLevel="signatureOrSystem" />
+     <permission android:name="{{ manifest_package }}.TOS_ACKED" android:protectionLevel="signatureOrSystem" />
+     <!-- Only chrome can receive the messages and registration result -->
+@@ -198,7 +200,7 @@ by a child template that "extends" this file.
+     {% block extra_keyset_definitions %}
+     {% endblock %}
+ 
+-    {% if channel in ['default'] %}
++    {% if channel in ['default'] or use_system_webview|default('false') == 'true' %}
+       <!--
+         Android 11 (R) restricts querying for installed packages. WebXR uses
+         ARCore and/or GVR, and needs to be able to check their installation
+@@ -210,7 +212,31 @@ by a child template that "extends" this file.
+         alternate mechanism.
+       -->
+       <queries>
+-        {% if enable_vr == "true" %}
++        {% if use_system_webview|default('false') == 'true' %}
++          <intent>
++            <action android:name="android.intent.action.TTS_SERVICE" />
++          </intent>
++          <intent>
++            <action android:name="org.chromium.intent.action.PAY" />
++          </intent>
++          <intent>
++            <action android:name="org.chromium.intent.action.IS_READY_TO_PAY" />
++          </intent>
++          <intent>
++            <action android:name="org.chromium.intent.action.UPDATE_PAYMENT_DETAILS" />
++          </intent>
++          <intent>
++            <action android:name="android.service.autofill.AutofillService" />
++          </intent>
++          <intent>
++            <action android:name="android.settings.CREDENTIAL_PROVIDER" />
++          </intent>
++          <intent>
++            <action android:name="android.settings.REQUEST_SET_AUTOFILL_SERVICE" />
++            <data android:scheme="package" />
++          </intent>
++        {% endif %}
++        {% if channel in ['default'] and enable_vr == "true" %}
+           <package android:name="com.google.vr.vrcore" />
+         {% endif %}
+       </queries>
+@@ -221,12 +247,14 @@ by a child template that "extends" this file.
+       <application android:name="{% block application_name %}org.chromium.chrome.browser.base.SplitChromeApplication{% endblock %}"
+         android:icon="@drawable/ic_launcher"
+         android:roundIcon="@drawable/ic_launcher_round"
+-        android:label="{% block application_label %}@string/app_name{% endblock %}"
++        android:label="{% block application_label %}{% if use_system_webview|default('false') == 'true' %}Vium{% else %}@string/app_name{% endif %}{% endblock %}"
+         android:memtagMode="async"
+         android:largeHeap="false"
+         android:manageSpaceActivity="@string/manage_space_activity"
+         android:supportsRtl="true"
++        {% if use_system_webview|default('false') != 'true' %}
+         android:zygotePreloadName="org.chromium.content_public.app.ZygotePreload"
++        {% endif %}
+         {% if backup_key is defined %}
+         android:allowBackup="true"
+         android:backupAgent="org.chromium.chrome.browser.backup.ChromeBackupAgent"
+@@ -238,7 +266,9 @@ by a child template that "extends" this file.
+         android:networkSecurityConfig="@xml/network_security_config"
+         android:appComponentFactory="org.chromium.chrome.browser.base.SplitCompatAppComponentFactory"
+         android:enableOnBackInvokedCallback="true"
++        {% if use_system_webview|default('false') != 'true' %}
+         android:zygotePreloadNativeLib="lib{{ library_name }}.so"
++        {% endif %}
+         {% block extra_application_attributes %}{% endblock %}>
+ 
+         {% if channel in ['canary', 'dev', 'default'] %}
+@@ -1165,6 +1195,7 @@ by a child template that "extends" this file.
+         <service android:name="org.chromium.chrome.browser.incognito.IncognitoNotificationService"
+             android:exported="false"/>
+ 
++        {% if use_system_webview|default('false') != 'true' %}
+         <!-- Service used by payment apps to notify the browser about changes in user selected
+              payment method, shipping address, or shipping option. -->
+         <service
+@@ -1175,6 +1206,7 @@ by a child template that "extends" this file.
+               <action android:name="org.chromium.intent.action.UPDATE_PAYMENT_DETAILS" />
+             </intent-filter>
+         </service>
++        {% endif %}
+ 
+         <receiver android:name="org.chromium.chrome.browser.data_sharing.DataSharingNotificationManager$Receiver"
+             android:exported="false" />
+@@ -1244,10 +1276,18 @@ by a child template that "extends" this file.
+         <receiver android:name="org.chromium.chrome.browser.sharing.sms_fetcher.SmsFetcherMessageHandler$NotificationReceiver"
+             android:exported="false"/>
+ 
++        {% if use_system_webview|default('false') == 'true' %}
++        <service android:name="org.chromium.chrome.browser.local.SyncService"
++            android:permission="android.permission.BIND_JOB_SERVICE"
++            android:exported="true"/>
++        <receiver android:name="org.chromium.chrome.browser.download.WebViewAutoFetchNotifier$CancelReceiver"
++            android:exported="false"/>
++        {% else %}
+         <receiver android:name="org.chromium.chrome.browser.offlinepages.AutoFetchNotifier$CompleteNotificationReceiver"
+             android:exported="false"/>
+         <receiver android:name="org.chromium.chrome.browser.offlinepages.AutoFetchNotifier$InProgressCancelReceiver"
+             android:exported="false"/>
++        {% endif %}
+ 
+         <service android:name="org.chromium.chrome.browser.media.MediaCaptureNotificationService"
+             {% if enable_screen_capture == "true" %}
+@@ -1351,6 +1391,7 @@ by a child template that "extends" this file.
+       {{ application_definitions() }}
+       {% endif %}
+ 
++      {% if use_system_webview|default('false') != 'true' %}
+       <!-- The following service entries exist in order to allow us to
+            start more than one sandboxed process. -->
+ 
+@@ -1407,6 +1448,7 @@ by a child template that "extends" this file.
+           android:exported="false" />
+       {% endfor %}
+ 
++      {% endif %}
+       <meta-data android:name="android.allow_multiple_resumed_activities" android:value="true" />
+ 
+       <!-- Samsung MultiWindow Support -->
+@@ -1472,6 +1514,12 @@ by a child template that "extends" this file.
+               android:resource="@xml/file_paths" />
+       </provider>
+ 
++      {% if use_system_webview|default('false') == 'true' %}
++      <provider android:name="org.chromium.chrome.browser.download.items.OfflineArchiveProvider"
++          android:authorities="{{ manifest_package }}.OfflineArchiveProvider"
++          android:exported="false" />
++      {% endif %}
++
+       <!-- Provider for image data from Drag and Drop. -->
+       <provider android:name="org.chromium.ui.dragdrop.DropDataContentProvider"
+           android:authorities="{{ manifest_package }}.DropDataProvider"
+diff --git a/chrome/android/java/res_app/layout/main.xml b/chrome/android/java/res_app/layout/main.xml
+index 1b104751e57d112ab80fe1d5f028b1d84693fccb..b79cf2dead2a50c295c413bcd72f668d0ce8758e 100644
+--- a/chrome/android/java/res_app/layout/main.xml
++++ b/chrome/android/java/res_app/layout/main.xml
+@@ -58,6 +58,13 @@ found in the LICENSE file.
+             android:visibility="gone"
+             android:background="@android:color/transparent" />
+ 
++        <View
++            android:id="@+id/edge_to_edge_top_scalp"
++            android:layout_width="match_parent"
++            android:layout_height="0dp"
++            android:layout_gravity="start|top"
++            android:visibility="gone" />
++
+         <org.chromium.ui.AsyncViewStub
+             android:id="@+id/keyboard_accessory_stub"
+             android:inflatedId="@+id/keyboard_accessory"
+diff --git a/chrome/android/java/res_app/layout/main_forked_with_secondary_ui_container.xml b/chrome/android/java/res_app/layout/main_forked_with_secondary_ui_container.xml
+index 3673df33721c198f885771f972fcac165eb98a91..7f69c6eadb8bd035fe43d1b188907662aa106a73 100644
+--- a/chrome/android/java/res_app/layout/main_forked_with_secondary_ui_container.xml
++++ b/chrome/android/java/res_app/layout/main_forked_with_secondary_ui_container.xml
+@@ -67,6 +67,13 @@ TODO(http://crbug.com/485940935): Delete this.
+             android:visibility="gone"
+             android:background="@android:color/transparent" />
+ 
++        <View
++            android:id="@+id/edge_to_edge_top_scalp"
++            android:layout_width="match_parent"
++            android:layout_height="0dp"
++            android:layout_gravity="start|top"
++            android:visibility="gone" />
++
+         <org.chromium.ui.AsyncViewStub
+             android:id="@+id/keyboard_accessory_stub"
+             android:inflatedId="@+id/keyboard_accessory"
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ChromeActionModeHandler.java b/chrome/android/java/src/org/chromium/chrome/browser/ChromeActionModeHandler.java
+index 37b79d317336a5c8804fa02b1b18b9b4e819cd1b..934efa821966394d0b4bafe6276ef43d13f43fd2 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ChromeActionModeHandler.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ChromeActionModeHandler.java
+@@ -121,14 +121,12 @@ public class ChromeActionModeHandler {
+ 
+             @Override
+             public void onPageLoadStarted(Tab tab, GURL url) {
+-                SelectionPopupController.fromWebContents(assertNonNull(tab.getWebContents()))
+-                        .clearSelection();
++                tab.getPageSession().clearSelection();
+             }
+ 
+             @Override
+             public void onContentChanged(Tab tab) {
+-                SelectionPopupController.fromWebContents(assertNonNull(tab.getWebContents()))
+-                        .clearSelection();
++                tab.getPageSession().clearSelection();
+             }
+         };
+     }
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ChromeActivitySessionTracker.java b/chrome/android/java/src/org/chromium/chrome/browser/ChromeActivitySessionTracker.java
+index ae305dddda0ae59f34ef64814fdaa63360798f59..d07d1b2fd91912e65034a1e8291f4cea1c3ea0d8 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ChromeActivitySessionTracker.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ChromeActivitySessionTracker.java
+@@ -5,13 +5,11 @@
+ package org.chromium.chrome.browser;
+ 
+ import android.annotation.SuppressLint;
+-import android.text.TextUtils;
+ 
+ import org.chromium.base.ApplicationState;
+ import org.chromium.base.ApplicationStatus;
+ import org.chromium.base.ApplicationStatus.ApplicationStateListener;
+ import org.chromium.base.Callback;
+-import org.chromium.base.LocaleUtils;
+ import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.base.TraceEvent;
+@@ -20,36 +18,35 @@ import org.chromium.base.supplier.OneshotSupplier;
+ import org.chromium.build.annotations.MonotonicNonNull;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+-import org.chromium.chrome.browser.accessibility.settings.DeviceAccessibilitySettingsHandlerFactory;
+-import org.chromium.chrome.browser.browsing_data.BrowsingDataBridge;
+-import org.chromium.chrome.browser.browsing_data.BrowsingDataType;
+-import org.chromium.chrome.browser.browsing_data.TimePeriod;
+-import org.chromium.chrome.browser.feature_engagement.TrackerFactory;
++import org.chromium.chrome.browser.init.ChromeBrowserInitializer;
+ import org.chromium.chrome.browser.metrics.UmaUtils;
+-import org.chromium.chrome.browser.metrics.VariationsSession;
+ import org.chromium.chrome.browser.notifications.NotificationPlatformBridge;
+ import org.chromium.chrome.browser.notifications.chime.ChimeDelegate;
+ import org.chromium.chrome.browser.partnercustomizations.PartnerBrowserCustomizations;
+-import org.chromium.chrome.browser.password_manager.PasswordManagerLifecycleHelper;
+-import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
+-import org.chromium.chrome.browser.preferences.ChromeSharedPreferences;
+-import org.chromium.chrome.browser.privacy.settings.PasswordEchoSettingHandlerFactory;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.profiles.ProfileKeyedMap;
+-import org.chromium.chrome.browser.profiles.ProfileManagerUtils;
+ import org.chromium.chrome.browser.profiles.ProfileProvider;
+-import org.chromium.chrome.browser.safety_hub.SafetyHubFetchServiceFactory;
+-import org.chromium.chrome.browser.translate.TranslateBridge;
+ import org.chromium.chrome.browser.util.DefaultBrowserInfo;
+-import org.chromium.components.browser_ui.accessibility.FontSizePrefs;
+ import org.chromium.components.browser_ui.share.ShareImageFileUtils;
+-import org.chromium.components.feature_engagement.EventConstants;
+-import org.chromium.components.feature_engagement.Tracker;
+-import org.chromium.components.user_prefs.UserPrefs;
+ 
+ /** Tracks the foreground session state for the Chrome activities. */
+ @NullMarked
+ public class ChromeActivitySessionTracker {
++    public interface ChromiumServices {
++        void initialize();
++
++        void getVariationsRestrictModeValue(Callback<String> callback);
++
++        @Nullable String getVariationsLatestCountry();
++
++        void onAppForegrounded();
++
++        void notifyPasswordManagerOfForegroundSession();
++
++        boolean onProfileForegrounded(Profile profile);
++
++        void onProfileBackgrounded(Profile profile);
++    }
+ 
+     @SuppressLint("StaticFieldLeak")
+     private static @MonotonicNonNull ChromeActivitySessionTracker sInstance;
+@@ -57,8 +54,7 @@ public class ChromeActivitySessionTracker {
+     private final OmahaServiceStartDelayer mOmahaServiceStartDelayer =
+             new OmahaServiceStartDelayer();
+ 
+-    // Used to trigger variation changes (such as seed fetches) upon application foregrounding.
+-    private final VariationsSession mVariationsSession;
++    private final @Nullable ChromiumServices mChromiumServices;
+ 
+     private final ProfileKeyedMap<Boolean> mStartupProfileTasksCompleted =
+             new ProfileKeyedMap<>(
+@@ -67,6 +63,7 @@ public class ChromeActivitySessionTracker {
+ 
+     private boolean mIsInitialized;
+     private boolean mIsStarted;
++    private long mForegroundSessionId;
+ 
+     /** Returns the activity session tracker for Chrome. */
+     public static ChromeActivitySessionTracker getInstance() {
+@@ -82,11 +79,10 @@ public class ChromeActivitySessionTracker {
+      * @see #getInstance()
+      */
+     protected ChromeActivitySessionTracker() {
+-        VariationsSession session = ServiceLoaderUtil.maybeCreate(VariationsSession.class);
+-        if (session == null) {
+-            session = new VariationsSession();
+-        }
+-        mVariationsSession = session;
++        mChromiumServices =
++                ChromeBrowserInitializer.getInstance().usesNativeProfileManager()
++                        ? ServiceLoaderUtil.maybeCreate(ChromiumServices.class)
++                        : null;
+     }
+ 
+     /**
+@@ -96,14 +92,18 @@ public class ChromeActivitySessionTracker {
+      * @param callback Callback that will be called with the param value when available.
+      */
+     public void getVariationsRestrictModeValue(Callback<String> callback) {
+-        mVariationsSession.getRestrictModeValue(callback);
++        if (mChromiumServices == null) {
++            callback.onResult("");
++            return;
++        }
++        mChromiumServices.getVariationsRestrictModeValue(callback);
+     }
+ 
+     /**
+      * Returns the latest country according to the current variations state. Null if not available.
+      */
+     public @Nullable String getVariationsLatestCountry() {
+-        return mVariationsSession.getLatestCountry();
++        return mChromiumServices == null ? null : mChromiumServices.getVariationsLatestCountry();
+     }
+ 
+     /** Handle any initialization that occurs once native has been loaded. */
+@@ -114,7 +114,7 @@ public class ChromeActivitySessionTracker {
+         mIsInitialized = true;
+         assert !mIsStarted;
+ 
+-        mVariationsSession.initializeWithNative();
++        if (mChromiumServices != null) mChromiumServices.initialize();
+         ApplicationStatus.registerApplicationStateListener(createApplicationStateListener());
+     }
+ 
+@@ -135,18 +135,21 @@ public class ChromeActivitySessionTracker {
+ 
+         if (!mIsStarted) {
+             mIsStarted = true;
++            mForegroundSessionId++;
+ 
+             assert mIsInitialized;
+             handlePerAppForegroundSessionStart();
+         }
+ 
++        var services = mChromiumServices;
++        if (services == null) return;
++        long sessionId = mForegroundSessionId;
+         profileProviderSupplier.runSyncOrOnAvailable(
+                 (profileProvider) -> {
+-                    if (!mIsStarted) return;
++                    if (!mIsStarted || sessionId != mForegroundSessionId) return;
+ 
+                     mStartupProfileTasksCompleted.getForProfile(
+-                            profileProvider.getOriginalProfile(),
+-                            this::handlePerProfileForegroundSessionStart);
++                            profileProvider.getOriginalProfile(), services::onProfileForegrounded);
+                 });
+     }
+ 
+@@ -160,11 +163,12 @@ public class ChromeActivitySessionTracker {
+                 TraceEvent.scoped(
+                         "ChromeActivitySessionTracker.handlePerAppForegroundSessionStart")) {
+             UmaUtils.recordForegroundStartTimeWithNative();
+-            ChromeLocalizationUtils.recordUiLanguageStatus();
+-            mVariationsSession.start();
++            if (mChromiumServices != null) mChromiumServices.onAppForegrounded();
+             mOmahaServiceStartDelayer.onForegroundSessionStart();
+             new ChimeDelegate().startSession();
+-            PasswordManagerLifecycleHelper.getInstance().onStartForegroundSession();
++            if (mChromiumServices != null) {
++                mChromiumServices.notifyPasswordManagerOfForegroundSession();
++            }
+ 
+             // Track the ratio of Chrome startups that are caused by notification clicks.
+             // TODO(johnme): Add other reasons (and switch to recordEnumeratedHistogram).
+@@ -174,24 +178,6 @@ public class ChromeActivitySessionTracker {
+         }
+     }
+ 
+-    /**
+-     * Handles per-profile per-foreground session startup tasks. For the lifetime of a foreground
+-     * session, this will be called at most once per profile.
+-     */
+-    private boolean handlePerProfileForegroundSessionStart(Profile profile) {
+-        try (TraceEvent te =
+-                TraceEvent.scoped(
+-                        "ChromeActivitySessionTracker.handlePerProfileForegroundSessionStart")) {
+-            PasswordEchoSettingHandlerFactory.getForProfile(profile).updatePasswordEchoState();
+-            FontSizePrefs.setFontScaleFactor(UserPrefs.get(profile));
+-            DeviceAccessibilitySettingsHandlerFactory.getForProfile(profile)
+-                    .updateFontWeightAdjustment();
+-            updateAcceptLanguages(profile);
+-            SafetyHubFetchServiceFactory.getForProfile(profile).onForegroundSessionStart();
+-        }
+-        return true; // Return a non-null value to ensure ProfileKeyedMap tracks this was completed.
+-    }
+-
+     /**
+      * Called when last of Chrome activities is stopped, ending the foreground session. This will
+      * not be called when a Chrome activity is stopped because another Chrome activity takes over.
+@@ -201,7 +187,7 @@ public class ChromeActivitySessionTracker {
+     private void onForegroundSessionEnd() {
+         if (!mIsStarted) return;
+         UmaUtils.recordBackgroundTimeWithNative();
+-        ProfileManagerUtils.flushPersistentDataForAllProfiles();
++        ChromeBrowserInitializer.getInstance().flushPersistentProfileData();
+         mIsStarted = false;
+         mOmahaServiceStartDelayer.onForegroundSessionEnd();
+ 
+@@ -209,9 +195,10 @@ public class ChromeActivitySessionTracker {
+         IntentHandler.clearPendingIncognitoUrl();
+         DefaultBrowserInfo.resetDefaultInfoTask();
+ 
+-        for (Profile profile : mStartupProfileTasksCompleted.getTrackedProfiles()) {
+-            Tracker tracker = TrackerFactory.getTrackerForProfile(profile);
+-            tracker.notifyEvent(EventConstants.FOREGROUND_SESSION_DESTROYED);
++        if (mChromiumServices != null) {
++            for (Profile profile : mStartupProfileTasksCompleted.getTrackedProfiles()) {
++                mChromiumServices.onProfileBackgrounded(profile);
++            }
+         }
+         mStartupProfileTasksCompleted.destroy();
+     }
+@@ -234,34 +221,6 @@ public class ChromeActivitySessionTracker {
+         };
+     }
+ 
+-    /**
+-     * Update the accept languages after changing Android locale setting. Doing so kills the
+-     * Activities but it doesn't kill the Application, so this should be called in {@link #onStart}
+-     * instead of {@link #initialize}.
+-     */
+-    private void updateAcceptLanguages(Profile profile) {
+-        String currentLocale = LocaleUtils.getDefaultLocaleListString();
+-        String previousLocale =
+-                ChromeSharedPreferences.getInstance()
+-                        .readString(ChromePreferenceKeys.APP_LOCALE, null);
+-        ChromeLocalizationUtils.recordLocaleUpdateStatus(previousLocale, currentLocale);
+-        if (!TextUtils.equals(previousLocale, currentLocale)) {
+-            ChromeSharedPreferences.getInstance()
+-                    .writeString(ChromePreferenceKeys.APP_LOCALE, currentLocale);
+-            TranslateBridge.resetAcceptLanguages(profile, currentLocale);
+-            if (previousLocale != null) {
+-                // Clear cache so that accept-languages change can be applied immediately.
+-                // TODO(changwan): The underlying BrowsingDataRemover::Remove() is an asynchronous
+-                // call. So cache-clearing may not be effective if URL rendering can happen before
+-                // OnBrowsingDataRemoverDone() is called, in which case we may have to reload as
+-                // well. Check if it can happen.
+-                BrowsingDataBridge.getForProfile(profile)
+-                        .clearBrowsingData(
+-                                null, new int[] {BrowsingDataType.CACHE}, TimePeriod.ALL_TIME);
+-            }
+-        }
+-    }
+-
+     /** Returns the {@link OmahaServiceStartDelayer} for the browser process. */
+     public OmahaServiceStartDelayer getOmahaServiceStartDelayerForTesting() {
+         return mOmahaServiceStartDelayer;
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java b/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
+index 8cdf7f5e92c0653246409da9ae3aa8770789a6b3..eda0f66accfc366173a18fb9b7b926edfa78d64a 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
+@@ -144,11 +144,15 @@ import org.chromium.chrome.browser.device_lock.DeviceLockActivityLauncherImpl;
+ import org.chromium.chrome.browser.download.DownloadNotificationService;
+ import org.chromium.chrome.browser.download.DownloadOpenSource;
+ import org.chromium.chrome.browser.download.DownloadUtils;
++import org.chromium.chrome.browser.download.items.OfflineContentAggregatorFactory;
++import org.chromium.chrome.browser.download.OfflinePageDownloadBackend;
++import org.chromium.chrome.browser.download.items.PageArchiveStore;
+ import org.chromium.chrome.browser.dragdrop.ChromeDragAndDropBrowserDelegate;
+ import org.chromium.chrome.browser.dragdrop.ChromeDragDropUtils;
+ import org.chromium.chrome.browser.educational_tip.EducationTipModuleActionDelegate;
+ import org.chromium.chrome.browser.educational_tip.HomeTipsModulesProvider;
+ import org.chromium.chrome.browser.feature_engagement.TrackerFactory;
++import org.chromium.chrome.browser.feed.FeedFeatures;
+ import org.chromium.chrome.browser.feed.FeedSurfaceTracker;
+ import org.chromium.chrome.browser.feed.FeedUma;
+ import org.chromium.chrome.browser.finds.FindsFeatures;
+@@ -174,6 +178,7 @@ import org.chromium.chrome.browser.hub.HubShowPaneHelper;
+ import org.chromium.chrome.browser.hub.Pane;
+ import org.chromium.chrome.browser.hub.PaneId;
+ import org.chromium.chrome.browser.hub.PaneManager;
++import org.chromium.chrome.browser.incognito.ChromiumIncognitoProfileSession;
+ import org.chromium.chrome.browser.incognito.IncognitoNotificationManager;
+ import org.chromium.chrome.browser.incognito.IncognitoNotificationPresenceController;
+ import org.chromium.chrome.browser.incognito.IncognitoProfileDestroyer;
+@@ -183,6 +188,7 @@ import org.chromium.chrome.browser.incognito.IncognitoUtils;
+ import org.chromium.chrome.browser.incognito.IncognitoWindowNightModeStateProvider;
+ import org.chromium.chrome.browser.incognito_window.PreAttachIntentObserver;
+ import org.chromium.chrome.browser.init.ActivityProfileProvider;
++import org.chromium.chrome.browser.init.ChromeBrowserInitializer;
+ import org.chromium.chrome.browser.latency_injection.StartupLatencyInjector;
+ import org.chromium.chrome.browser.layouts.LayoutStateProvider;
+ import org.chromium.chrome.browser.layouts.LayoutType;
+@@ -224,7 +230,6 @@ import org.chromium.chrome.browser.ntp_customization.policy.NtpCustomizationPoli
+ import org.chromium.chrome.browser.ntp_customization.theme.NtpCustomizationPromoManager;
+ import org.chromium.chrome.browser.ntp_customization.theme.daily_refresh.NtpThemeDailyRefreshManager;
+ import org.chromium.chrome.browser.ntp_customization.theme_sync.CrossDeviceThemeTracker;
+-import org.chromium.chrome.browser.offlinepages.OfflinePageUtils;
+ import org.chromium.chrome.browser.paint_preview.StartupPaintPreviewHelper;
+ import org.chromium.chrome.browser.paint_preview.StartupPaintPreviewHelperSupplier;
+ import org.chromium.chrome.browser.partnercustomizations.PartnerBrowserCustomizations;
+@@ -281,6 +286,7 @@ import org.chromium.chrome.browser.tab.TabDestroyStatus;
+ import org.chromium.chrome.browser.tab.TabId;
+ import org.chromium.chrome.browser.tab.TabLaunchType;
+ import org.chromium.chrome.browser.tab.TabLaunchTypeUtils;
++import org.chromium.chrome.browser.tab.TabNavigation;
+ import org.chromium.chrome.browser.tab.TabObscuringHandler;
+ import org.chromium.chrome.browser.tab.TabObserver;
+ import org.chromium.chrome.browser.tab.TabSelectionType;
+@@ -415,7 +421,6 @@ import org.chromium.components.tab_groups.TabGroupId;
+ import org.chromium.components.user_prefs.UserPrefs;
+ import org.chromium.components.webapps.ShortcutSource;
+ import org.chromium.content_public.browser.LoadUrlParams;
+-import org.chromium.content_public.browser.NavigationHandle;
+ import org.chromium.content_public.browser.WebContents;
+ import org.chromium.content_public.common.ContentSwitches;
+ import org.chromium.ui.base.ActivityWindowAndroid;
+@@ -1699,8 +1704,10 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+         try (TraceEvent te = TraceEvent.scoped("ChromeTabbedActivity.finishNativeInitialization")) {
+             var profileProvider = assertNonNull(getProfileProviderSupplier().get());
+             var originalProfile = profileProvider.getOriginalProfile();
+-            new NavigationPredictorBridge(
+-                    originalProfile, getLifecycleDispatcher(), this::isWarmOnResume);
++            if (!originalProfile.isLocalProfile() || !isIncognitoWindow()) {
++                new NavigationPredictorBridge(
++                        originalProfile, getLifecycleDispatcher(), this::isWarmOnResume);
++            }
+ 
+             if (NtpCustomizationUtils.isNtpThemeCustomizationEnabledByPolicy()
+                     && !isIncognitoWindow()) {
+@@ -1812,6 +1819,11 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+         getProfileProviderSupplier()
+                 .runSyncOrOnAvailable(
+                         (profileProvider) -> {
++                            var profile = profileProvider.getOriginalProfile();
++                            if (profile.isLocalProfile() && !getTabModelSelector().isIncognitoSelected()) {
++                                var features = org.chromium.chrome.browser.settings.LocalBrowserFeatures.get();
++                                if (features != null) features.onBrowserResume(this, profile);
++                            }
+                             if (mIncognitoCookiesFetcher == null) {
+                                 mIncognitoCookiesFetcher =
+                                         new CookiesFetcher(
+@@ -1842,7 +1854,7 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+                     .runSyncOrOnAvailable(
+                             (profileProvider) -> {
+                                 boolean isArticlesListVisible =
+-                                        UserPrefs.get(profileProvider.getOriginalProfile())
++                                        FeedFeatures.getPrefService(profileProvider.getOriginalProfile())
+                                                 .getBoolean(Pref.ARTICLES_LIST_VISIBLE);
+                                 FeedUma.recordArticlesListVisible(isArticlesListVisible);
+                             });
+@@ -2150,6 +2162,11 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+      */
+     private boolean maybeHandleSingleUrlIntent(Intent intent) {
+         String url = IntentHandler.getUrlFromIntent(intent);
++        if (url != null
++                && PageArchiveStore.isPrivateArchiveUrl(this, url)
++                && !IntentUtils.isTrustedIntentFromSelf(intent)) {
++            return false;
++        }
+         @TabOpenType int tabOpenType = IntentHandler.getTabOpenType(intent);
+         int tabIdToBringToFront = IntentHandler.getBringTabToFrontId(intent);
+         int tabId = IntentHandler.getTabId(intent);
+@@ -2177,16 +2194,25 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+                 IntentHandler.createLoadUrlParamsForIntent(
+                         assumeNonNull(url), intent, mIntentHandlingTimeMs);
+ 
+-        if (IntentHandler.isIntentForMhtmlFileOrContent(intent)
+-                && tabOpenType == TabOpenType.OPEN_NEW_TAB
+-                && loadUrlParams.getReferrer() == null
+-                && loadUrlParams.getVerbatimHeaders() == null) {
+-            getProfileProviderSupplier()
+-                    .runSyncOrOnAvailable(
+-                            (ProfileProvider profileProvider) ->
+-                                    handleMhtmlFileOrContentIntent(
+-                                            profileProvider.getOriginalProfile(), url, intent));
+-            return true;
++        if (tabOpenType == TabOpenType.OPEN_NEW_TAB
++                && IntentHandler.isIntentForMhtmlFileOrContent(intent)) {
++            if (OfflineContentAggregatorFactory.usesPlatformDownloads()) {
++                if (url == null || isIncognitoModeForced()) return false;
++                if (!PageArchiveStore.isArchiveUrl(this, url)) {
++                    importArchiveFromIntent(url, intent, glicConversationId);
++                    return true;
++                }
++                loadUrlParams = new LoadUrlParams(url, PageTransition.LINK | PageTransition.FROM_API);
++                loadUrlParams.setIntentReceivedTimestamp(mIntentHandlingTimeMs);
++            } else if (loadUrlParams.getReferrer() == null
++                    && loadUrlParams.getVerbatimHeaders() == null) {
++                getProfileProviderSupplier()
++                        .runSyncOrOnAvailable(
++                                (ProfileProvider profileProvider) ->
++                                        handleMhtmlFileOrContentIntent(
++                                                profileProvider.getOriginalProfile(), url, intent));
++                return true;
++            }
+         }
+         Tab tab =
+                 processUrlViewIntent(
+@@ -2446,9 +2472,12 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+ 
+     private void handleMhtmlFileOrContentIntent(
+             final Profile profile, final String url, final Intent intent) {
+-        OfflinePageUtils.getLoadUrlParamsForOpeningMhtmlFileOrContent(
++        OfflinePageDownloadBackend.prepareArchiveIntent(
++                this,
++                profile,
+                 url,
+                 (loadUrlParams) -> {
++                    if (loadUrlParams == null) return;
+                     loadUrlParams.setVerbatimHeaders(
+                             IntentHandler.maybeAddAdditionalContentHeaders(
+                                     intent, url, loadUrlParams.getVerbatimHeaders()));
+@@ -2459,8 +2488,42 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+                             Tab.INVALID_TAB_ID,
+                             intent,
+                             /* glicConversationId= */ null);
+-                },
+-                profile);
++                });
++    }
++
++    private void importArchiveFromIntent(
++            String url, Intent intent, @Nullable String glicConversationId) {
++        long intentTime = mIntentHandlingTimeMs;
++        getProfileProviderSupplier()
++                .runSyncOrOnAvailable(
++                        provider ->
++                                OfflinePageDownloadBackend.prepareArchiveIntent(
++                                        this,
++                                        provider.getOriginalProfile(),
++                                        url,
++                                        params -> {
++                                            if (isActivityFinishingOrDestroyed()) return;
++                                            if (params == null) {
++                                                Toast.makeText(
++                                                                this,
++                                                                R.string.download_failed_reason_file_system_error,
++                                                                Toast.LENGTH_SHORT)
++                                                        .show();
++                                                return;
++                                            }
++                                            params.setIntentReceivedTimestamp(intentTime);
++                                            Tab tab = processUrlViewIntent(
++                                                    params,
++                                                    TabOpenType.OPEN_NEW_TAB,
++                                                    IntentUtils.safeGetStringExtra(
++                                                            intent, Browser.EXTRA_APPLICATION_ID),
++                                                    Tab.INVALID_TAB_ID,
++                                                    intent,
++                                                    glicConversationId);
++                                            if (tab != null) {
++                                                postProcessOpenedTab(tab, intent, glicConversationId);
++                                            }
++                                        }));
+     }
+ 
+     @Override
+@@ -3670,7 +3733,11 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+         if (isFinishing()) return;
+ 
+         TabModelSelector tabModelSelector = getTabModelSelector();
+-        IncognitoProfileDestroyer.observeTabModelSelector(tabModelSelector);
++        IncognitoProfileDestroyer.observeTabModelSelector(
++                tabModelSelector,
++                () ->
++                        ChromiumIncognitoProfileSession.fromProfile(
++                                tabModelSelector.getModel(true).getProfile()));
+         IncognitoNotificationPresenceController.observeTabModelSelector(tabModelSelector);
+ 
+         // Don't show the keyboard until user clicks in.
+@@ -3744,7 +3811,8 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+                         () ->
+                                 getToolbarManager() == null
+                                         ? null
+-                                        : getToolbarManager().getProgressBarCoordinator());
++                                        : getToolbarManager().getProgressBarCoordinator(),
++                        this::getTabContentManager);
+         mStartupPaintPreviewHelperSupplier.set(paintPreviewHelper);
+         assumeNonNull(getStartupMetricsTracker()).registerPaintPreviewObserver(paintPreviewHelper);
+         maybeRegisterHomeModules();
+@@ -4121,9 +4189,8 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+         mNavigationFinishedObserver =
+                 new TabModelSelectorTabObserver(mTabModelSelector) {
+                     @Override
+-                    public void onDidFinishNavigationInPrimaryMainFrame(
+-                            Tab tab, NavigationHandle navigation) {
+-                        if (!navigation.hasCommitted()) return;
++                    public void onPrimaryNavigationFinished(Tab tab, TabNavigation navigation) {
++                        if (!navigation.committed()) return;
+ 
+                         // Show the sync error message even if the navigation happened on incognito.
+                         Profile profile = getOriginalProfile();
+@@ -4276,7 +4343,8 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+                     isIncognito,
+                     asyncTabParamsManager,
+                     tabModelSelectorSupplier,
+-                    compositorViewHolderSupplier);
++                    compositorViewHolderSupplier,
++                    ChromeBrowserInitializer.getInstance().getPageSessionFactories());
+         }
+     }
+ 
+@@ -5115,8 +5183,9 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+ 
+     private void openForeignSessionTab(String sessionTag, int tabId) {
+         Profile profile = assertNonNull(getTabModelSelector().getCurrentModel().getProfile());
++        var helper = ForeignSessionHelper.createIfAvailable(profile);
++        if (helper == null) return;
+         var activityTab = assertNonNull(getActivityTab());
+-        ForeignSessionHelper helper = new ForeignSessionHelper(profile);
+         helper.openForeignSessionTab(
+                 activityTab, sessionTag, tabId, WindowOpenDisposition.NEW_FOREGROUND_TAB);
+         helper.destroy();
+@@ -5607,8 +5676,7 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+         String appId =
+                 IntentUtils.safeGetStringExtra(intent, IntentHandler.EXTRA_LAUNCHED_FROM_PACKAGE);
+         if (!TextUtils.isEmpty(appId)) {
+-            var webContents = assertNonNull(tab.getWebContents());
+-            HistoryTabHelper.from(tab).setAppIdForViewIntent(appId, webContents);
++            HistoryTabHelper.from(tab).setAppIdForViewIntent(appId);
+         }
+     }
+ 
+@@ -5866,12 +5934,8 @@ public class ChromeTabbedActivity extends ChromeActivity implements PreAttachInt
+         ProfileProvider profileProvider = getProfileProviderSupplier().get();
+         Profile otrProfile =
+                 profileProvider != null ? profileProvider.getOffTheRecordProfile() : null;
+-        if (otrProfile != null
+-                && !otrProfile.shutdownStarted()
+-                && !IncognitoTabHostUtils.doIncognitoTabsExistForProfile(otrProfile)
+-                && !IncognitoTabHostUtils.isIncognitoTabModelActive(otrProfile)) {
+-            ProfileManager.destroyWhenAppropriate(otrProfile);
+-        }
++        IncognitoProfileDestroyer.destroyIfUnused(
++                ChromiumIncognitoProfileSession.fromProfile(otrProfile));
+     }
+ 
+     @Override
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ChromeWindow.java b/chrome/android/java/src/org/chromium/chrome/browser/ChromeWindow.java
+index 379c70cbce5d179c7033edddf0337dd9899a14f6..a5552858532ac1646314dddd9914cf963f30fd9e 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ChromeWindow.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ChromeWindow.java
+@@ -83,7 +83,7 @@ public class ChromeWindow extends ActivityWindowAndroid {
+     @Override
+     public @Nullable View getReadbackView() {
+         var holder = mCompositorViewHolderSupplier.get();
+-        return holder == null ? null : holder.getActiveSurfaceView();
++        return holder == null ? null : holder.getReadbackView();
+     }
+ 
+     @Override
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/IntentHandler.java b/chrome/android/java/src/org/chromium/chrome/browser/IntentHandler.java
+index 1d504fb9ab097ef505eee7df5550a7d70f43d14d..90eb1fa246437c902a3231cb562e719b92c506e2 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/IntentHandler.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/IntentHandler.java
+@@ -57,6 +57,7 @@ import org.chromium.chrome.browser.externalnav.IntentWithRequestMetadataHandler.
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.glic.GlicIntentConstants;
+ import org.chromium.chrome.browser.gsa.GSAUtils;
++import org.chromium.chrome.browser.init.ChromeBrowserInitializer;
+ import org.chromium.chrome.browser.intents.BrowserIntentUtils;
+ import org.chromium.chrome.browser.notifications.NotificationConstants;
+ import org.chromium.chrome.browser.omnibox.suggestions.AutocompleteCoordinator;
+@@ -2055,7 +2056,8 @@ public class IntentHandler {
+                             intent, IntentHandler.EXTRA_PAGE_TRANSITION_BOOKMARK_ID);
+             if (!TextUtils.isEmpty(bookmarkIdString)) {
+                 BookmarkId bookmarkId = BookmarkId.getBookmarkIdFromString(bookmarkIdString);
+-                if (bookmarkId.getType() == BookmarkType.NORMAL) {
++                if (bookmarkId.getType() == BookmarkType.NORMAL
++                        && ChromeBrowserInitializer.getInstance().usesNativeProfileManager()) {
+                     ChromeNavigationUiData.getOrCreate(loadUrlParams)
+                             .setBookmarkId(bookmarkId.getId());
+                 }
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/KeyboardShortcuts.java b/chrome/android/java/src/org/chromium/chrome/browser/KeyboardShortcuts.java
+index 89a43bf51d23dfaa6d7599fc658988a997a56686..8f50d2c4dfaf507a7ec4383bba930826a554e555 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/KeyboardShortcuts.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/KeyboardShortcuts.java
+@@ -43,7 +43,7 @@ import org.chromium.chrome.browser.task_manager.TaskManager;
+ import org.chromium.chrome.browser.ui.vertical_tabs.VerticalTabUtils;
+ import org.chromium.components.browser_ui.widget.MenuOrKeyboardActionController;
+ import org.chromium.content_public.browser.ContentFeatureMap;
+-import org.chromium.device.gamepad.GamepadList;
++import org.chromium.content_public.browser.WebContentsServices;
+ import org.chromium.ui.accessibility.AccessibilityState;
+ import org.chromium.ui.base.DeviceFormFactor;
+ import org.chromium.ui.base.DeviceInput;
+@@ -888,7 +888,7 @@ public class KeyboardShortcuts {
+         }
+ 
+         if (KeyEvent.isGamepadButton(keyCode)) {
+-            if (GamepadList.isGamepadAPIActive()) {
++            if (WebContentsServices.isGamepadAPIActive()) {
+                 return null;
+             }
+         }
+@@ -1354,7 +1354,7 @@ public class KeyboardShortcuts {
+             return false;
+         }
+         if (KeyEvent.isGamepadButton(keyCode)) {
+-            if (GamepadList.isGamepadAPIActive()) {
++            if (WebContentsServices.isGamepadAPIActive()) {
+                 return false;
+             }
+         } else if (!event.isCtrlPressed()
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ServiceTabLauncher.java b/chrome/android/java/src/org/chromium/chrome/browser/ServiceTabLauncher.java
+index be5f29ff05812f2e7a3d2137035669e8959afdff..d0dfe1665df4ed746c1a8dd366c2701644acbed2 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ServiceTabLauncher.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ServiceTabLauncher.java
+@@ -17,12 +17,14 @@ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.ContextUtils;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.task.PostTask;
+ import org.chromium.base.task.TaskTraits;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.browserservices.TrustedWebActivityClient;
+ import org.chromium.chrome.browser.browserservices.intents.WebappConstants;
++import org.chromium.chrome.browser.payments.PaymentAppSettings;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.tab.Tab;
+ import org.chromium.chrome.browser.tab.TabLaunchType;
+@@ -31,7 +33,6 @@ import org.chromium.chrome.browser.tabmodel.document.ChromeAsyncTabLauncher;
+ import org.chromium.chrome.browser.webapps.ChromeWebApkHost;
+ import org.chromium.chrome.browser.webapps.WebappDataStorage;
+ import org.chromium.chrome.browser.webapps.WebappRegistry;
+-import org.chromium.components.payments.PaymentRequestService;
+ import org.chromium.components.webapk.lib.client.WebApkValidator;
+ import org.chromium.components.webapps.ShortcutSource;
+ import org.chromium.content_public.browser.LoadUrlParams;
+@@ -57,6 +58,14 @@ import java.util.List;
+  */
+ @NullMarked
+ public class ServiceTabLauncher {
++    public interface Completion {
++        void complete(int requestId, @Nullable WebContents webContents);
++    }
++
++    private static class CompletionHolder {
++        static final @Nullable Completion INSTANCE = ServiceLoaderUtil.maybeCreate(Completion.class);
++    }
++
+     // Name of the extra containing the Id of a tab launch request id.
+     public static final String LAUNCH_REQUEST_ID_EXTRA =
+             "org.chromium.chrome.browser.ServiceTabLauncher.LAUNCH_REQUEST_ID";
+@@ -102,7 +111,7 @@ public class ServiceTabLauncher {
+         // origin matches the invoked payment app's registered origin before opening the window.
+         if (disposition == WindowOpenDisposition.NEW_POPUP) {
+             WebContents paymentHandlerWebContent =
+-                    PaymentRequestService.openPaymentHandlerWindow(url);
++                    PaymentAppSettings.openHandlerWindow(url);
+             if (paymentHandlerWebContent != null) {
+                 onWebContentsForRequestAvailable(requestId, paymentHandlerWebContent);
+             } else {
+@@ -314,7 +323,8 @@ public class ServiceTabLauncher {
+      */
+     public static void onWebContentsForRequestAvailable(
+             int requestId, @Nullable WebContents webContents) {
+-        ServiceTabLauncherJni.get().onWebContentsForRequestAvailable(requestId, webContents);
++        var completion = CompletionHolder.INSTANCE;
++        if (completion != null) completion.complete(requestId, webContents);
+     }
+ 
+     @NativeMethods
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ShortcutHelper.java b/chrome/android/java/src/org/chromium/chrome/browser/ShortcutHelper.java
+index a0a9f6551b1d0d5c16a5ada5c77b68328304522d..867bcdb7c9d1f382af2ff34e2eb3e7c39a6220af 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ShortcutHelper.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ShortcutHelper.java
+@@ -26,6 +26,7 @@ import org.chromium.chrome.browser.browserservices.TwaValidator;
+ import org.chromium.chrome.browser.browserservices.intents.BitmapHelper;
+ import org.chromium.chrome.browser.browserservices.intents.BrowserServicesIntentDataProvider;
+ import org.chromium.chrome.browser.browserservices.intents.WebappConstants;
++import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.webapps.WebappActivity;
+ import org.chromium.chrome.browser.webapps.WebappAuthenticator;
+ import org.chromium.chrome.browser.webapps.WebappDataStorage;
+@@ -105,6 +106,26 @@ public class ShortcutHelper {
+             final int orientation,
+             final long themeColor,
+             final long backgroundColor) {
++        addWebappInternal(id, url, scopeUrl, userTitle, name, shortName, iconUrl, icon,
++                isIconAdaptive, displayMode, orientation, themeColor, backgroundColor, null);
++    }
++
++    public static void addLocalWebapp(
++            Profile profile, String id, String url, String scopeUrl, String userTitle, String name,
++            String shortName, String iconUrl, Bitmap icon, boolean isIconAdaptive,
++            @DisplayMode.EnumType int displayMode, int orientation, long themeColor,
++            long backgroundColor) {
++        if (!profile.isLocalProfile() || profile.isOffTheRecord()) return;
++        addWebappInternal(id, url, scopeUrl, userTitle, name, shortName, iconUrl, icon,
++                isIconAdaptive, displayMode, orientation, themeColor, backgroundColor,
++                profile.getBaseName());
++    }
++
++    private static void addWebappInternal(
++            String id, String url, String scopeUrl, String userTitle, String name, String shortName,
++            String iconUrl, Bitmap icon, boolean isIconAdaptive,
++            @DisplayMode.EnumType int displayMode, int orientation, long themeColor,
++            long backgroundColor, @Nullable String localProfileBaseName) {
+         new AsyncTask<Intent>() {
+             @Override
+             protected Intent doInBackground() {
+@@ -137,8 +158,9 @@ public class ShortcutHelper {
+ 
+             @Override
+             protected void onPostExecute(final Intent resultIntent) {
+-                sDelegate.addShortcutToHomescreen(
+-                        id, userTitle, icon, isIconAdaptive, resultIntent);
++                if (localProfileBaseName == null) {
++                    sDelegate.addShortcutToHomescreen(id, userTitle, icon, isIconAdaptive, resultIntent);
++                }
+ 
+                 // Store the webapp data so that it is accessible without the intent.
+                 WebappRegistry.getInstance()
+@@ -153,6 +175,23 @@ public class ShortcutHelper {
+                                                 intentDataProvider);
+                                     }
+ 
++                                    if (localProfileBaseName != null && intentDataProvider != null) {
++                                        new AsyncTask<Boolean>() {
++                                            @Override
++                                            protected Boolean doInBackground() {
++                                                return storage.setLocalProfileBaseName(localProfileBaseName);
++                                            }
++
++                                            @Override
++                                            protected void onPostExecute(Boolean stored) {
++                                                if (stored) {
++                                                    sDelegate.addShortcutToHomescreen(
++                                                            id, userTitle, icon, isIconAdaptive, resultIntent);
++                                                }
++                                            }
++                                        }.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
++                                    }
++
+                                     // If the image is not yet downloaded (i.e. |splashImage| is
+                                     // null), it will be stored later when native calls
+                                     // storeWebappSplashImage().
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/TabDiscardState.java b/chrome/android/java/src/org/chromium/chrome/browser/TabDiscardState.java
+index e91539015a963e8f3eca300f27a097674152c1a8..7b619c06fc20a0a540c7ffe0f6a9912dee7f2ed2 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/TabDiscardState.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/TabDiscardState.java
+@@ -4,18 +4,50 @@
+ 
+ package org.chromium.chrome.browser;
+ 
++import android.os.SystemClock;
++
+ import org.jni_zero.JNINamespace;
+ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.app.tabwindow.TabWindowManagerSingleton;
++import org.chromium.chrome.browser.engine.PageSession.DiscardState;
++import org.chromium.chrome.browser.engine.PageSession.PageVisibility;
+ import org.chromium.chrome.browser.init.ChromeBrowserInitializer;
++import org.chromium.chrome.browser.tab.Tab;
++import org.chromium.chrome.browser.tabmodel.TabModelSelector;
++
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.Comparator;
++import java.util.LinkedHashMap;
++import java.util.Locale;
++import java.util.Map;
+ 
+ /** Provides per-tab discardability diagnostics (mirroring chrome://discards) for dumpsys. */
+ @JNINamespace("discards")
+ @NullMarked
+ public class TabDiscardState {
++    public interface NativeDiagnostics {
++        String dump();
++    }
++
++    private static class NativeDiagnosticsHolder {
++        static final @Nullable NativeDiagnostics INSTANCE =
++                ServiceLoaderUtil.maybeCreate(NativeDiagnostics.class);
++    }
++
++    private record Candidate(
++            int id, DiscardState state, boolean focused, String loading, String reason) {
++        boolean canDiscard() {
++            return reason.isEmpty();
++        }
++    }
++
+     private TabDiscardState() {}
+ 
+     /**
+@@ -28,10 +60,78 @@ public class TabDiscardState {
+                     if (!ChromeBrowserInitializer.getInstance().isFullBrowserInitialized()) {
+                         return "Browser not started.\n";
+                     }
+-                    return TabDiscardStateJni.get().getTabDiscardsDump();
++                    var nativeDiagnostics = NativeDiagnosticsHolder.INSTANCE;
++                    return nativeDiagnostics == null ? dumpLocalTabs() : nativeDiagnostics.dump();
+                 });
+     }
+ 
++    private static String dumpLocalTabs() {
++        var windows = TabWindowManagerSingleton.getInstanceIfCreated();
++        if (windows == null) return "Tab Discards Info (0 tabs):\n";
++        Map<Integer, Candidate> candidates = new LinkedHashMap<>();
++        collectCandidates(windows.getAllTabModelSelectors(), candidates);
++        collectCandidates(windows.getCustomTabsTabModelSelectors(), candidates);
++        var ordered = new ArrayList<>(candidates.values());
++        ordered.sort(Comparator.comparing((Candidate candidate) -> !candidate.canDiscard())
++                .thenComparing(Candidate::focused)
++                .thenComparing(candidate -> candidate.state().visibility() == PageVisibility.VISIBLE)
++                .thenComparingLong(candidate -> candidate.state().visibilityChangedAtMillis()));
++        var output = new StringBuilder("Tab Discards Info (")
++                .append(ordered.size()).append(" tabs):\n");
++        long now = SystemClock.elapsedRealtime();
++        for (var candidate : ordered) {
++            var state = candidate.state();
++            String lifecycle;
++            if (state.discarded()) {
++                lifecycle = "discarded";
++            } else if (candidate.loading().equals("unloaded")) {
++                lifecycle = "unloaded";
++            } else {
++                lifecycle = switch (state.visibility()) {
++                    case VISIBLE -> candidate.focused() ? "active" : "passive";
++                    case OCCLUDED -> "passive";
++                    case HIDDEN -> "hidden";
++                };
++            }
++            long lastActive = state.visibility() == PageVisibility.VISIBLE ? 0
++                    : Math.max(0, now - state.visibilityChangedAtMillis()) / 1_000;
++            output.append("  tab_id=").append(candidate.id())
++                    .append(" visibility=").append(state.visibility().name().toLowerCase(Locale.ROOT))
++                    .append(" loading_state=").append(candidate.loading())
++                    .append(" lifecycle_state=").append(lifecycle)
++                    .append(" can_discard=").append(candidate.canDiscard())
++                    .append(" cannot_discard_reasons=[").append(candidate.reason())
++                    .append("] last_active=").append(lastActive)
++                    .append("s main_frame_pid=none subframe_pids=[]\n");
++        }
++        return output.toString();
++    }
++
++    private static void collectCandidates(
++            Collection<TabModelSelector> selectors, Map<Integer, Candidate> candidates) {
++        for (var selector : selectors) {
++            for (var model : selector.getModels()) {
++                for (int index = 0; index < model.getCount(); index++) {
++                    Tab tab = model.getTabAt(index);
++                    if (tab == null || tab.isDestroyed()) continue;
++                    var session = tab.getPageSession();
++                    var state = session.getDiscardState();
++                    if (state == null) continue;
++                    var surface = session.getSurface();
++                    boolean focused = state.visibility() == PageVisibility.VISIBLE
++                            && surface != null && surface.hasWindowFocus();
++                    boolean hasPage = session.hasPage();
++                    String loading = hasPage ? (tab.isLoading() ? "loading" : "loaded") : "unloaded";
++                    String reason = !hasPage ? "No active WebView"
++                            : state.visibility() != PageVisibility.HIDDEN && !tab.isClosing()
++                                    ? "Tab is displayed" : "";
++                    int tabId = tab.getId();
++                    candidates.putIfAbsent(tabId, new Candidate(tabId, state, focused, loading, reason));
++                }
++            }
++        }
++    }
++
+     @NativeMethods
+     public interface Natives {
+         @JniType("std::string")
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/WarmupManager.java b/chrome/android/java/src/org/chromium/chrome/browser/WarmupManager.java
+index c9d683c78a508c0bfe894d28135be940ab1ac7fc..d4edb8f33a1b8b1084f131e6edf372e99e87982d 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/WarmupManager.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/WarmupManager.java
+@@ -28,9 +28,6 @@ import androidx.annotation.IntDef;
+ import androidx.annotation.VisibleForTesting;
+ import androidx.core.content.res.ResourcesCompat;
+ 
+-import org.jni_zero.JniType;
+-import org.jni_zero.NativeMethods;
+-
+ import org.chromium.base.ContextUtils;
+ import org.chromium.base.DeviceInfo;
+ import org.chromium.base.Log;
+@@ -48,6 +45,7 @@ import org.chromium.chrome.browser.compositor.CompositorViewHolder;
+ import org.chromium.chrome.browser.crash.ChromePureJavaExceptionReporter;
+ import org.chromium.chrome.browser.customtabs.CustomTabDelegateFactory;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
++import org.chromium.chrome.browser.init.WarmupNetwork;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.tab.Tab;
+ import org.chromium.chrome.browser.tab.TabBuilder;
+@@ -61,8 +59,6 @@ import org.chromium.content_public.browser.WebContents;
+ import org.chromium.ui.AsyncLayoutInflater;
+ import org.chromium.ui.base.WindowAndroid;
+ import org.chromium.ui.display.DisplayUtil;
+-import org.chromium.url.GURL;
+-import org.chromium.url.Origin;
+ 
+ import java.lang.annotation.Retention;
+ import java.lang.annotation.RetentionPolicy;
+@@ -566,7 +562,7 @@ public class WarmupManager {
+         try (TraceEvent e =
+                 TraceEvent.scoped("WarmupManager.startPreconnectPredictorInitialization")) {
+             ThreadUtils.assertOnUiThread();
+-            WarmupManagerJni.get().startPreconnectPredictorInitialization(profile);
++            WarmupNetwork.initialize(profile);
+         }
+     }
+ 
+@@ -600,7 +596,7 @@ public class WarmupManager {
+                 // last one will win.
+                 mPendingPreconnectWithProfile.put(url, profile);
+             } else {
+-                WarmupManagerJni.get().preconnectUrlAndSubresources(profile, url);
++                WarmupNetwork.preconnect(profile, url);
+             }
+         }
+     }
+@@ -623,35 +619,14 @@ public class WarmupManager {
+                 return;
+             }
+ 
+-            if (mSpareTab == null || mSpareTab.getWebContents() == null) {
++            if (mSpareTab == null) {
+                 Log.e(
+                         TAG,
+                         "Prefetch failed because spare WebContents is null. warmup() is required"
+                                 + " beforehand.");
+                 return;
+             }
+-            final GURL gurl = new GURL(url);
+-            Origin origin = Origin.createOpaqueOrigin();
+-            if (verifiedSourceOrigin != null) {
+-                origin = Origin.create(new GURL(verifiedSourceOrigin));
+-            }
+-            WarmupManagerJni.get()
+-                    .startPrefetchFromCct(
+-                            mSpareTab.getWebContents(), gurl, usePrefetchProxy, origin);
++            WarmupNetwork.prefetch(mSpareTab, url, usePrefetchProxy, verifiedSourceOrigin);
+         }
+     }
+-
+-    @NativeMethods
+-    interface Natives {
+-        void startPreconnectPredictorInitialization(@JniType("Profile*") Profile profile);
+-
+-        void preconnectUrlAndSubresources(
+-                @JniType("Profile*") Profile profile, @JniType("std::string") String url);
+-
+-        void startPrefetchFromCct(
+-                @JniType("content::WebContents*") WebContents webContents,
+-                @JniType("GURL") GURL url,
+-                boolean usePrefetchProxy,
+-                @JniType("std::optional<url::Origin>") Origin verifiedSourceOrigin);
+-    }
+ }
+diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ZoomController.java b/chrome/android/java/src/org/chromium/chrome/browser/ZoomController.java
+index 7872274917687f3d505a6754bf4f14eb479f5069..597ad8049fd6d06fe0db2b4d4adfd8c23cb870d3 100644
+--- a/chrome/android/java/src/org/chromium/chrome/browser/ZoomController.java
++++ b/chrome/android/java/src/org/chromium/chrome/browser/ZoomController.java
+@@ -10,6 +10,7 @@ import android.os.SystemClock;
+ 
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.accessibility.TabPageZoom;
+ import org.chromium.chrome.browser.feature_engagement.TrackerFactory;
+ import org.chromium.chrome.browser.pdf.PdfPage;
+ import org.chromium.chrome.browser.tab.Tab;
+@@ -123,12 +124,14 @@ public class ZoomController {
+             }
+             return false;
+         }
+-        if (zoomReset(tab.getWebContents(), browserContextHandle)) {
+-            TrackerFactory.getTrackerForProfile(tab.getProfile())
+-                    .notifyEvent(EventConstants.PAGE_ZOOM_OPENED);
+-            return true;
++        var target = TabPageZoom.getLocalZoomTarget(tab);
++        if (target != null && browserContextHandle != null) {
++            target.setZoomLevel(HostZoomMap.getDefaultZoomLevel(browserContextHandle));
++        } else if (!zoomReset(tab.getWebContents(), browserContextHandle)) {
++            return false;
+         }
+-        return false;
++        notifyPageZoomUsed(tab);
++        return true;
+     }
+ 
+     /**
+@@ -159,12 +162,20 @@ public class ZoomController {
+             }
+             return false;
+         }
+-        if (changePageZoomLevel(tab.getWebContents(), decrease)) {
+-            TrackerFactory.getTrackerForProfile(tab.getProfile())
+-                    .notifyEvent(EventConstants.PAGE_ZOOM_OPENED);
+-            return true;
++        var target = TabPageZoom.getLocalZoomTarget(tab);
++        if (target != null) {
++            int index = PageZoomUtils.getNextIndex(decrease, target.getZoomLevel());
++            if (index >= 0) target.setZoomLevel(AVAILABLE_ZOOM_FACTORS[index]);
++        } else if (!changePageZoomLevel(tab.getWebContents(), decrease)) {
++            return false;
+         }
+-        return false;
++        notifyPageZoomUsed(tab);
++        return true;
++    }
++
++    private static void notifyPageZoomUsed(Tab tab) {
++        TrackerFactory.getTrackerForProfile(tab.getProfile())
++                .notifyEvent(EventConstants.PAGE_ZOOM_OPENED);
+     }
+ 
+     private static boolean changePageZoomLevel(

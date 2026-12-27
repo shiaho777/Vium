@@ -1,0 +1,45 @@
+diff --git a/services/device/public/cpp/BUILD.gn b/services/device/public/cpp/BUILD.gn
+index c442678094a3015d5e84de1f153d5e5a65f7efae..5835b66d9929ae07c4260c33ec97021ad83e8cc5 100644
+--- a/services/device/public/cpp/BUILD.gn
++++ b/services/device/public/cpp/BUILD.gn
+@@ -2,6 +2,7 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//build/config/android/vium.gni")
+ import("//services/device/public/cpp/compute_pressure/buildflags.gni")
+ import("//services/device/public/cpp/geolocation/buildflags.gni")
+ 
+@@ -23,10 +24,12 @@ component("device_features") {
+     sources += [ "device_feature_map.cc" ]
+     deps += [
+       "//device/base",
+-      "//device/fido",
+       "//device/gamepad/public/cpp:switches",
+       "//services/device/public/java:device_feature_list_jni",
+     ]
++    if (!vium_webview_apk) {
++      deps += [ "//device/fido" ]
++    }
+   }
+ }
+ 
+diff --git a/services/network/public/cpp/features.gni b/services/network/public/cpp/features.gni
+index c160589bde7abe8865c19e39f834b2d6aa72132d..01c7ae2cffe5d519915ccf1bf3b14e460878084e 100644
+--- a/services/network/public/cpp/features.gni
++++ b/services/network/public/cpp/features.gni
+@@ -2,6 +2,7 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//build/config/android/vium.gni")
+ import("//build/config/features.gni")
+ 
+ declare_args() {
+@@ -12,5 +13,5 @@ declare_args() {
+   # Optional to reduce avoid having Chrome on iOS depends on
+   # WebRTC and related third-party libraries (libvpx, libaom,
+   # ...).
+-  is_p2p_enabled = use_blink
++  is_p2p_enabled = use_blink && !(is_android && vium_webview_apk)
+ }

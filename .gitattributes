@@ -1,0 +1,4 @@
+overlay/** -text
+patches/** -text -whitespace
+*.jar binary
+*.bat whitespace=cr-at-eol

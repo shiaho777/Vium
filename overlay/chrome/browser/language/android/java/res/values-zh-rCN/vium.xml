@@ -1,0 +1,6 @@
+<resources>
+    <string name="vium_download_translation">下载离线翻译语言包？</string>
+    <string name="vium_translation_details">从 Google ML Kit 下载%1$s语言包，每种语言约 35 MB。网页内容在本机翻译。</string>
+    <string name="vium_download_model">下载</string>
+    <string name="vium_translation_progress">正在下载语言包，完成后会自动翻译本页。</string>
+</resources>

@@ -1,0 +1,756 @@
+diff --git a/base/android/java/src/org/chromium/base/FeatureMap.java b/base/android/java/src/org/chromium/base/FeatureMap.java
+index ad88fc9b167808ee0b4abca7ae71d77990ec3df7..832dcc187b2df4e7b5243c752bb441efc80409f7 100644
+--- a/base/android/java/src/org/chromium/base/FeatureMap.java
++++ b/base/android/java/src/org/chromium/base/FeatureMap.java
+@@ -15,6 +15,8 @@ import org.chromium.build.annotations.Nullable;
+ import java.util.Collections;
+ import java.util.HashMap;
+ import java.util.Map;
++import java.util.function.BiFunction;
++import java.util.function.Function;
+ 
+ /**
+  * Java accessor for state of feature flags and their field trial parameters.
+@@ -33,10 +35,29 @@ import java.util.Map;
+ @NullMarked
+ @JNINamespace("base::android")
+ public abstract class FeatureMap {
++    public record LocalFeatureValues(
++            Function<String, @Nullable Boolean> flags,
++            BiFunction<String, String, @Nullable String> params) {}
++
++    private static volatile Map<String, Natives> sLocalDefaults = Collections.emptyMap();
++
++    private final String mLocalDefaultsKey = getClass().getSimpleName();
+     private long mNativeMapPtr;
+ 
+     protected FeatureMap() {}
+ 
++    public static void installLocalDefaults(Map<String, LocalFeatureValues> defaults) {
++        Map<String, Natives> sources = new HashMap<>();
++        defaults.forEach(
++                (key, values) ->
++                        sources.put(key, new LocalDefaults(values.flags(), values.params())));
++        sLocalDefaults = Collections.unmodifiableMap(sources);
++    }
++
++    public final boolean isValueSourceReady() {
++        return getLocalDefaults() != null || FeatureList.isNativeInitialized();
++    }
++
+     /**
+      * Returns the native pointer to the specific base::android::FeatureMap for the component/layer.
+      */
+@@ -132,8 +153,7 @@ public abstract class FeatureMap {
+     }
+ 
+     public boolean queryFeatureValueFromNative(String featureName) {
+-        ensureNativeMapInit();
+-        return FeatureMapJni.get().isEnabled(mNativeMapPtr, featureName);
++        return getValueSource().isEnabled(mNativeMapPtr, featureName);
+     }
+ 
+     /**
+@@ -179,9 +199,7 @@ public abstract class FeatureMap {
+         String testValue = FeatureOverrides.getTestValueForFieldTrialParam(featureName, paramName);
+         if (testValue != null) return testValue;
+         if (FeatureList.getDisableNativeForTesting()) return "";
+-        ensureNativeMapInit();
+-        return FeatureMapJni.get()
+-                .getFieldTrialParamByFeature(mNativeMapPtr, featureName, paramName);
++        return getValueSource().getFieldTrialParamByFeature(mNativeMapPtr, featureName, paramName);
+     }
+ 
+     /**
+@@ -200,8 +218,7 @@ public abstract class FeatureMap {
+         String testValue = FeatureOverrides.getTestValueForFieldTrialParam(featureName, paramName);
+         if (testValue != null) return Boolean.valueOf(testValue);
+         if (FeatureList.getDisableNativeForTesting()) return defaultValue;
+-        ensureNativeMapInit();
+-        return FeatureMapJni.get()
++        return getValueSource()
+                 .getFieldTrialParamByFeatureAsBoolean(
+                         mNativeMapPtr, featureName, paramName, defaultValue);
+     }
+@@ -221,9 +238,8 @@ public abstract class FeatureMap {
+         String defaultValueInTests = getParamDefaultValueInTests(featureName, paramName);
+         if (defaultValueInTests != null) return Boolean.valueOf(defaultValueInTests);
+         if (FeatureList.getDisableNativeForTesting()) throwException(featureName, paramName);
+-        ensureNativeMapInit();
+         String defaultValue = getParamDefaultValue(featureName, paramName);
+-        return FeatureMapJni.get()
++        return getValueSource()
+                 .getFieldTrialParamByFeatureAsBoolean(
+                         mNativeMapPtr, featureName, paramName, Boolean.valueOf(defaultValue));
+     }
+@@ -243,8 +259,7 @@ public abstract class FeatureMap {
+         String testValue = FeatureOverrides.getTestValueForFieldTrialParam(featureName, paramName);
+         if (testValue != null) return Integer.valueOf(testValue);
+         if (FeatureList.getDisableNativeForTesting()) return defaultValue;
+-        ensureNativeMapInit();
+-        return FeatureMapJni.get()
++        return getValueSource()
+                 .getFieldTrialParamByFeatureAsInt(
+                         mNativeMapPtr, featureName, paramName, defaultValue);
+     }
+@@ -264,9 +279,8 @@ public abstract class FeatureMap {
+         String defaultValueInTests = getParamDefaultValueInTests(featureName, paramName);
+         if (defaultValueInTests != null) return Integer.valueOf(defaultValueInTests);
+         if (FeatureList.getDisableNativeForTesting()) throwException(featureName, paramName);
+-        ensureNativeMapInit();
+         String defaultValue = getParamDefaultValue(featureName, paramName);
+-        return FeatureMapJni.get()
++        return getValueSource()
+                 .getFieldTrialParamByFeatureAsInt(
+                         mNativeMapPtr, featureName, paramName, Integer.valueOf(defaultValue));
+     }
+@@ -287,8 +301,7 @@ public abstract class FeatureMap {
+         String testValue = FeatureOverrides.getTestValueForFieldTrialParam(featureName, paramName);
+         if (testValue != null) return Double.valueOf(testValue);
+         if (FeatureList.getDisableNativeForTesting()) return defaultValue;
+-        ensureNativeMapInit();
+-        return FeatureMapJni.get()
++        return getValueSource()
+                 .getFieldTrialParamByFeatureAsDouble(
+                         mNativeMapPtr, featureName, paramName, defaultValue);
+     }
+@@ -308,9 +321,8 @@ public abstract class FeatureMap {
+         String defaultValueInTests = getParamDefaultValueInTests(featureName, paramName);
+         if (defaultValueInTests != null) return Double.valueOf(defaultValueInTests);
+         if (FeatureList.getDisableNativeForTesting()) throwException(featureName, paramName);
+-        ensureNativeMapInit();
+         String defaultValue = getParamDefaultValue(featureName, paramName);
+-        return FeatureMapJni.get()
++        return getValueSource()
+                 .getFieldTrialParamByFeatureAsDouble(
+                         mNativeMapPtr, featureName, paramName, Double.valueOf(defaultValue));
+     }
+@@ -331,8 +343,7 @@ public abstract class FeatureMap {
+         String testValue = FeatureOverrides.getTestValueForFieldTrialParam(featureName, paramName);
+         if (testValue != null) return testValue;
+         if (FeatureList.getDisableNativeForTesting()) return defaultValue;
+-        ensureNativeMapInit();
+-        return FeatureMapJni.get()
++        return getValueSource()
+                 .getFieldTrialParamByFeatureAsString(
+                         mNativeMapPtr, featureName, paramName, defaultValue);
+     }
+@@ -352,9 +363,8 @@ public abstract class FeatureMap {
+         String defaultValueInTests = getParamDefaultValueInTests(featureName, paramName);
+         if (defaultValueInTests != null) return defaultValueInTests;
+         if (FeatureList.getDisableNativeForTesting()) throwException(featureName, paramName);
+-        ensureNativeMapInit();
+         String defaultValue = getParamDefaultValue(featureName, paramName);
+-        return FeatureMapJni.get()
++        return getValueSource()
+                 .getFieldTrialParamByFeatureAsString(
+                         mNativeMapPtr, featureName, paramName, defaultValue);
+     }
+@@ -366,11 +376,9 @@ public abstract class FeatureMap {
+         if (testValues != null) return testValues;
+         if (FeatureList.getDisableNativeForTesting()) return Collections.emptyMap();
+ 
+-        ensureNativeMapInit();
+         Map<String, String> result = new HashMap<>();
+         String[] flattenedParams =
+-                FeatureMapJni.get()
+-                        .getFlattedFieldTrialParamsForFeature(mNativeMapPtr, featureName);
++                getValueSource().getFlattedFieldTrialParamsForFeature(mNativeMapPtr, featureName);
+         for (int i = 0; i < flattenedParams.length; i += 2) {
+             result.put(flattenedParams[i], flattenedParams[i + 1]);
+         }
+@@ -394,8 +402,7 @@ public abstract class FeatureMap {
+         String defaultValueInTests = getParamDefaultValueInTests(featureName, paramName);
+         if (defaultValueInTests != null) return Boolean.valueOf(defaultValueInTests);
+         if (FeatureList.getDisableNativeForTesting()) throwException(featureName, paramName);
+-        ensureNativeMapInit();
+-        return FeatureMapJni.get().getParamValueAsBoolean(mNativeMapPtr, featureName, paramName);
++        return getValueSource().getParamValueAsBoolean(mNativeMapPtr, featureName, paramName);
+     }
+ 
+     /**
+@@ -415,8 +422,7 @@ public abstract class FeatureMap {
+         String defaultValueInTests = getParamDefaultValueInTests(featureName, paramName);
+         if (defaultValueInTests != null) return Integer.valueOf(defaultValueInTests);
+         if (FeatureList.getDisableNativeForTesting()) throwException(featureName, paramName);
+-        ensureNativeMapInit();
+-        return FeatureMapJni.get().getParamValueAsInt(mNativeMapPtr, featureName, paramName);
++        return getValueSource().getParamValueAsInt(mNativeMapPtr, featureName, paramName);
+     }
+ 
+     /**
+@@ -436,8 +442,7 @@ public abstract class FeatureMap {
+         String defaultValueInTests = getParamDefaultValueInTests(featureName, paramName);
+         if (defaultValueInTests != null) return Double.valueOf(defaultValueInTests);
+         if (FeatureList.getDisableNativeForTesting()) throwException(featureName, paramName);
+-        ensureNativeMapInit();
+-        return FeatureMapJni.get().getParamValueAsDouble(mNativeMapPtr, featureName, paramName);
++        return getValueSource().getParamValueAsDouble(mNativeMapPtr, featureName, paramName);
+     }
+ 
+     /**
+@@ -457,8 +462,7 @@ public abstract class FeatureMap {
+         String defaultValueInTests = getParamDefaultValueInTests(featureName, paramName);
+         if (defaultValueInTests != null) return defaultValueInTests;
+         if (FeatureList.getDisableNativeForTesting()) throwException(featureName, paramName);
+-        ensureNativeMapInit();
+-        return FeatureMapJni.get().getParamValueAsString(mNativeMapPtr, featureName, paramName);
++        return getValueSource().getParamValueAsString(mNativeMapPtr, featureName, paramName);
+     }
+ 
+     /** Create a {@link MutableFlagWithSafeDefault} in this FeatureMap. */
+@@ -467,11 +471,91 @@ public abstract class FeatureMap {
+         return new MutableFlagWithSafeDefault(this, featureName, defaultValue);
+     }
+ 
+-    private void ensureNativeMapInit() {
++    private Natives getValueSource() {
++        @Nullable Natives localDefaults = getLocalDefaults();
++        if (localDefaults != null) return localDefaults;
+         if (mNativeMapPtr == 0) {
+             mNativeMapPtr = getNativeMap();
+             assert mNativeMapPtr != 0;
+         }
++        return FeatureMapJni.get();
++    }
++
++    private @Nullable Natives getLocalDefaults() {
++        return sLocalDefaults.get(mLocalDefaultsKey);
++    }
++
++    private record LocalDefaults(
++            Function<String, @Nullable Boolean> flags,
++            BiFunction<String, String, @Nullable String> params)
++            implements Natives {
++        @Override
++        public boolean isEnabled(long unused, String featureName) {
++            @Nullable Boolean value = flags.apply(featureName);
++            if (value == null)
++                throw new IllegalArgumentException("Missing flag default: " + featureName);
++            return value;
++        }
++
++        @Override
++        public String getFieldTrialParamByFeature(
++                long unused, String featureName, String paramName) {
++            return "";
++        }
++
++        @Override
++        public int getFieldTrialParamByFeatureAsInt(
++                long unused, String featureName, String paramName, int defaultValue) {
++            return defaultValue;
++        }
++
++        @Override
++        public double getFieldTrialParamByFeatureAsDouble(
++                long unused, String featureName, String paramName, double defaultValue) {
++            return defaultValue;
++        }
++
++        @Override
++        public boolean getFieldTrialParamByFeatureAsBoolean(
++                long unused, String featureName, String paramName, boolean defaultValue) {
++            return defaultValue;
++        }
++
++        @Override
++        public String getFieldTrialParamByFeatureAsString(
++                long unused, String featureName, String paramName, String defaultValue) {
++            return defaultValue;
++        }
++
++        @Override
++        public String[] getFlattedFieldTrialParamsForFeature(long unused, String featureName) {
++            return new String[0];
++        }
++
++        @Override
++        public boolean getParamValueAsBoolean(long unused, String featureName, String paramName) {
++            return Boolean.parseBoolean(getParamValueAsString(unused, featureName, paramName));
++        }
++
++        @Override
++        public int getParamValueAsInt(long unused, String featureName, String paramName) {
++            return Integer.parseInt(getParamValueAsString(unused, featureName, paramName));
++        }
++
++        @Override
++        public double getParamValueAsDouble(long unused, String featureName, String paramName) {
++            return Double.parseDouble(getParamValueAsString(unused, featureName, paramName));
++        }
++
++        @Override
++        public String getParamValueAsString(long unused, String featureName, String paramName) {
++            @Nullable String value = params.apply(featureName, paramName);
++            if (value == null) {
++                throw new IllegalArgumentException(
++                        "Missing param default: " + featureName + "." + paramName);
++            }
++            return value;
++        }
+     }
+ 
+     @NativeMethods
+diff --git a/base/android/java/src/org/chromium/base/MutableFlagWithSafeDefault.java b/base/android/java/src/org/chromium/base/MutableFlagWithSafeDefault.java
+index f1910b3e7ea5269462f2d6503bb58a17c266e00a..851b3d9f3fed3171530a9ff68d5d0c9e86a4488e 100644
+--- a/base/android/java/src/org/chromium/base/MutableFlagWithSafeDefault.java
++++ b/base/android/java/src/org/chromium/base/MutableFlagWithSafeDefault.java
+@@ -47,7 +47,7 @@ public class MutableFlagWithSafeDefault extends Flag {
+             return mFeatureMap.isEnabledInNative(mFeatureName);
+         }
+ 
+-        if (FeatureList.isNativeInitialized()) {
++        if (mFeatureMap.isValueSourceReady()) {
+             mInMemoryCachedValue = mFeatureMap.isEnabledInNative(mFeatureName);
+             return mInMemoryCachedValue;
+         }
+diff --git a/base/android/java/src/org/chromium/base/MutableParamWithSafeDefault.java b/base/android/java/src/org/chromium/base/MutableParamWithSafeDefault.java
+index 63b71bf96e306ebeb8c0fd02023fdb75db95c06f..16bca1431329150671f124154104f3c010894bd7 100644
+--- a/base/android/java/src/org/chromium/base/MutableParamWithSafeDefault.java
++++ b/base/android/java/src/org/chromium/base/MutableParamWithSafeDefault.java
+@@ -49,7 +49,7 @@ public abstract class MutableParamWithSafeDefault<T> extends FeatureParam<T> {
+             return readValueFromFeatureMap();
+         }
+ 
+-        if (FeatureList.isNativeInitialized()) {
++        if (mFeatureMap.isValueSourceReady()) {
+             mInMemoryCachedValue = readValueFromFeatureMap();
+             return mInMemoryCachedValue;
+         }
+diff --git a/base/android/java_flag_generator/codegen/features_java.py b/base/android/java_flag_generator/codegen/features_java.py
+index 30e55c814a29a0b870a9f33909ba6d0b5a18d78b..d759522c74293986a5cff22051f8fbdda0f6a8f8 100644
+--- a/base/android/java_flag_generator/codegen/features_java.py
++++ b/base/android/java_flag_generator/codegen/features_java.py
+@@ -3,6 +3,10 @@
+ # found in the LICENSE file.
+ """Renders the generated <Prefix>Features.java source."""
+ 
++import json
++import textwrap
++
++from dataclasses import replace
+ from typing import Dict
+ 
+ import models
+@@ -20,8 +24,10 @@ def _header(features_class: models.FeaturesClass, script_name: str) -> str:
+     )
+ 
+ 
+-def _imports(features_class: models.FeaturesClass) -> str:
++def _imports(features_class: models.FeaturesClass, emit_local_defaults: bool) -> str:
+     imports = {'org.chromium.build.annotations.NullMarked'}
++    if emit_local_defaults:
++        imports.add('org.chromium.build.annotations.Nullable')
+     for feature_map in features_class.feature_maps:
+         if feature_map.package != features_class.java_class.package:
+             imports.add(feature_map.full_name)
+@@ -127,7 +133,76 @@ def _param_nested_class(
+ """
+ 
+ 
+-def generate(features_class: models.FeaturesClass, script_name: str) -> str:
++def _local_string(value: str) -> str:
++    try:
++        return json.loads(f'"{value}"')
++    except json.JSONDecodeError as error:
++        raise models.GeneratorError(
++            [f'Unsupported escape in local default data: {value!r}']
++        ) from error
++
++
++def _local_defaults(features_class: models.FeaturesClass) -> str:
++    if len(features_class.feature_maps) > 1:
++        raise models.GeneratorError(
++            ['Local defaults require a single feature map.']
++        )
++    missing = [
++        f'{entry.definition.qualified_name}: unresolved local default'
++        for entry in (*features_class.features, *features_class.params)
++        if entry.default_value is None
++    ]
++    if missing:
++        raise models.GeneratorError(missing)
++
++    flags = [
++        '    static @Nullable Boolean getLocalFlagDefault(String featureName) {',
++        '        switch (featureName) {',
++    ]
++    for value in (True, False):
++        names = sorted({
++            feature.feature_name for feature in features_class.features
++            if feature.default_value is value
++        })
++        for name in names:
++            flags.append(f'            case {json.dumps(_local_string(name))}:')
++        if names:
++            flags.append(f'                return {str(value).lower()};')
++    flags.extend(['            default:', '                return null;', '        }', '    }'])
++
++    params = {}
++    for param in features_class.params:
++        defaults = params.setdefault(param.feature_name, {})
++        defaults[param.param_name] = param.default_value
++
++    values = [
++        '    static @Nullable String getLocalParamDefault(',
++        '            String featureName, String paramName) {',
++        '        switch (featureName) {',
++    ]
++    for feature, defaults in sorted(params.items()):
++        feature_literal = json.dumps(_local_string(feature))
++        values.append(f'            case {feature_literal}:')
++        values.append('                switch (paramName) {')
++        for name, raw in sorted(defaults.items()):
++            value = _local_string(raw) if isinstance(raw, str) else json.dumps(raw)
++            param_literal = json.dumps(_local_string(name))
++            values.append(f'                    case {param_literal}:')
++            values.append(f'                        return {json.dumps(value)};')
++        values.extend([
++            '                    default:',
++            '                        return null;',
++            '                }',
++        ])
++    values.extend(['            default:', '                return null;', '        }', '    }'])
++    return '\n'.join(flags + [''] + values) + '\n'
++
++
++def generate(
++    features_class: models.FeaturesClass,
++    script_name: str,
++    emit_local_defaults: bool = False,
++) -> str:
+     java_class = features_class.java_class
+     # Nested classes of the features, by feature name. Params refer to the NAME
+     # of their feature's nested class when there is one.
+@@ -135,6 +210,8 @@ def generate(features_class: models.FeaturesClass, script_name: str) -> str:
+         f.feature_name: f.java_class_name for f in features_class.features
+     }
+     body = [_helper_methods(features_class)]
++    if emit_local_defaults:
++        body.append(_local_defaults(features_class))
+     body.extend(
+         _feature_nested_class(f, features_class)
+         for f in features_class.features
+@@ -147,10 +224,62 @@ def generate(features_class: models.FeaturesClass, script_name: str) -> str:
+     return (
+         f'{_header(features_class, script_name)}\n'
+         f'package {java_class.package};\n\n'
+-        f'{_imports(features_class)}\n'
++        f'{_imports(features_class, emit_local_defaults)}\n'
+         f'{_class_javadoc(features_class)}'
+         f'@NullMarked\n'
+         f'public final class {java_class.name} {{\n'
+         f'{body_text}'
+         f'}}\n'
+     )
++
++
++def generate_local_defaults(
++    features_class: models.FeaturesClass, script_name: str
++) -> str:
++    maps = []
++    entries = []
++    for feature_map in features_class.feature_maps:
++        grouped = replace(
++            features_class,
++            feature_maps=(feature_map,),
++            features=tuple(
++                f for f in features_class.features if f.feature_map == feature_map
++            ),
++            params=tuple(
++                p for p in features_class.params if p.feature_map == feature_map
++            ),
++        )
++        name = feature_map.name
++        lookup = textwrap.indent(_local_defaults(grouped), '    ')
++        entries.append(
++            f'        defaults.put("{name}",\n'
++            f'                new FeatureMap.LocalFeatureValues('
++            f'{name}::getLocalFlagDefault, {name}::getLocalParamDefault));\n'
++        )
++        maps.append(
++            f'    private static final class {name} {{\n'
++            f'{lookup}'
++            '    }\n'
++        )
++
++    java_class = features_class.java_class
++    body = '\n'.join(maps)
++    registry = ''.join(entries)
++    return (
++        f'{_header(features_class, script_name)}\n'
++        f'package {java_class.package};\n\n'
++        'import org.chromium.base.FeatureMap;\n'
++        'import org.chromium.build.annotations.NullMarked;\n'
++        'import org.chromium.build.annotations.Nullable;\n\n'
++        'import java.util.HashMap;\n'
++        'import java.util.Map;\n\n'
++        '@NullMarked\n'
++        f'final class {java_class.name} {{\n'
++        '    static Map<String, FeatureMap.LocalFeatureValues> create() {\n'
++        '        var defaults = new HashMap<String, FeatureMap.LocalFeatureValues>();\n'
++        f'{registry}'
++        '        return defaults;\n'
++        '    }\n\n'
++        f'{body}'
++        '}\n'
++    )
+diff --git a/base/android/java_flag_generator/cpp_parser.py b/base/android/java_flag_generator/cpp_parser.py
+index 153f3acd2f0e14895762b39d3682700a9fd3ac4d..f4b9a68dea43eecdc86e2973013686055f910846 100644
+--- a/base/android/java_flag_generator/cpp_parser.py
++++ b/base/android/java_flag_generator/cpp_parser.py
+@@ -52,6 +52,10 @@ _FEATURE_MACRO_DEFAULT_VALUES = {
+ # A conditional expression `condition ? a : b`. Its ":" is the first one after
+ # the "?" that is not part of a "::".
+ _CONDITIONAL_RE = re.compile(r'^([^?]*)\?(.*?)(?<!:):(?!:)(.*)$', re.DOTALL)
++_FEATURE_STATE_ALIAS_RE = re.compile(
++    r'\bconstexpr\s+(?:base::FeatureState|auto)\s+(\w+)\s*=\s*'
++    r'((?:::)?base::FEATURE_[A-Z_]+)\s*;'
++)
+ 
+ _T = TypeVar('_T')
+ 
+@@ -363,6 +367,7 @@ def _feature_definition_from_macro(
+     identifier: str,
+     args: List[str],
+     is_desktop_android: bool,
++    aliases: dict[str, Optional[bool]],
+ ) -> models.FeatureDefinition:
+     where = f'{path}:{line}'
+ 
+@@ -379,7 +384,9 @@ def _feature_definition_from_macro(
+             default_value = _FEATURE_MACRO_DEFAULT_VALUES.get(macro)
+         else:
+             default_value = _default_value(
+-                state, _feature_state, is_desktop_android
++                state,
++                lambda value: aliases.get(value, _feature_state(value)),
++                is_desktop_android,
+             )
+         return models.FeatureDefinition(
+             path,
+@@ -528,6 +535,17 @@ def parse_feature_definitions(
+             and 'PARAM' not in macro
+         )
+ 
++    namespaces = _NamespaceTracker(structure)
++    aliases = {}
++    for match in _FEATURE_STATE_ALIAS_RE.finditer(structure):
++        local = aliases.setdefault(namespaces.at(match.start()), {})
++        name, state = match.groups()
++        value = _feature_state(state)
++        if name in local and local[name] != value:
++            local[name] = None
++        else:
++            local[name] = value
++
+     definitions = []
+     for call in _macro_calls(code, structure, is_feature_definition_macro):
+         if not call.args or not _K_IDENTIFIER_RE.match(call.args[0]):
+@@ -541,6 +559,7 @@ def parse_feature_definitions(
+                 call.args[0],
+                 call.args,
+                 is_desktop_android,
++                aliases.get(call.namespace, {}),
+             )
+         )
+     return definitions
+diff --git a/base/android/java_flag_generator/java_flag_generator.gni b/base/android/java_flag_generator/java_flag_generator.gni
+index 4e3a29ffa1cc3b86af1466fbd9430c6ed8918a60..add802c4ca6e6a9c91ea656bc6a5e15bcd34c857 100644
+--- a/base/android/java_flag_generator/java_flag_generator.gni
++++ b/base/android/java_flag_generator/java_flag_generator.gni
+@@ -59,6 +59,22 @@ template("java_flag_generator") {
+         invoker.feature_map_class_name,
+       ]
+     }
++    if (defined(invoker.emit_local_defaults) && invoker.emit_local_defaults) {
++      args += [ "--emit-local-defaults" ]
++    }
++    if (defined(invoker.emit_local_defaults_only) &&
++        invoker.emit_local_defaults_only) {
++      args += [ "--emit-local-defaults-only" ]
++    }
++    if (defined(invoker.definition_sources)) {
++      inputs += invoker.definition_sources
++      foreach(_source, invoker.definition_sources) {
++        args += [
++          "--definition-source",
++          rebase_path(_source, root_build_dir),
++        ]
++      }
++    }
+     if (is_desktop_android) {
+       args += [ "--is-desktop-android" ]
+     }
+diff --git a/base/android/java_flag_generator/java_flag_generator.py b/base/android/java_flag_generator/java_flag_generator.py
+index 2e063cadebf4eb195d3cbdf8d6ab5a020df2fe88..b836bccea2a593b36be8ec413e0ef5f95f7a12e6 100755
+--- a/base/android/java_flag_generator/java_flag_generator.py
++++ b/base/android/java_flag_generator/java_flag_generator.py
+@@ -15,6 +15,7 @@ names are read from their definitions (see README.md for more details).
+ """
+ 
+ import argparse
++import os
+ import pathlib
+ import sys
+ import zipfile
+@@ -95,6 +96,7 @@ def _resolve_source(
+     ctx: definition_files.PathContext,
+     output_class: models.JavaClass,
+     feature_map_override: Optional[models.JavaClass],
++    definition_sources: Tuple[str, ...] = (),
+ ) -> Tuple[List[models.ResolvedFeature], List[models.ResolvedParam]]:
+     text, code, structure = cache.read(path)
+     source = cpp_parser.parse_source(path, text, code, structure)
+@@ -105,6 +107,8 @@ def _resolve_source(
+     directive_files = definition_files.resolve_directives(
+         source, candidates, ctx
+     )
++    candidates = list(dict.fromkeys(candidates + list(definition_sources)))
++    directive_files = [(d, p) for d, p in directive_files if p not in candidates]
+     searched = candidates + [p for _, p in directive_files]
+     feature_definitions_by_file = {
+         p: cache.feature_definitions(p) for p in searched
+@@ -161,10 +165,16 @@ def _build_model(args, cache: _FileCache) -> models.FeaturesClass:
+     features = []
+     params = []
+     errors = []
++    definition_sources = tuple(os.path.normpath(p) for p in args.definition_source)
+     for path in args.sources:
+         try:
+             source_features, source_params = _resolve_source(
+-                path, cache, ctx, output_class, feature_map_override
++                path,
++                cache,
++                ctx,
++                output_class,
++                feature_map_override,
++                definition_sources,
+             )
+         except models.GeneratorError as e:
+             errors.extend(e.messages)
+@@ -187,7 +197,8 @@ def _build_model(args, cache: _FileCache) -> models.FeaturesClass:
+         params=tuple(params),
+         source_paths=tuple(ctx.display(p) for p in args.sources),
+     )
+-    naming.validate(features_class)
++    if not args.emit_local_defaults_only:
++        naming.validate(features_class)
+     return features_class
+ 
+ 
+@@ -223,6 +234,10 @@ def _parse_args(argv):
+         '--output-srcjar', required=True, help='Path of the .srcjar to write.'
+     )
+     parser.add_argument('--depfile', help='Path of the depfile to write.')
++    output_mode = parser.add_mutually_exclusive_group()
++    output_mode.add_argument('--emit-local-defaults', action='store_true')
++    output_mode.add_argument('--emit-local-defaults-only', action='store_true')
++    parser.add_argument('--definition-source', action='append', default=[])
+     parser.add_argument(
+         '--is-desktop-android',
+         action='store_true',
+@@ -242,12 +257,19 @@ def main(argv):
+     cache = _FileCache(args.is_desktop_android)
+     try:
+         features_class = _build_model(args, cache)
++        if args.emit_local_defaults_only:
++            java_source = features_java.generate_local_defaults(
++                features_class, _SCRIPT_NAME
++            )
++        else:
++            java_source = features_java.generate(
++                features_class, _SCRIPT_NAME, args.emit_local_defaults
++            )
+     except models.GeneratorError as e:
+         for message in e.messages:
+             sys.stderr.write(message + '\n')
+         return 1
+ 
+-    java_source = features_java.generate(features_class, _SCRIPT_NAME)
+     _write_srcjar(args.output_srcjar, features_class.java_class, java_source)
+     if args.depfile:
+         action_helpers.write_depfile(
+diff --git a/base/android/java_flag_generator/test/parse_test.py b/base/android/java_flag_generator/test/parse_test.py
+index e6837c879c1661c8110ce5e4b00d8ef0f5e06db1..d54ee8a9308d213115656faaeb6cd4c533c103b3 100755
+--- a/base/android/java_flag_generator/test/parse_test.py
++++ b/base/android/java_flag_generator/test/parse_test.py
+@@ -1238,6 +1238,32 @@ BASE_FEATURE(kThreeValuedLogic,
+                     [(d.identifier, d.default_value) for d in definitions],
+                 )
+ 
++    def testScopedConstexprDefaultAliases(self):
++        text = """\
++namespace one {
++namespace {
++constexpr base::FeatureState DEFAULT = base::FEATURE_ENABLED_BY_DEFAULT;
++}
++BASE_FEATURE(kOne, DEFAULT);
++}
++namespace two {
++constexpr auto DEFAULT = base::FEATURE_DISABLED_BY_DEFAULT;
++BASE_FEATURE(kTwo, DEFAULT);
++BASE_FEATURE(kConditional, BUILDFLAG(IS_ANDROID)
++                               ? DEFAULT : base::FEATURE_ENABLED_BY_DEFAULT);
++}
++BASE_FEATURE(kUnknown, DEFAULT);
++"""
++        self.assertEqual(
++            [
++                ('kOne', True),
++                ('kTwo', False),
++                ('kConditional', False),
++                ('kUnknown', None),
++            ],
++            [(d.identifier, d.default_value) for d in _parse_feature_definitions(text)],
++        )
++
+     def testUnknownDefaultStates(self):
+         text = """\
+ BASE_FEATURE(kNamedConstant, kDefaultState);
+diff --git a/base/android/library_loader/library_loader_hooks.cc b/base/android/library_loader/library_loader_hooks.cc
+index bb878beab8be1b4eeea287f42a841fda52f38855..deeca002d92b7665eb8efc8c28cd2bf6898ac8dd 100644
+--- a/base/android/library_loader/library_loader_hooks.cc
++++ b/base/android/library_loader/library_loader_hooks.cc
+@@ -30,6 +30,7 @@ base::AtExitManager* g_at_exit_manager = nullptr;
+ LibraryLoadedHook* g_registration_callback = nullptr;
+ NativeInitializationHook* g_native_initialization_hook = nullptr;
+ LibraryProcessType g_library_process_type = PROCESS_UNINITIALIZED;
++bool g_main_thread_find_class_hook_enabled = true;
+ 
+ }  // namespace
+ 
+@@ -42,6 +43,10 @@ void SetNativeInitializationHook(
+   g_native_initialization_hook = native_initialization_hook;
+ }
+ 
++void SetMainThreadFindClassHookEnabled(bool enabled) {
++  g_main_thread_find_class_hook_enabled = enabled;
++}
++
+ void SetLibraryLoadedHook(LibraryLoadedHook* func) {
+   g_registration_callback = func;
+ }
+@@ -75,7 +80,8 @@ bool LibraryLoaded(LibraryProcessType library_process_type) {
+ static bool JNI_LibraryLoader_LibraryLoaded(JNIEnv* env,
+                                             LibraryProcessType library_process_type) {
+   bool result = LibraryLoaded(library_process_type);
+-  if (result && library_process_type == PROCESS_BROWSER) {
++  if (result && library_process_type == PROCESS_BROWSER &&
++      g_main_thread_find_class_hook_enabled) {
+     // Required for //third_party/cardboard SDK, which has native code that uses
+     // JNI to call into code within the Chrome split.
+     // JNIEnv is thread-local and this overrides only the main thread, because
+diff --git a/base/android/library_loader/library_loader_hooks.h b/base/android/library_loader/library_loader_hooks.h
+index 3f7c3038dde5fe93e2a7d2ad09a364fb6e24f320..94571c1189cd0dd58592bddfa7666a4a64246eb8 100644
+--- a/base/android/library_loader/library_loader_hooks.h
++++ b/base/android/library_loader/library_loader_hooks.h
+@@ -37,6 +37,7 @@ typedef bool NativeInitializationHook(LibraryProcessType library_process_type);
+ 
+ BASE_EXPORT void SetNativeInitializationHook(
+     NativeInitializationHook native_initialization_hook);
++BASE_EXPORT void SetMainThreadFindClassHookEnabled(bool enabled);
+ 
+ // Record any pending renderer histogram value as histograms.  Pending values
+ // are set by

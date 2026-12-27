@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<grit latest_public_release="0" current_release="1">
+  <outputs>
+    <output filename="grit/webview_reader_resources.h" type="rc_header">
+      <emit emit_type="prepend"></emit>
+    </output>
+    <output filename="vium_reader.pak" type="data_package"/>
+  </outputs>
+  <release seq="1">
+    <includes>
+      <part file="web_distiller_resources.grdp"/>
+      <include name="IDR_WEBVIEW_READER_ARTICLE_JS" file="../web_distiller/core/javascript/webview_reader_article.js" type="BINDATA"/>
+      <include name="IDR_WEBVIEW_READER_FEATURES_JS" file="../web_distiller/core/javascript/webview_reader_features.js" type="BINDATA"/>
+    </includes>
+  </release>
+</grit>

@@ -1,0 +1,1825 @@
+diff --git a/chrome/browser/tab/BUILD.gn b/chrome/browser/tab/BUILD.gn
+index b315660a229618a16fc2cae68229f3b81f4e3024..d2b281ec62ff185a150aaccfd2e39c5f040dde96 100644
+--- a/chrome/browser/tab/BUILD.gn
++++ b/chrome/browser/tab/BUILD.gn
+@@ -4,11 +4,14 @@
+ 
+ import("//build/config/android/config.gni")
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//chrome/browser/buildflags.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+-android_library("java") {
++vium_android_library("java") {
+   sources = [
++    "java/src/org/chromium/chrome/browser/tab/ChromiumSavedPageStateCodec.java",
++    "java/src/org/chromium/chrome/browser/tab/ChromiumTabStorageBindings.java",
+     "java/src/org/chromium/chrome/browser/tab/CollectionStorageObserverFactory.java",
+     "java/src/org/chromium/chrome/browser/tab/CurrentTabObserver.java",
+     "java/src/org/chromium/chrome/browser/tab/LookAheadObservableSupplier.java",
+@@ -23,6 +26,7 @@ android_library("java") {
+     "java/src/org/chromium/chrome/browser/tab/TabAssociatedApp.java",
+     "java/src/org/chromium/chrome/browser/tab/TabAttributeKeys.java",
+     "java/src/org/chromium/chrome/browser/tab/TabAttributes.java",
++    "java/src/org/chromium/chrome/browser/tab/TabCollectionStorage.java",
+     "java/src/org/chromium/chrome/browser/tab/TabContextMenuData.java",
+     "java/src/org/chromium/chrome/browser/tab/TabCreationState.java",
+     "java/src/org/chromium/chrome/browser/tab/TabDelegateFactory.java",
+@@ -33,11 +37,14 @@ android_library("java") {
+     "java/src/org/chromium/chrome/browser/tab/TabIdManager.java",
+     "java/src/org/chromium/chrome/browser/tab/TabLaunchTypeUtils.java",
+     "java/src/org/chromium/chrome/browser/tab/TabLifecycle.java",
++    "java/src/org/chromium/chrome/browser/tab/TabNavigation.java",
+     "java/src/org/chromium/chrome/browser/tab/TabObscuringHandler.java",
+     "java/src/org/chromium/chrome/browser/tab/TabObscuringHandlerSupplier.java",
+     "java/src/org/chromium/chrome/browser/tab/TabObserver.java",
+     "java/src/org/chromium/chrome/browser/tab/TabResolver.java",
+     "java/src/org/chromium/chrome/browser/tab/TabRestoreEntryId.java",
++    "java/src/org/chromium/chrome/browser/tab/TabSavedPageStateCodec.java",
++    "java/src/org/chromium/chrome/browser/tab/TabSessionStorage.java",
+     "java/src/org/chromium/chrome/browser/tab/TabState.java",
+     "java/src/org/chromium/chrome/browser/tab/TabStateAttributes.java",
+     "java/src/org/chromium/chrome/browser/tab/TabStateAttributesRegistry.java",
+@@ -53,10 +60,12 @@ android_library("java") {
+     "java/src/org/chromium/chrome/browser/tab/TrustedCdn.java",
+     "java/src/org/chromium/chrome/browser/tab/WebContentsState.java",
+     "java/src/org/chromium/chrome/browser/tab/state/ArchivePersistedTabData.java",
++    "java/src/org/chromium/chrome/browser/tab/state/ChromiumPersistedTabDataBindings.java",
+     "java/src/org/chromium/chrome/browser/tab/state/EmptyByteBufferPersistedTabDataStorage.java",
+     "java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedDataStorage.java",
+     "java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedTabDataStorage.java",
+     "java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedTabDataStorageFactory.java",
++    "java/src/org/chromium/chrome/browser/tab/state/LocalPersistedDataStorage.java",
+     "java/src/org/chromium/chrome/browser/tab/state/MockPersistedTabData.java",
+     "java/src/org/chromium/chrome/browser/tab/state/MockPersistedTabDataStorage.java",
+     "java/src/org/chromium/chrome/browser/tab/state/PersistedDataStorage.java",
+@@ -75,6 +84,12 @@ android_library("java") {
+     "java/src/org/chromium/chrome/browser/tab/utilities/OnDemandBackgroundTabCaptureConfig.java",
+     "java/src/org/chromium/chrome/browser/tab/utilities/TabLoadingService.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/chrome/browser/tab/ChromiumTabStorageBindingsImpl.java",
++      "java/src/org/chromium/chrome/browser/tab/state/ChromiumPersistedTabDataBindingsImpl.java",
++    ]
++  }
+ 
+   srcjar_deps = [
+     ":enums_java",
+@@ -91,6 +106,7 @@ android_library("java") {
+     ":critical_persisted_tab_data_proto_java",
+     ":java_resources",
+     "//base:base_java",
++    "//base:service_loader_java",
+     "//base:supplier_java",
+     "//build/android:build_java",
+     "//cc:cc_java",
+@@ -98,7 +114,7 @@ android_library("java") {
+     "//chrome/browser/browser_controls/android:java",
+     "//chrome/browser/commerce/android:java",
+     "//chrome/browser/commerce/price_tracking/android:java",
+-    "//chrome/browser/contextmenu:java",
++    "//chrome/browser/engine/android:webview_state_java",
+     "//chrome/browser/flags:java",
+     "//chrome/browser/optimization_guide/android:java",
+     "//chrome/browser/preferences:java",
+@@ -116,11 +132,10 @@ android_library("java") {
+     "//components/embedder_support/android:util_java",
+     "//components/embedder_support/android:web_contents_delegate_java",
+     "//components/external_intents/android:java",
+-    "//components/find_in_page/android:java",
++    "//components/find_in_page/android:api_java",
+     "//components/navigation_interception/android:navigation_interception_java",
+     "//components/optimization_guide/proto:optimization_guide_proto_java",
+     "//components/payments/content/android/ui:java",
+-    "//components/security_state/content/android:java",
+     "//components/security_state/core:security_state_enums_java",
+     "//components/send_tab_to_self:send_tab_to_self_java",
+     "//components/split_tabs:split_tabs_java",
+@@ -140,7 +155,12 @@ android_library("java") {
+     "//url:gurl_java",
+   ]
+ 
++  public_deps = [ "//chrome/browser/engine/android:java" ]
++
+   resources_package = "org.chromium.chrome.browser.tab"
++  chromium_bindings = [
++    "org.chromium.chrome.browser.tab.state.SendTabToSelfTabCardLabelData",
++  ]
+ }
+ 
+ android_resources("java_resources") {
+@@ -160,19 +180,27 @@ android_resources("java_resources") {
+ generate_jni("jni_headers") {
+   deps = [ "//components/tabs/public/android:jni_headers" ]
+   sources = [
+-    "java/src/org/chromium/chrome/browser/tab/CollectionStorageObserverFactory.java",
+-    "java/src/org/chromium/chrome/browser/tab/StorageCollectionSynchronizer.java",
+     "java/src/org/chromium/chrome/browser/tab/StorageLoadedData.java",
+-    "java/src/org/chromium/chrome/browser/tab/StorageRestoreOrchestratorFactory.java",
+     "java/src/org/chromium/chrome/browser/tab/TabGroupCollectionData.java",
+-    "java/src/org/chromium/chrome/browser/tab/TabStateStorageService.java",
+-    "java/src/org/chromium/chrome/browser/tab/TabStateStorageServiceFactory.java",
+-    "java/src/org/chromium/chrome/browser/tab/TrustedCdn.java",
+-    "java/src/org/chromium/chrome/browser/tab/WebContentsState.java",
+-    "java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedDataStorage.java",
+-    "java/src/org/chromium/chrome/browser/tab/state/PersistedTabData.java",
+-    "java/src/org/chromium/chrome/browser/tab/state/SendTabToSelfTabCardLabelData.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/chrome/browser/tab/CollectionStorageObserverFactory.java",
++      "java/src/org/chromium/chrome/browser/tab/StorageCollectionSynchronizer.java",
++      "java/src/org/chromium/chrome/browser/tab/StorageRestoreOrchestratorFactory.java",
++      "java/src/org/chromium/chrome/browser/tab/TabStateStorageService.java",
++      "java/src/org/chromium/chrome/browser/tab/TabStateStorageServiceFactory.java",
++      "java/src/org/chromium/chrome/browser/tab/TrustedCdn.java",
++      "java/src/org/chromium/chrome/browser/tab/WebContentsState.java",
++      "java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedDataStorage.java",
++      "java/src/org/chromium/chrome/browser/tab/state/PersistedTabData.java",
++    ]
++  }
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/chrome/browser/tab/state/SendTabToSelfTabCardLabelData.java",
++    ]
++  }
+ }
+ 
+ proto_java_library("critical_persisted_tab_data_proto_java") {
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/CollectionStorageObserverFactory.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/CollectionStorageObserverFactory.java
+index 60e90f63d3855a22549a4473f6900f37a212b707..bec510df5f7a4cbd305949cbbb94fb0487341b3a 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/CollectionStorageObserverFactory.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/CollectionStorageObserverFactory.java
+@@ -38,7 +38,7 @@ public class CollectionStorageObserverFactory {
+ 
+     @CalledByNative
+     public static long build(CollectionStorageObserverFactory factory) {
+-        return CollectionStorageObserverFactoryJni.get().build(factory.profile, factory.collection);
++        return ChromiumTabStorageBindings.get().observerFactory().build(factory.profile, factory.collection);
+     }
+ 
+     @NativeMethods
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageCollectionSynchronizer.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageCollectionSynchronizer.java
+index a3158d253688f77e9620e0bade649c0e23b6f4d7..0c7acf435366ba65860dec33fadad49b4c42b797 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageCollectionSynchronizer.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageCollectionSynchronizer.java
+@@ -11,7 +11,6 @@ import org.jni_zero.JniTypeToken;
+ import org.jni_zero.JniUniquePtr;
+ import org.jni_zero.NativeMethods;
+ 
+-import org.chromium.base.lifetime.Destroyable;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.components.tabs.TabStripCollection;
+@@ -19,18 +18,22 @@ import org.chromium.components.tabs.TabStripCollection;
+ /** Synchronizes the state of a {@link TabStripCollection} with storage. */
+ @NullMarked
+ @JNINamespace("tabs")
+-public class StorageCollectionSynchronizer implements Destroyable {
++public class StorageCollectionSynchronizer implements TabCollectionStorage {
+     @JniType("::tabs::StorageCollectionSynchronizerAndroid")
+     interface NativeStorageCollectionSynchronizerAndroid extends JniTypeToken {}
+ 
+     private final JniUniquePtr<NativeStorageCollectionSynchronizerAndroid> mNativePtr;
++    private final Profile mProfile;
++    private final JniPtr<TabStripCollection> mCollection;
+ 
+     /**
+      * @param profile The profile associated with the collection.
+      * @param collection The {@link TabStripCollection} to track.
+      */
+     public StorageCollectionSynchronizer(Profile profile, JniPtr<TabStripCollection> collection) {
+-        mNativePtr = StorageCollectionSynchronizerJni.get().init(profile, collection);
++        mProfile = profile;
++        mCollection = collection;
++        mNativePtr = ChromiumTabStorageBindings.get().synchronizer().init(profile, collection);
+     }
+ 
+     @Override
+@@ -38,21 +41,20 @@ public class StorageCollectionSynchronizer implements Destroyable {
+         mNativePtr.destroy();
+     }
+ 
+-    /**
+-     * Uses a StorageRestoreOrchestratorFactory to build and register a StorageRestoreOrchestrator
+-     * to receive updates to the TabStripCollection.
+-     */
+-    public void consumeRestoreOrchestratorFactory(StorageRestoreOrchestratorFactory factory) {
+-        StorageCollectionSynchronizerJni.get()
++    @Override
++    public void startRestore(StorageLoadedData data) {
++        if (data.getNativePtr() == null) {
++            throw new IllegalArgumentException("Expected a Chromium storage result");
++        }
++        var factory = new StorageRestoreOrchestratorFactory(mProfile, mCollection, data);
++        ChromiumTabStorageBindings.get().synchronizer()
+                 .consumeRestoreOrchestratorFactory(mNativePtr, factory);
+     }
+ 
+-    /**
+-     * Uses a CollectionStorageObserverFactory to build and register a CollectionStorageObserver to
+-     * receive updates to the TabStripCollection.
+-     */
+-    public void consumeCollectionObserverFactory(CollectionStorageObserverFactory factory) {
+-        StorageCollectionSynchronizerJni.get()
++    @Override
++    public void startTracking() {
++        var factory = new CollectionStorageObserverFactory(mProfile, mCollection);
++        ChromiumTabStorageBindings.get().synchronizer()
+                 .consumeCollectionObserverFactory(mNativePtr, factory);
+     }
+ 
+@@ -62,19 +64,22 @@ public class StorageCollectionSynchronizer implements Destroyable {
+      * @param clearUnusedNodes Whether to prune unreferenced nodes in storage.
+      * @param callback Callback to run once the snapshot has been committed to storage.
+      */
++    @Override
+     public void saveStructureSnapshot(boolean clearUnusedNodes, Runnable callback) {
+-        StorageCollectionSynchronizerJni.get()
++        ChromiumTabStorageBindings.get().synchronizer()
+                 .saveStructureSnapshot(mNativePtr, clearUnusedNodes, callback);
+     }
+ 
+     /** Flushes any pending structural snapshot to storage immediately if one is scheduled. */
++    @Override
+     public void flushPendingStructureSnapshot() {
+-        StorageCollectionSynchronizerJni.get().flushPendingStructureSnapshot(mNativePtr);
++        ChromiumTabStorageBindings.get().synchronizer().flushPendingStructureSnapshot(mNativePtr);
+     }
+ 
+     /** Cancels the restoration process. */
++    @Override
+     public void cancelRestore() {
+-        StorageCollectionSynchronizerJni.get().cancelRestore(mNativePtr);
++        ChromiumTabStorageBindings.get().synchronizer().cancelRestore(mNativePtr);
+     }
+ 
+     @NativeMethods
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageLoadedData.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageLoadedData.java
+index 739a0e9d338eae477a31c05f955b238c0bd52c91..29cc2c9b415891352e2cf87fd876426b8e9f9b95 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageLoadedData.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageLoadedData.java
+@@ -17,6 +17,7 @@ import org.chromium.base.Token;
+ import org.chromium.base.lifetime.Destroyable;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.engine.SavedPageStateCodec;
+ import org.chromium.url.GURL;
+ 
+ import java.nio.ByteBuffer;
+@@ -28,6 +29,8 @@ import java.nio.ByteBuffer;
+ @NullMarked
+ @JNINamespace("tabs")
+ public class StorageLoadedData implements Destroyable {
++    private static final SavedPageStateCodec PAGE_STATE_CODEC = new TabSavedPageStateCodec();
++
+     @JniType("::tabs::StorageLoadedDataAndroid")
+     interface NativeStorageLoadedDataAndroid extends JniTypeToken {}
+ 
+@@ -65,8 +68,16 @@ public class StorageLoadedData implements Destroyable {
+     private final int mActiveTabIndex;
+     private final StorageLoadWarning[] mWarnings;
+ 
++    public StorageLoadedData(
++            LoadedTabState[] loadedTabStates,
++            TabGroupCollectionData[] groupsData,
++            int activeTabIndex,
++            StorageLoadWarning[] warnings) {
++        this(null, loadedTabStates, groupsData, activeTabIndex, warnings);
++    }
++
+     private StorageLoadedData(
+-            JniUniquePtr<NativeStorageLoadedDataAndroid> nativePtr,
++            @Nullable JniUniquePtr<NativeStorageLoadedDataAndroid> nativePtr,
+             LoadedTabState[] loadedTabStates,
+             TabGroupCollectionData[] groupsData,
+             int activeTabIndex,
+@@ -81,7 +92,7 @@ public class StorageLoadedData implements Destroyable {
+     @CalledByNative
+     @Override
+     public void destroy() {
+-        assert mNativePtr != null;
++        if (mNativePtr == null) return;
+         mNativePtr.destroy();
+         mNativePtr = null;
+     }
+@@ -121,8 +132,9 @@ public class StorageLoadedData implements Destroyable {
+     static TabState createTabState(
+             @TabId int parentTabId,
+             long timestampMillis,
+-            @Nullable ByteBuffer webContentsStateBuffer,
+-            int webContentsStateVersion,
++            @Nullable ByteBuffer pageStateBuffer,
++            int pageStateFormat,
++            int pageStateVersion,
+             @Nullable @JniType("std::string") String openerAppId,
+             int themeColor,
+             @TabLaunchType int launchTypeAtCreation,
+@@ -135,9 +147,9 @@ public class StorageLoadedData implements Destroyable {
+         TabState tabState = new TabState();
+         tabState.parentId = parentTabId;
+         tabState.timestampMillis = timestampMillis;
+-        if (webContentsStateBuffer != null) {
++        if (pageStateBuffer != null) {
+             tabState.contentsState =
+-                    new WebContentsState(webContentsStateBuffer, webContentsStateVersion);
++                    PAGE_STATE_CODEC.decode(pageStateBuffer, pageStateFormat, pageStateVersion);
+         }
+         tabState.openerAppId = openerAppId;
+         tabState.themeColor = themeColor;
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageLoadedDataUnitTest.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageLoadedDataUnitTest.java
+index 5b741bb9b56ffc324af96e0f6c7e88770b513124..9a0947ba5ecc24587617024488f22532c2028514 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageLoadedDataUnitTest.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageLoadedDataUnitTest.java
+@@ -14,10 +14,12 @@ import org.junit.Test;
+ import org.junit.runner.RunWith;
+ 
+ import org.chromium.base.test.BaseRobolectricTestRunner;
++import org.chromium.chrome.browser.engine.SavedPageStateCodec;
+ import org.chromium.chrome.browser.tab.StorageLoadedData.LoadedTabState;
+ import org.chromium.chrome.browser.tab.StorageLoadedData.StorageLoadWarning;
+ 
+ import java.nio.ByteBuffer;
++import java.util.Base64;
+ 
+ /** Unit tests for {@link StorageLoadedData} and {@link LoadedTabState}. */
+ @RunWith(BaseRobolectricTestRunner.class)
+@@ -43,6 +45,25 @@ public class StorageLoadedDataUnitTest {
+         assertNull(storageLoadedData.getNativePtr());
+     }
+ 
++    @Test
++    public void testJavaOwnedRestoreData() {
++        LoadedTabState tab = new LoadedTabState(42, new TabState());
++        TabGroupCollectionData group = mock(TabGroupCollectionData.class);
++        StorageLoadedData data =
++                new StorageLoadedData(
++                        new LoadedTabState[] {tab},
++                        new TabGroupCollectionData[] {group},
++                        0,
++                        new StorageLoadWarning[0]);
++
++        assertNull(data.getNativePtr());
++        assertEquals(tab, data.getLoadedTabStates()[0]);
++        assertEquals(group, data.getGroupsData()[0]);
++        assertEquals(0, data.getActiveTabIndex());
++        assertEquals(0, data.getWarnings().length);
++        data.destroy();
++    }
++
+     @Test
+     public void testCreateTabState() {
+         ByteBuffer buffer = ByteBuffer.allocateDirect(4);
+@@ -51,6 +72,7 @@ public class StorageLoadedDataUnitTest {
+                         /* parentTabId= */ 1,
+                         /* timestampMillis= */ 100L,
+                         buffer,
++                        SavedPageStateCodec.CHROMIUM_FORMAT,
+                         WebContentsState.CONTENTS_STATE_CURRENT_VERSION,
+                         /* openerAppId= */ "app",
+                         /* themeColor= */ 0,
+@@ -72,7 +94,8 @@ public class StorageLoadedDataUnitTest {
+                 StorageLoadedData.createTabState(
+                         /* parentTabId= */ Tab.INVALID_TAB_ID,
+                         /* timestampMillis= */ 0L,
+-                        /* webContentsStateBuffer= */ null,
++                        /* pageStateBuffer= */ null,
++                        SavedPageStateCodec.CHROMIUM_FORMAT,
+                         WebContentsState.INVALID_BUFFER_VERSION,
+                         /* openerAppId= */ null,
+                         /* themeColor= */ 0,
+@@ -86,4 +109,52 @@ public class StorageLoadedDataUnitTest {
+         assertNull(emptyState.contentsState);
+         assertNull(emptyState.url);
+     }
++
++    @Test
++    public void testCreateTabStateWithSystemWebViewSnapshot() {
++        ByteBuffer bytes =
++                ByteBuffer.wrap(
++                        Base64.getDecoder()
++                                .decode(
++                                        "VklVTQAAABNjb20uYW5kcm9pZC53ZWJ2aWV3/////wAAABRodHRwczovL2V4YW1wbGUuY29tLwAAAApQYWdlIHRpdGxlAAAAAP////8="));
++        TabState state =
++                StorageLoadedData.createTabState(
++                        1,
++                        100L,
++                        bytes,
++                        SavedPageStateCodec.WEBVIEW_FORMAT,
++                        1,
++                        null,
++                        0,
++                        TabLaunchType.FROM_LINK,
++                        TabUserAgent.DEFAULT,
++                        200L,
++                        null,
++                        false,
++                        true,
++                        "https://example.com/");
++        assertNotNull(state.contentsState);
++        assertEquals(SavedPageStateCodec.WEBVIEW_FORMAT, state.contentsState.format());
++        assertEquals("https://example.com/", state.contentsState.getVirtualUrlFromState());
++        assertEquals("Page title", state.contentsState.getDisplayTitleFromState());
++
++        TabState unsupported =
++                StorageLoadedData.createTabState(
++                        1,
++                        100L,
++                        bytes,
++                        SavedPageStateCodec.WEBVIEW_FORMAT,
++                        99,
++                        null,
++                        0,
++                        TabLaunchType.FROM_LINK,
++                        TabUserAgent.DEFAULT,
++                        200L,
++                        null,
++                        false,
++                        false,
++                        "https://example.com/");
++        assertNull(unsupported.contentsState);
++        assertEquals("https://example.com/", unsupported.url.getSpec());
++    }
+ }
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageRestoreOrchestratorFactory.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageRestoreOrchestratorFactory.java
+index 43911d89ce632a2b2bab284fe2805414369d6334..86a956e3e2474cb3bf2d1f15c7290a60c1dc509a 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageRestoreOrchestratorFactory.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/StorageRestoreOrchestratorFactory.java
+@@ -34,7 +34,7 @@ public class StorageRestoreOrchestratorFactory {
+ 
+     @CalledByNative
+     public static long build(StorageRestoreOrchestratorFactory factory) {
+-        return StorageRestoreOrchestratorFactoryJni.get()
++        return ChromiumTabStorageBindings.get().restoreFactory()
+                 .build(factory.profile, factory.collection, factory.loadedData);
+     }
+ 
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/Tab.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/Tab.java
+index 7df9fa122200abdbf9be468e3b6f2b8f356627fb..35aad325d526ef65be4cd0ab0a7a74db730dff1a 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/Tab.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/Tab.java
+@@ -19,10 +19,17 @@ import org.chromium.base.UserDataHost;
+ import org.chromium.base.supplier.NonNullObservableSupplier;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.engine.NavigationRequest;
++import org.chromium.chrome.browser.engine.PageHistory;
++import org.chromium.chrome.browser.engine.PageSession;
++import org.chromium.chrome.browser.engine.PageUnloadRequest;
++import org.chromium.chrome.browser.engine.SavedPageState;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.tabmodel.TabModelType;
+ import org.chromium.chrome.browser.ui.native_page.NativePage;
+ import org.chromium.components.embedder_support.view.ContentView;
++import org.chromium.components.security_state.ConnectionMaliciousContentStatus;
++import org.chromium.components.security_state.ConnectionSecurityLevel;
+ import org.chromium.components.split_tabs.SplitTabId;
+ import org.chromium.components.tabs.DetachReason;
+ import org.chromium.components.tabs.TabAlert;
+@@ -109,6 +116,52 @@ public interface Tab extends TabLifecycle {
+     /** Returns the web contents associated with this tab. */
+     @Nullable WebContents getWebContents();
+ 
++    PageSession getPageSession();
++
++    default boolean usesViewDrivenBrowserControls() {
++        return getPageSession().usesViewDrivenBrowserControls();
++    }
++
++    default boolean supportsFindInPage() {
++        return !isNativePage() && getPageSession().supportsFindInPage();
++    }
++
++    default boolean supportsDesktopSite() {
++        return !isNativePage() && getPageSession().supportsDesktopSite();
++    }
++
++    default boolean isUsingDesktopUserAgent() {
++        return getPageSession().isUsingDesktopUserAgent();
++    }
++
++    default boolean supportsAutoDarkening() {
++        return !isNativePage() && getPageSession().supportsAutoDarkening();
++    }
++
++    default @ConnectionSecurityLevel int getConnectionSecurityLevel() {
++        return getPageSession().getSecurityLevel();
++    }
++
++    default @ConnectionMaliciousContentStatus int getMaliciousContentStatus() {
++        return getPageSession().getMaliciousContentStatus();
++    }
++
++    default boolean isHttpsOnlyModeUpgraded() {
++        return getPageSession().isHttpsOnlyModeUpgraded();
++    }
++
++    @Nullable PageHistory getNavigationHistory();
++
++    @Nullable String getPreviousNavigationUrl();
++
++    boolean hasPendingNonNtpNavigation();
++
++    void goToNavigationIndex(int index);
++
++    void navigate(String url, boolean replaceCurrentEntry);
++
++    void navigate(NavigationRequest request);
++
+     /** Returns the navigation start time in milliseconds of the latest navigation. */
+     long getNavigationStartMs();
+ 
+@@ -168,11 +221,7 @@ public interface Tab extends TabLifecycle {
+     @TabId
+     int getId();
+ 
+-    /**
+-     * Returns parameters that should be used for a lazily initialized or navigated Tab. May be
+-     * null.
+-     */
+-    @Nullable LoadUrlParams getPendingLoadParams();
++    @Nullable String getPendingNavigationUrl();
+ 
+     /**
+      * Returns the URL that is loaded in this tab. This may not be the same as the last committed
+@@ -263,9 +312,6 @@ public interface Tab extends TabLifecycle {
+      * the case:
+      *
+      * <ul>
+-     *   <li>before content is created, including tabs waiting on a lazy load that have no
+-     *       WebContents yet (see {@link #getPendingLoadParams()}) and tabs waiting to be restored
+-     *       from a saved {@link WebContentsState};
+      *   <li>for tabs in dormant tab models (e.g. headless or archived), which never create content;
+      *   <li>after the tab is destroyed.
+      * </ul>
+@@ -367,19 +413,7 @@ public interface Tab extends TabLifecycle {
+     /** Stop the current navigation. */
+     void stopLoading();
+ 
+-    /**
+-     * Sets whether the next {@code beforeunload} completion on this tab leaves the page open
+-     * instead of letting Content close it.
+-     *
+-     * <p>A mark covers exactly one completion, and is dropped if none can arrive: the tab's {@link
+-     * WebContents} goes away, its primary page changes, or the {@link WebContents} leaves this tab.
+-     * A gone renderer is not one of those, because Content's {@code beforeunload} timeout still
+-     * produces a completion for the mark to meet. Set it before dispatching {@code beforeunload}
+-     * when the caller, rather than Content, decides whether the tab actually closes.
+-     *
+-     * <p>Does nothing when the tab has no {@link WebContents}: there is no dispatch to answer.
+-     */
+-    void setSuppressBeforeUnloadAutoClose(boolean suppress);
++    @Nullable PageUnloadRequest getBeforeUnloadRequest();
+ 
+     /** Returns whether the Tab has requested a reload. */
+     boolean needsReload();
+@@ -480,6 +514,12 @@ public interface Tab extends TabLifecycle {
+      */
+     @Nullable SplitTabId getSplitTabId();
+ 
++    default void updateParentCollectionProperties(
++            boolean isPinned, @Nullable Token tabGroupId, @Nullable SplitTabId splitTabId) {
++        setIsPinned(isPinned);
++        setTabGroupId(tabGroupId);
++    }
++
+     /** Returns the user agent type for the {@link Tab} */
+     @TabUserAgent
+     int getUserAgent();
+@@ -487,8 +527,16 @@ public interface Tab extends TabLifecycle {
+     /** Set user agent type for the {@link Tab} */
+     void setUserAgent(@TabUserAgent int userAgent);
+ 
+-    /** Returns the content state bytes for the {@link Tab} */
+-    @Nullable WebContentsState getWebContentsState();
++    @Nullable SavedPageState getFrozenPageState();
++
++    @Nullable SavedPageState capturePageState();
++
++    default boolean replacePageFromSavedState(@Nullable SavedPageState state, GURL url) {
++        return false;
++    }
++
++    @ColorInt
++    int getPageThemeColorForPersistence();
+ 
+     /** Returns the timestamp in milliseconds when a navigation was last committed in this tab. */
+     long getLastNavigationCommittedTimestampMillis();
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabObserver.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabObserver.java
+index db49ee56fe98b07038e8ab29441b78330b8af80b..477708c831b18a2930f4735fb378fa108bb53e25 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabObserver.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabObserver.java
+@@ -13,6 +13,7 @@ import org.chromium.cc.input.BrowserControlsSnapHintAction;
+ import org.chromium.cc.input.BrowserControlsState;
+ import org.chromium.chrome.browser.browser_controls.BrowserControlsOffsetTagsInfo;
+ import org.chromium.chrome.browser.browser_controls.BrowserControlsStateProvider;
++import org.chromium.chrome.browser.engine.PageNavigation;
+ import org.chromium.chrome.browser.tab.Tab.LoadUrlResult;
+ import org.chromium.components.find_in_page.FindMatchRectsDetails;
+ import org.chromium.components.find_in_page.FindNotificationDetails;
+@@ -28,6 +29,18 @@ import org.chromium.url.GURL;
+ /** An observer that is notified of changes to a {@link Tab} object. */
+ @NullMarked
+ public interface TabObserver {
++    default void onPageVerticalScroll(Tab tab, int deltaY) {}
++
++    default void onPageVerticalScrollEnded(Tab tab) {}
++
++    default void onPageScrollOffsetChanged(Tab tab) {}
++
++    default void onViewBrowserControlsStateRequested(
++            Tab tab,
++            @BrowserControlsState int constraints,
++            @BrowserControlsState int state,
++            boolean animate) {}
++
+     /**
+      * Called when a {@link Tab} finished initialization. The {@link TabState} contains, if not
+      * {@code null}, various states that a Tab should restore itself from.
+@@ -83,6 +96,8 @@ public interface TabObserver {
+      */
+     default void onLoadUrl(Tab tab, LoadUrlParams params, LoadUrlResult loadUrlResult) {}
+ 
++    default void onNavigationDispatched(Tab tab, @Nullable PageNavigation navigation) {}
++
+     /**
+      * Called when a tab has started to load a page.
+      *
+@@ -228,6 +243,8 @@ public interface TabObserver {
+     default void onDidStartNavigationInPrimaryMainFrame(
+             Tab tab, NavigationHandle navigationHandle) {}
+ 
++    default void onPrimaryNavigationStarted(Tab tab, TabNavigation navigation) {}
++
+     /**
+      * TODO(crbug.com/40264745) Temporary fix for LocationBarModel not properly caching same
+      * document navigation state. Will be removed later, see bug for more details.
+@@ -253,6 +270,10 @@ public interface TabObserver {
+      */
+     default void onDidFinishNavigationInPrimaryMainFrame(Tab tab, NavigationHandle navigation) {}
+ 
++    default void onPrimaryNavigationFinished(Tab tab, TabNavigation navigation) {}
++
++    default void onPrimaryDocumentChanged(Tab tab) {}
++
+     /**
+      * Called when the document has finished loading for the primary main frame.
+      *
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabState.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabState.java
+index dc71a44f3e7d015261cb670f8f84e09b8087e000..9c08d0177fce90639df665067406bdca2217224c 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabState.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabState.java
+@@ -9,6 +9,7 @@ import android.graphics.Color;
+ import org.chromium.base.Token;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.engine.SavedPageState;
+ import org.chromium.ui.util.ColorUtils;
+ import org.chromium.url.GURL;
+ 
+@@ -24,8 +25,7 @@ public class TabState {
+     /** A theme color that indicates an unspecified state. */
+     public static final int UNSPECIFIED_THEME_COLOR = Color.TRANSPARENT;
+ 
+-    /** Navigation history of the WebContents. */
+-    public @Nullable WebContentsState contentsState;
++    public @Nullable SavedPageState contentsState;
+ 
+     public int parentId = Tab.INVALID_TAB_ID;
+ 
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateExtractor.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateExtractor.java
+index a5ae06d21644b0fc8c00d41d8603e190394c1dc0..65acd8d78f3685245305af6b7bc48683f52e7307 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateExtractor.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateExtractor.java
+@@ -9,8 +9,7 @@ import androidx.annotation.ColorInt;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+-import org.chromium.content_public.browser.LoadUrlParams;
+-import org.chromium.content_public.browser.WebContents;
++import org.chromium.chrome.browser.engine.SavedPageState;
+ 
+ import java.util.HashMap;
+ import java.util.Map;
+@@ -34,7 +33,7 @@ public class TabStateExtractor {
+ 
+         if (!tab.isInitialized()) return null;
+         TabState tabState = new TabState();
+-        tabState.contentsState = getWebContentsState(tab);
++        tabState.contentsState = tab.capturePageState();
+         tabState.openerAppId = TabAssociatedApp.getAppId(tab);
+         tabState.parentId = tab.getParentId();
+         tabState.timestampMillis = tab.getTimestampMillis();
+@@ -56,65 +55,19 @@ public class TabStateExtractor {
+         return tabState;
+     }
+ 
+-    /**
+-     * Returns an object representing the state of the Tab's WebContents.
+-     *
+-     * @param tab The {@link Tab} from which to extract the WebContents state.
+-     * @return The web contents state object, or null if the native call returns null (e.g.
+-     *     out-of-memory).
+-     */
+-    public static @Nullable WebContentsState getWebContentsState(Tab tab) {
++    public static @Nullable SavedPageState capturePageState(Tab tab) {
+         if (sTabStatesForTesting != null && sTabStatesForTesting.containsKey(tab.getId())) {
+             TabState tabState = sTabStatesForTesting.get(tab.getId());
+             return tabState != null ? tabState.contentsState : null;
+         }
+-        LoadUrlParams pendingLoadParams = tab.getPendingLoadParams();
+-
+-        // Case 1: The tab is still frozen we can just use the existing state.
+-        WebContentsState existingState = tab.getWebContentsState();
+-        if (existingState != null) {
+-            assert pendingLoadParams == null;
+-            return existingState;
+-        }
+-
+-        // The tab is not frozen we need to create a new state. This may be null if buffer
+-        // allocation fails.
+-        WebContents webContents = tab.getWebContents();
+-        WebContentsState webContentsState = null;
+-        if (webContents != null) {
+-            webContentsState = WebContentsState.getWebContentsStateFromWebContents(webContents);
+-        }
+-
+-        // Case 2: We extracted a state from the WebContents and there is no pending load we can
+-        // just use it.
+-        if (pendingLoadParams == null) {
+-            return webContentsState;
+-        }
+-
+-        // Case 3: There was a pending load, and we have a state from the WebContents, we can append
+-        // the pending load to the state and use it.
+-        if (webContentsState != null) {
+-            WebContentsState appendedState =
+-                    webContentsState.appendPendingNavigation(
+-                            tab.getProfile(),
+-                            tab.getTitle(),
+-                            pendingLoadParams,
+-                            /* trackLastEntryWasPending= */ false);
+-            return appendedState != null ? appendedState : webContentsState;
+-        }
+-
+-        // Case 4: We have a pending load but no state from the WebContents, we can create a new
+-        // state with just the pending load.
+-        return WebContentsState.createSingleNavigationWebContentsState(
+-                tab.getProfile(), tab.getTitle(), pendingLoadParams);
++        return tab.capturePageState();
+     }
+ 
+     private static @ColorInt int getThemeColorForSerialization(Tab tab) {
+         if (!tab.isThemingAllowed() || tab.isNativePage()) {
+             return TabState.UNSPECIFIED_THEME_COLOR;
+         }
+-        WebContents webContents = tab.getWebContents();
+-        return webContents != null ? webContents.getThemeColor() : tab.getThemeColor();
++        return tab.getPageThemeColorForPersistence();
+     }
+ 
+     public static void setTabStateForTesting(int tabId, TabState tabState) {
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateExtractorTest.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateExtractorTest.java
+index 594737ada3748627b3ae4b0a76827a7aa191fb4f..a1e887382e54adc3bd00ebccaef3280d4abf4037 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateExtractorTest.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateExtractorTest.java
+@@ -6,9 +6,12 @@ package org.chromium.chrome.browser.tab;
+ 
+ import static org.junit.Assert.assertEquals;
+ import static org.junit.Assert.assertNotNull;
++import static org.junit.Assert.assertNotSame;
+ import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertSame;
+ import static org.mockito.ArgumentMatchers.eq;
+ import static org.mockito.Mockito.doReturn;
++import static org.mockito.Mockito.mock;
+ 
+ import org.junit.Before;
+ import org.junit.Rule;
+@@ -20,6 +23,7 @@ import org.mockito.junit.MockitoRule;
+ 
+ import org.chromium.base.UserDataHost;
+ import org.chromium.base.test.BaseRobolectricTestRunner;
++import org.chromium.chrome.browser.engine.SavedPageState;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.content_public.browser.LoadUrlParams;
+ import org.chromium.content_public.browser.WebContents;
+@@ -54,15 +58,14 @@ public class TabStateExtractorTest {
+     }
+ 
+     @Test
+-    public void testGetWebContentsState_notPending() {
+-        doReturn(null).when(mTabMock).getWebContentsState();
+-        doReturn(null).when(mTabMock).getPendingLoadParams();
++    public void testCapturePageState_notPending() {
++        doReturn(null).when(mTabMock).getFrozenPageState();
+         doReturn(mWebContentsMock).when(mTabMock).getWebContents();
+         doReturn(mByteBuffer)
+                 .when(mWebContentsBridgeJni)
+                 .getContentsStateAsByteBuffer(eq(mWebContentsMock));
+ 
+-        WebContentsState result = TabStateExtractor.getWebContentsState(mTabMock);
++        WebContentsState result = WebContentsState.capture(mTabMock, null);
+ 
+         assertNotNull(result);
+         assertEquals(WebContentsState.CONTENTS_STATE_CURRENT_VERSION, result.version());
+@@ -70,13 +73,12 @@ public class TabStateExtractorTest {
+     }
+ 
+     @Test
+-    public void testGetWebContentsState_pending() {
++    public void testCapturePageState_pending() {
+         LoadUrlParams loadUrlParams = new LoadUrlParams(URL);
+         loadUrlParams.setReferrer(new Referrer(REFERRER_URL, REFERRER_POLICY));
+         loadUrlParams.setInitiatorOrigin(mMockOrigin);
+-        doReturn(null).when(mTabMock).getWebContentsState();
++        doReturn(null).when(mTabMock).getFrozenPageState();
+         doReturn(null).when(mTabMock).getWebContents();
+-        doReturn(loadUrlParams).when(mTabMock).getPendingLoadParams();
+         doReturn(TITLE).when(mTabMock).getTitle();
+         doReturn(mProfile).when(mTabMock).getProfile();
+         doReturn(mByteBuffer)
+@@ -89,7 +91,7 @@ public class TabStateExtractorTest {
+                         eq(REFERRER_POLICY),
+                         eq(mMockOrigin));
+ 
+-        WebContentsState result = TabStateExtractor.getWebContentsState(mTabMock);
++        WebContentsState result = WebContentsState.capture(mTabMock, loadUrlParams);
+ 
+         assertNotNull(result);
+         assertEquals(WebContentsState.CONTENTS_STATE_CURRENT_VERSION, result.version());
+@@ -97,31 +99,30 @@ public class TabStateExtractorTest {
+     }
+ 
+     @Test
+-    public void testGetWebContentsState_frozen() {
++    public void testCapturePageState_frozen() {
+         WebContentsState webContentsState =
+                 new WebContentsState(mByteBuffer, WebContentsState.CONTENTS_STATE_CURRENT_VERSION);
+-        doReturn(webContentsState).when(mTabMock).getWebContentsState();
++        doReturn(webContentsState).when(mTabMock).getFrozenPageState();
+ 
+-        WebContentsState result = TabStateExtractor.getWebContentsState(mTabMock);
++        WebContentsState result = WebContentsState.capture(mTabMock, null);
+ 
+         assertEquals(webContentsState, result);
+     }
+ 
+     @Test
+-    public void testGetWebContentsState_null() {
+-        doReturn(null).when(mTabMock).getWebContentsState();
++    public void testCapturePageState_null() {
++        doReturn(null).when(mTabMock).getFrozenPageState();
+         doReturn(null).when(mTabMock).getWebContents();
+-        doReturn(null).when(mTabMock).getPendingLoadParams();
+ 
+-        WebContentsState result = TabStateExtractor.getWebContentsState(mTabMock);
++        WebContentsState result = WebContentsState.capture(mTabMock, null);
+ 
+         assertNull(result);
+     }
+ 
+     @Test
+-    public void testGetWebContentsState_pendingWithWebContents() {
++    public void testCapturePageState_pendingWithWebContents() {
+         ByteBuffer newByteBuffer = ByteBuffer.allocateDirect(2);
+-        doReturn(null).when(mTabMock).getWebContentsState();
++        doReturn(null).when(mTabMock).getFrozenPageState();
+         doReturn(mWebContentsMock).when(mTabMock).getWebContents();
+         doReturn(mByteBuffer)
+                 .when(mWebContentsBridgeJni)
+@@ -130,7 +131,6 @@ public class TabStateExtractorTest {
+         LoadUrlParams loadUrlParams = new LoadUrlParams(URL);
+         loadUrlParams.setReferrer(new Referrer(REFERRER_URL, REFERRER_POLICY));
+         loadUrlParams.setInitiatorOrigin(mMockOrigin);
+-        doReturn(loadUrlParams).when(mTabMock).getPendingLoadParams();
+         doReturn(TITLE).when(mTabMock).getTitle();
+         doReturn(mProfile).when(mTabMock).getProfile();
+ 
+@@ -147,7 +147,7 @@ public class TabStateExtractorTest {
+                         eq(REFERRER_POLICY),
+                         eq(mMockOrigin));
+ 
+-        WebContentsState result = TabStateExtractor.getWebContentsState(mTabMock);
++        WebContentsState result = WebContentsState.capture(mTabMock, loadUrlParams);
+ 
+         assertNotNull(result);
+         assertEquals(WebContentsState.CONTENTS_STATE_CURRENT_VERSION, result.version());
+@@ -155,27 +155,55 @@ public class TabStateExtractorTest {
+     }
+ 
+     @Test
+-    public void testFrom_themeColorUsesWebContentsOverCachedTabColor() {
++    public void testCapturePageState_keepsLiveHistoryWhenAppendFails() {
++        doReturn(mProfile).when(mTabMock).getProfile();
++        doReturn(TITLE).when(mTabMock).getTitle();
++        doReturn(mWebContentsMock).when(mTabMock).getWebContents();
++        doReturn(mByteBuffer)
++                .when(mWebContentsBridgeJni)
++                .getContentsStateAsByteBuffer(mWebContentsMock);
++
++        WebContentsState result = WebContentsState.capture(mTabMock, new LoadUrlParams(URL));
++
++        assertNotNull(result);
++        assertSame(mByteBuffer, result.buffer());
++    }
++
++    @Test
++    public void testCopyForStorage_keepsBytesAndOriginalCursor() {
++        ByteBuffer buffer = ByteBuffer.allocateDirect(2);
++        buffer.put((byte) 7).put((byte) 9).flip();
++        buffer.position(1);
++        WebContentsState original =
++                new WebContentsState(buffer, WebContentsState.CONTENTS_STATE_CURRENT_VERSION);
++        original.setFallbackUrlForRestorationFailure(URL);
++
++        WebContentsState copy = original.copyForStorage();
++
++        assertNotSame(buffer, copy.buffer());
++        assertEquals(1, buffer.position());
++        assertEquals(0, copy.buffer().position());
++        assertEquals(7, copy.buffer().get(0));
++        assertEquals(9, copy.buffer().get(1));
++        assertEquals(original.version(), copy.version());
++        assertNull(copy.getFallbackUrlForRestorationFailure());
++    }
++
++    @Test
++    public void testFrom_usesPageThemeColorForPersistence() {
+         doReturn(true).when(mTabMock).isInitialized();
+         doReturn(true).when(mTabMock).isThemingAllowed();
+         doReturn(false).when(mTabMock).isNativePage();
+-        doReturn(mWebContentsMock).when(mTabMock).getWebContents();
+-        doReturn(0xFFFF0000).when(mTabMock).getThemeColor();
+-        doReturn(TabState.UNSPECIFIED_THEME_COLOR).when(mWebContentsMock).getThemeColor();
++        doReturn(TabState.UNSPECIFIED_THEME_COLOR).when(mTabMock).getPageThemeColorForPersistence();
+ 
+         TabState state = TabStateExtractor.from(mTabMock);
+         assertNotNull(state);
+         assertEquals(TabState.UNSPECIFIED_THEME_COLOR, state.themeColor);
+ 
+-        doReturn(0xFF00FF00).when(mWebContentsMock).getThemeColor();
++        doReturn(0xFF00FF00).when(mTabMock).getPageThemeColorForPersistence();
+         state = TabStateExtractor.from(mTabMock);
+         assertNotNull(state);
+         assertEquals(0xFF00FF00, state.themeColor);
+-
+-        doReturn(null).when(mTabMock).getWebContents();
+-        state = TabStateExtractor.from(mTabMock);
+-        assertNotNull(state);
+-        assertEquals(0xFFFF0000, state.themeColor);
+     }
+ 
+     @Test
+@@ -198,6 +226,18 @@ public class TabStateExtractorTest {
+         assertEquals(TabState.UNSPECIFIED_THEME_COLOR, state.themeColor);
+     }
+ 
++    @Test
++    public void testFrom_usesSavedStateFromTab() {
++        SavedPageState pageState = mock(SavedPageState.class);
++        doReturn(true).when(mTabMock).isInitialized();
++        doReturn(pageState).when(mTabMock).capturePageState();
++
++        TabState state = TabStateExtractor.from(mTabMock);
++
++        assertNotNull(state);
++        assertSame(pageState, state.contentsState);
++    }
++
+     @Test
+     public void testFrom_extraData() {
+         doReturn(true).when(mTabMock).isInitialized();
+@@ -209,7 +249,7 @@ public class TabStateExtractorTest {
+     }
+ 
+     @Test
+-    public void testGetWebContentsState_tabStateForTesting() {
++    public void testCapturePageState_tabStateForTesting() {
+         TabState tabState = new TabState();
+         ByteBuffer byteBuffer = ByteBuffer.allocateDirect(10);
+         WebContentsState webContentsState =
+@@ -219,7 +259,7 @@ public class TabStateExtractorTest {
+         TabStateExtractor.setTabStateForTesting(123, tabState);
+ 
+         try {
+-            WebContentsState result = TabStateExtractor.getWebContentsState(mTabMock);
++            SavedPageState result = TabStateExtractor.capturePageState(mTabMock);
+             assertEquals(webContentsState, result);
+         } finally {
+             TabStateExtractor.resetTabStatesForTesting();
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateStorageService.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateStorageService.java
+index 913d14834168225562ce32a64d36fd25963bfba9..9d9223538de2b7f6ab54e62401a0b997a5463808 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateStorageService.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateStorageService.java
+@@ -22,7 +22,7 @@ import java.util.List;
+ /** Java counterpart to keyed service in native that writes tab data to disk. */
+ @JNINamespace("tabs")
+ @NullMarked
+-public class TabStateStorageService {
++public class TabStateStorageService implements TabSessionStorage {
+     @JniType("::tabs::TabStateStorageServiceAndroid::ScopedBatchAndroid")
+     interface NativeScopedBatchAndroid extends JniTypeToken {}
+ 
+@@ -58,8 +58,9 @@ public class TabStateStorageService {
+      * Boosts the priority of the database operations to USER_BLOCKING until all current pending
+      * operations are complete. This should be used when it is critical to save user data.
+      */
++    @Override
+     public void boostPriority() {
+-        TabStateStorageServiceJni.get().boostPriority(mNativeTabStateStorageService);
++        ChromiumTabStorageBindings.get().service().boostPriority(mNativeTabStateStorageService);
+     }
+ 
+     /**
+@@ -67,8 +68,9 @@ public class TabStateStorageService {
+      *
+      * @param tab The tab to save to storage.
+      */
++    @Override
+     public void saveTabData(Tab tab) {
+-        TabStateStorageServiceJni.get().save(mNativeTabStateStorageService, tab);
++        ChromiumTabStorageBindings.get().service().save(mNativeTabStateStorageService, tab);
+     }
+ 
+     /**
+@@ -79,9 +81,10 @@ public class TabStateStorageService {
+      * @param isOffTheRecord true if off the record.
+      * @param tab The tab to save.
+      */
++    @Override
+     public void saveTabData(String windowTag, boolean isOffTheRecord, Tab tab) {
+         assert !windowTag.isEmpty();
+-        TabStateStorageServiceJni.get()
++        ChromiumTabStorageBindings.get().service()
+                 .saveWithMetadata(mNativeTabStateStorageService, windowTag, isOffTheRecord, tab);
+     }
+ 
+@@ -94,11 +97,13 @@ public class TabStateStorageService {
+      * @param isOffTheRecord Whether to load incognito data.
+      * @param callback Run with loaded data.
+      */
++    @Override
+     public void loadAllData(
+             String windowTag, boolean isOffTheRecord, Callback<StorageLoadedData> callback) {
+         assert !windowTag.isEmpty();
+-        TabStateStorageServiceJni.get()
+-                .loadAllData(mNativeTabStateStorageService, windowTag, isOffTheRecord, callback);
++        ChromiumTabStorageBindings.get().service()
++                .loadAllData(
++                        mNativeTabStateStorageService, windowTag, isOffTheRecord, callback);
+     }
+ 
+     /**
+@@ -108,16 +113,18 @@ public class TabStateStorageService {
+      * @param isOffTheRecord Whether the tabs are off the record.
+      * @param callback The callback to be called with the number of tabs.
+      */
++    @Override
+     public void countTabsForWindow(
+             String windowTag, boolean isOffTheRecord, Callback<Integer> callback) {
+-        TabStateStorageServiceJni.get()
++        ChromiumTabStorageBindings.get().service()
+                 .countTabsForWindow(
+                         mNativeTabStateStorageService, windowTag, isOffTheRecord, callback);
+     }
+ 
+     /** Clears all the tabs from persistent storage. */
++    @Override
+     public void clearState() {
+-        TabStateStorageServiceJni.get().clearState(mNativeTabStateStorageService);
++        ChromiumTabStorageBindings.get().service().clearState(mNativeTabStateStorageService);
+     }
+ 
+     /**
+@@ -125,8 +132,9 @@ public class TabStateStorageService {
+      *
+      * @param windowTag The window tag to clear data for.
+      */
++    @Override
+     public void clearWindow(String windowTag) {
+-        TabStateStorageServiceJni.get().clearWindow(mNativeTabStateStorageService, windowTag);
++        ChromiumTabStorageBindings.get().service().clearWindow(mNativeTabStateStorageService, windowTag);
+     }
+ 
+     /**
+@@ -134,8 +142,9 @@ public class TabStateStorageService {
+      *
+      * @param windowTags The window tags to keep.
+      */
++    @Override
+     public void clearAllWindowsExcept(List<String> windowTags) {
+-        TabStateStorageServiceJni.get()
++        ChromiumTabStorageBindings.get().service()
+                 .clearAllWindowsExcept(mNativeTabStateStorageService, windowTags);
+     }
+ 
+@@ -152,28 +161,34 @@ public class TabStateStorageService {
+             boolean isOffTheRecord,
+             @Nullable JniPtr<TabStripCollection> tabStripCollection) {
+         if (tabStripCollection != null) {
+-            TabStateStorageServiceJni.get()
++            ChromiumTabStorageBindings.get().service()
+                     .clearUnusedNodesForWindow(
+                             mNativeTabStateStorageService,
+                             windowTag,
+                             isOffTheRecord,
+                             tabStripCollection);
+         } else {
+-            TabStateStorageServiceJni.get()
++            ChromiumTabStorageBindings.get().service()
+                     .clearWindowWithOtrStatus(
+                             mNativeTabStateStorageService, windowTag, isOffTheRecord);
+         }
+     }
+ 
++    @Override
++    public void clearModel(String windowTag, boolean isOffTheRecord) {
++        clearUnusedNodesForWindow(windowTag, isOffTheRecord, null);
++    }
++
+     /** Clears all the tabs for a given window from persistent storage. */
+     public void printAll() {
+-        TabStateStorageServiceJni.get().printAll(mNativeTabStateStorageService);
++        ChromiumTabStorageBindings.get().service().printAll(mNativeTabStateStorageService);
+     }
+ 
+     /** Starts a scoped batch of operations. */
++    @Override
+     public ScopedStorageBatch createBatch() {
+         return new ScopedStorageBatchImpl(
+-                TabStateStorageServiceJni.get().createBatch(mNativeTabStateStorageService));
++                ChromiumTabStorageBindings.get().service().createBatch(mNativeTabStateStorageService));
+     }
+ 
+     /**
+@@ -182,8 +197,9 @@ public class TabStateStorageService {
+      * @param windowTag The window tag to set the key for.
+      * @param key The encryption key.
+      */
++    @Override
+     public void setKey(String windowTag, byte[] key) {
+-        TabStateStorageServiceJni.get().setKey(mNativeTabStateStorageService, windowTag, key);
++        ChromiumTabStorageBindings.get().service().setKey(mNativeTabStateStorageService, windowTag, key);
+     }
+ 
+     /**
+@@ -191,8 +207,9 @@ public class TabStateStorageService {
+      *
+      * @param windowTag The window tag to remove the key for.
+      */
++    @Override
+     public void removeKey(String windowTag) {
+-        TabStateStorageServiceJni.get().removeKey(mNativeTabStateStorageService, windowTag);
++        ChromiumTabStorageBindings.get().service().removeKey(mNativeTabStateStorageService, windowTag);
+     }
+ 
+     /**
+@@ -201,8 +218,9 @@ public class TabStateStorageService {
+      * @param windowTag The window tag to generate the key for.
+      * @return The generated key.
+      */
++    @Override
+     public byte[] generateKey(String windowTag) {
+-        return TabStateStorageServiceJni.get()
++        return ChromiumTabStorageBindings.get().service()
+                 .generateKey(mNativeTabStateStorageService, windowTag);
+     }
+ 
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateStorageServiceFactory.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateStorageServiceFactory.java
+index c567d0ff0bf6b8c6b1d56b1fa42a5dcdd5d280a2..7f3eacec7e72190deebca27e34ffd82f483267b9 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateStorageServiceFactory.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateStorageServiceFactory.java
+@@ -11,6 +11,7 @@ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.ResettersForTesting;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.profiles.Profile;
+@@ -19,15 +20,27 @@ import org.chromium.chrome.browser.profiles.Profile;
+ @JNINamespace("tabs")
+ @NullMarked
+ public final class TabStateStorageServiceFactory {
++    public interface LocalStorageProvider {
++        @Nullable TabSessionStorage getForProfile(Profile profile);
++    }
++
++    private static class LocalStorageProviderHolder {
++        static final @Nullable LocalStorageProvider INSTANCE =
++                ServiceLoaderUtil.maybeCreate(LocalStorageProvider.class);
++    }
+     private static final ScopedStorageBatch EMPTY_SCOPED_BATCH = () -> {};
+-    private static @Nullable TabStateStorageService sTabStateStorageServiceForTesting;
++    private static @Nullable TabSessionStorage sTabStateStorageServiceForTesting;
+ 
+-    public static @Nullable TabStateStorageService getForProfile(Profile profile) {
++    public static @Nullable TabSessionStorage getForProfile(Profile profile) {
+         if (sTabStateStorageServiceForTesting != null) {
+             return sTabStateStorageServiceForTesting;
+         }
+ 
+-        return TabStateStorageServiceFactoryJni.get().getForProfile(profile);
++        if (profile.isLocalProfile()) {
++            var provider = LocalStorageProviderHolder.INSTANCE;
++            return provider == null ? null : provider.getForProfile(profile);
++        }
++        return ChromiumTabStorageBindings.get().factory().getForProfile(profile);
+     }
+ 
+     private TabStateStorageServiceFactory() {}
+@@ -41,7 +54,7 @@ public final class TabStateStorageServiceFactory {
+     public static ScopedStorageBatch createBatch(Profile profile) {
+         if (!isTabStorageEnabled()) return EMPTY_SCOPED_BATCH;
+ 
+-        TabStateStorageService service = TabStateStorageServiceFactory.getForProfile(profile);
++        TabSessionStorage service = TabStateStorageServiceFactory.getForProfile(profile);
+         if (service == null) return EMPTY_SCOPED_BATCH;
+ 
+         return service.createBatch();
+@@ -50,7 +63,7 @@ public final class TabStateStorageServiceFactory {
+     /**
+      * @param testService The test service to override with. Pass null to remove override.
+      */
+-    public static void setForTesting(@Nullable TabStateStorageService testService) {
++    public static void setForTesting(@Nullable TabSessionStorage testService) {
+         sTabStateStorageServiceForTesting = testService;
+         ResettersForTesting.register(() -> sTabStateStorageServiceForTesting = null);
+     }
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabViewManager.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabViewManager.java
+index 154dc0997a3cb5814c4925c163157e6be02ca5cf..80e79d1dbcdb0188f6d67f1025d6c4d496ba06f9 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabViewManager.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabViewManager.java
+@@ -17,6 +17,10 @@ public interface TabViewManager {
+      */
+     boolean isShowing(TabViewProvider tabViewProvider);
+ 
++    default boolean isShowingType(@TabViewProvider.Type int type) {
++        return false;
++    }
++
+     /**
+      * Adds a {@link TabViewProvider} to be shown in the {@link Tab} associated with this {@link
+      * TabViewManager}.
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabWebContentsDelegateAndroid.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabWebContentsDelegateAndroid.java
+index fe64e9f26687f9bfb121780b07e15ab28b13c23e..b9823aff49fe9677da81fceed400c4d3660c90e9 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabWebContentsDelegateAndroid.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabWebContentsDelegateAndroid.java
+@@ -5,10 +5,12 @@
+ package org.chromium.chrome.browser.tab;
+ 
+ import android.graphics.Rect;
++import android.view.View;
+ 
+ import org.chromium.base.lifetime.Destroyable;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.engine.PageWindowRequest;
+ import org.chromium.chrome.browser.util.PictureInPictureWindowOptions;
+ import org.chromium.chrome.browser.util.WindowFeatures;
+ import org.chromium.components.embedder_support.delegate.WebContentsDelegateAndroid;
+@@ -21,6 +23,16 @@ import java.util.List;
+ @NullMarked
+ public abstract class TabWebContentsDelegateAndroid extends WebContentsDelegateAndroid
+         implements Destroyable {
++    public boolean onPageWindowRequested(PageWindowRequest request) {
++        return false;
++    }
++
++    public boolean onPageFullscreenRequested(View view) {
++        return false;
++    }
++
++    public void onPageFullscreenExited(View view) {}
++
+     /**
+      * Returns whether the page should resume accepting requests for the new window. This is used
+      * when window creation is asynchronous and the navigations need to be delayed.
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TrustedCdn.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TrustedCdn.java
+index a89c9e54b530d2d2fcf4c2aece750a1ad3da406c..34462849d0c15a17c198316529a4d3096af961aa 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TrustedCdn.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TrustedCdn.java
+@@ -13,7 +13,6 @@ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.embedder_support.util.UrlUtilities;
+ import org.chromium.components.security_state.ConnectionSecurityLevel;
+-import org.chromium.components.security_state.SecurityStateModel;
+ import org.chromium.content_public.browser.WebContents;
+ import org.chromium.ui.base.WindowAndroid;
+ import org.chromium.url.GURL;
+@@ -97,9 +96,9 @@ public final class TrustedCdn {
+         if (publisherUrlVisibility == null || !publisherUrlVisibility.canShowPublisherUrl(tab)) {
+             return null;
+         }
+-        int level = SecurityStateModel.getSecurityLevelForWebContents(webContents);
++        int level = tab.getConnectionSecurityLevel();
+         if (level != ConnectionSecurityLevel.SECURE) return null;
+-        GURL publisherUrl = TrustedCdnJni.get().getPublisherUrl(webContents);
++        GURL publisherUrl = ChromiumTabStorageBindings.get().trustedCdn().getPublisherUrl(webContents);
+         return publisherUrl.isValid() ? publisherUrl : null;
+     }
+ 
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/WebContentsState.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/WebContentsState.java
+index ba4c56b8bc22d51783e97fde1b64c5003998041c..2dd4a1f1d703fd6397876ad5b000fec6928c4a30 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/WebContentsState.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/WebContentsState.java
+@@ -12,6 +12,9 @@ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.engine.ChromiumPageStateMetadata;
++import org.chromium.chrome.browser.engine.SavedPageState;
++import org.chromium.chrome.browser.engine.SavedPageStateCodec;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.content_public.browser.LoadUrlParams;
+ import org.chromium.content_public.browser.WebContents;
+@@ -22,7 +25,7 @@ import java.nio.ByteBuffer;
+ 
+ /** Contains the state for a {@link WebContents}. */
+ @NullMarked
+-public class WebContentsState {
++public class WebContentsState implements SavedPageState {
+     // LINT.IfChange(WebContentsStateVersion)
+     /** Version number used to denote an invalid buffer. */
+     public static final int INVALID_BUFFER_VERSION = -1;
+@@ -117,10 +120,32 @@ public class WebContentsState {
+      */
+     public static @Nullable WebContentsState getWebContentsStateFromWebContents(
+             WebContents webContents) {
+-        ByteBuffer buffer = WebContentsStateJni.get().getContentsStateAsByteBuffer(webContents);
++        ByteBuffer buffer = ChromiumTabStorageBindings.get().pageState().getContentsStateAsByteBuffer(webContents);
+         return maybeCreateNewWebContentsState(buffer);
+     }
+ 
++    public static @Nullable WebContentsState capture(
++            Tab tab, @Nullable LoadUrlParams pendingLoadParams) {
++        if (tab.getFrozenPageState() instanceof WebContentsState frozen) {
++            assert pendingLoadParams == null;
++            return frozen;
++        }
++
++        WebContents webContents = tab.getWebContents();
++        WebContentsState live =
++                webContents == null ? null : getWebContentsStateFromWebContents(webContents);
++        if (pendingLoadParams == null) return live;
++        if (live == null) {
++            return createSingleNavigationWebContentsState(
++                    tab.getProfile(), tab.getTitle(), pendingLoadParams);
++        }
++
++        WebContentsState updated =
++                live.appendPendingNavigation(
++                        tab.getProfile(), tab.getTitle(), pendingLoadParams, false);
++        return updated != null ? updated : live;
++    }
++
+     /**
+      * Creates a {@link WebContentsState} for a tab that will be loaded lazily.
+      *
+@@ -139,7 +164,7 @@ public class WebContentsState {
+         Origin initiatorOrigin = loadUrlParams.getInitiatorOrigin();
+ 
+         ByteBuffer buffer =
+-                WebContentsStateJni.get()
++                ChromiumTabStorageBindings.get().pageState()
+                         .createSingleNavigationStateAsByteBuffer(
+                                 profile, title, url, referrerUrl, referrerPolicy, initiatorOrigin);
+         return maybeCreateNewWebContentsState(buffer);
+@@ -184,15 +209,32 @@ public class WebContentsState {
+      * concurrently via JNI ({@code asReadOnlyBuffer()} cannot be used because Android ART's {@code
+      * GetDirectBufferAddress} rejects read-only direct buffers).
+      */
++    @Override
+     public ByteBuffer buffer() {
+         return mBuffer;
+     }
+ 
++    @Override
++    public int format() {
++        return SavedPageStateCodec.CHROMIUM_FORMAT;
++    }
++
+     /** Returns the version of the {@link WebContentsState}. */
++    @Override
+     public int version() {
+         return mVersion;
+     }
+ 
++    @Override
++    public WebContentsState copyForStorage() {
++        ByteBuffer source = mBuffer.duplicate();
++        source.position(0);
++        ByteBuffer copy = ByteBuffer.allocateDirect(source.remaining());
++        copy.put(source);
++        copy.flip();
++        return new WebContentsState(copy, mVersion);
++    }
++
+     /**
+      * Returns the metadata for the {@link WebContentsState}, or null if it fails to extract. The
+      * metadata is extracted lazily on the first call and cached (must be called on the UI thread).
+@@ -201,30 +243,47 @@ public class WebContentsState {
+      */
+     public @Nullable WebContentsStateMetadata getMetadata() {
+         if (!mMetadataLoaded && mVersion != INVALID_BUFFER_VERSION) {
+-            mMetadata = WebContentsStateJni.get().getMetadata(mBuffer, mVersion);
++            var bindings = ChromiumTabStorageBindings.maybeGet();
++            if (bindings != null) {
++                mMetadata = bindings.pageState().getMetadata(mBuffer, mVersion);
++            } else {
++                var metadata = ChromiumPageStateMetadata.read(this);
++                if (metadata != null) {
++                    String url = metadata.url();
++                    if (url.equals("chrome://newtab/") || url.equals("chrome://newtab")) {
++                        url = "chrome-native://newtab/";
++                    }
++                    mMetadata = new WebContentsStateMetadata(
++                            metadata.title(), url, metadata.offTheRecord());
++                }
++            }
+             mMetadataLoaded = true;
+         }
+         return mMetadata;
+     }
+ 
+     /** Returns the title currently being displayed in the saved state's current entry. */
++    @Override
+     public @Nullable String getDisplayTitleFromState() {
+         WebContentsStateMetadata metadata = getMetadata();
+         return metadata != null ? metadata.title : null;
+     }
+ 
+     /** Returns the URL currently being displayed in the saved state's current entry. */
++    @Override
+     public @Nullable String getVirtualUrlFromState() {
+         WebContentsStateMetadata metadata = getMetadata();
+         return metadata != null ? metadata.virtualUrl : null;
+     }
+ 
+     /** Get the URL to be loaded if restoring the serialized web content state fails. */
++    @Override
+     public @Nullable String getFallbackUrlForRestorationFailure() {
+         return mFallbackUrlForRestorationFailure;
+     }
+ 
+     /** Set the URL to be loaded if restoring the serialized web content state fails. */
++    @Override
+     public void setFallbackUrlForRestorationFailure(String fallbackUrlForRestorationFailure) {
+         assert this != sEmptyWebContentsState;
+         mFallbackUrlForRestorationFailure = fallbackUrlForRestorationFailure;
+@@ -254,7 +313,7 @@ public class WebContentsState {
+      */
+     public @Nullable WebContents restoreWebContents(
+             Profile profile, boolean isHidden, boolean noRenderer) {
+-        return WebContentsStateJni.get()
++        return ChromiumTabStorageBindings.get().pageState()
+                 .restoreContentsFromByteBuffer(profile, mBuffer, mVersion, isHidden, noRenderer);
+     }
+ 
+@@ -268,7 +327,7 @@ public class WebContentsState {
+      */
+     public @Nullable WebContentsState deleteNavigationEntries(long predicate) {
+         ByteBuffer newBuffer =
+-                WebContentsStateJni.get().deleteNavigationEntries(mBuffer, mVersion, predicate);
++                ChromiumTabStorageBindings.get().pageState().deleteNavigationEntries(mBuffer, mVersion, predicate);
+         return maybeCreateUpdatedState(newBuffer, mLastEntryWasPending);
+     }
+ 
+@@ -295,7 +354,7 @@ public class WebContentsState {
+         Origin initiatorOrigin = loadUrlParams.getInitiatorOrigin();
+ 
+         ByteBuffer buffer =
+-                WebContentsStateJni.get()
++                ChromiumTabStorageBindings.get().pageState()
+                         .appendPendingNavigation(
+                                 profile,
+                                 mBuffer,
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedDataStorage.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedDataStorage.java
+index e27e4a78a546048731a148f4c456a4caafa1d916..8aa9825b1f9a8195003415c3102532d429ac219a 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedDataStorage.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedDataStorage.java
+@@ -34,14 +34,14 @@ public class LevelDBPersistedDataStorage implements PersistedDataStorage {
+         assert !profile.isOffTheRecord()
+                 : "LevelDBPersistedTabDataStorage is not supported for incognito profiles";
+         mNamespace = namespace;
+-        mNativePersistedStateDB = LevelDBPersistedDataStorageJni.get().init(profile);
++        mNativePersistedStateDB = ChromiumPersistedTabDataBindings.get().storage().init(profile);
+         assert mNativePersistedStateDB != 0;
+     }
+ 
+     @Override
+     public void save(String key, byte @Nullable [] data) {
+         if (!assertNativeExists()) return;
+-        LevelDBPersistedDataStorageJni.get()
++        ChromiumPersistedTabDataBindings.get().storage()
+                 .save(mNativePersistedStateDB, getMasterKey(key), data, null);
+     }
+ 
+@@ -57,7 +57,7 @@ public class LevelDBPersistedDataStorage implements PersistedDataStorage {
+             }
+             return;
+         }
+-        LevelDBPersistedDataStorageJni.get()
++        ChromiumPersistedTabDataBindings.get().storage()
+                 .save(mNativePersistedStateDB, getMasterKey(key), data, onComplete);
+     }
+ 
+@@ -67,14 +67,14 @@ public class LevelDBPersistedDataStorage implements PersistedDataStorage {
+             PostTask.postTask(TaskTraits.UI_DEFAULT, callback.bind(null));
+             return;
+         }
+-        LevelDBPersistedDataStorageJni.get()
++        ChromiumPersistedTabDataBindings.get().storage()
+                 .load(mNativePersistedStateDB, getMasterKey(key), callback);
+     }
+ 
+     @Override
+     public void delete(String key) {
+         if (!assertNativeExists()) return;
+-        LevelDBPersistedDataStorageJni.get()
++        ChromiumPersistedTabDataBindings.get().storage()
+                 .delete(mNativePersistedStateDB, getMasterKey(key), null);
+     }
+ 
+@@ -86,14 +86,14 @@ public class LevelDBPersistedDataStorage implements PersistedDataStorage {
+             }
+             return;
+         }
+-        LevelDBPersistedDataStorageJni.get()
++        ChromiumPersistedTabDataBindings.get().storage()
+                 .delete(mNativePersistedStateDB, getMasterKey(key), onComplete);
+     }
+ 
+     @Override
+     public void performMaintenance(String[] keysToKeep, String dataId) {
+         if (!assertNativeExists()) return;
+-        LevelDBPersistedDataStorageJni.get()
++        ChromiumPersistedTabDataBindings.get().storage()
+                 .performMaintenance(
+                         mNativePersistedStateDB, getMasterKeysToKeep(keysToKeep), dataId, null);
+     }
+@@ -106,7 +106,7 @@ public class LevelDBPersistedDataStorage implements PersistedDataStorage {
+             }
+             return;
+         }
+-        LevelDBPersistedDataStorageJni.get()
++        ChromiumPersistedTabDataBindings.get().storage()
+                 .performMaintenance(
+                         mNativePersistedStateDB,
+                         getMasterKeysToKeep(keysToKeep),
+@@ -122,9 +122,10 @@ public class LevelDBPersistedDataStorage implements PersistedDataStorage {
+         return masterKeysToKeep;
+     }
+ 
++    @Override
+     public void destroy() {
+         if (mNativePersistedStateDB != 0) {
+-            LevelDBPersistedDataStorageJni.get().destroy(mNativePersistedStateDB);
++            ChromiumPersistedTabDataBindings.get().storage().destroy(mNativePersistedStateDB);
+             mNativePersistedStateDB = 0;
+         }
+     }
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedTabDataStorage.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedTabDataStorage.java
+index 7bcd47179bb72355179756c081270fd6a536e73d..8458db46fcfe814eb9cba4cda097b9459a2b4493 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedTabDataStorage.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedTabDataStorage.java
+@@ -30,7 +30,7 @@ public class LevelDBPersistedTabDataStorage implements PersistedTabDataStorage,
+     // LevelDBPersistedTabDataStorage which introduced namespaces to avoid collisions between
+     // clients.
+     private static final String NAMESPACE = "";
+-    private final LevelDBPersistedDataStorage mPersistedDataStorage;
++    private final PersistedDataStorage mPersistedDataStorage;
+     // Callback is only used for synchronization of save and delete in testing.
+     // Otherwise it is a no-op.
+     // TODO(crbug.com/40156389) Apply tricks like @CheckDiscard or proguard rules to improve
+@@ -38,9 +38,10 @@ public class LevelDBPersistedTabDataStorage implements PersistedTabDataStorage,
+     private boolean mIsDestroyed;
+ 
+     LevelDBPersistedTabDataStorage(Profile profile) {
+-        assert !profile.isOffTheRecord()
+-                : "LevelDBPersistedTabDataStorage is not supported for incognito profiles";
+-        mPersistedDataStorage = new LevelDBPersistedDataStorage(profile, NAMESPACE);
++        mPersistedDataStorage =
++                profile.isLocalProfile()
++                        ? new LocalPersistedDataStorage(profile)
++                        : new LevelDBPersistedDataStorage(profile, NAMESPACE);
+     }
+ 
+     @MainThread
+@@ -76,7 +77,8 @@ public class LevelDBPersistedTabDataStorage implements PersistedTabDataStorage,
+ 
+     @MainThread
+     public void saveForTesting(int tabId, String dataId, byte[] data, Runnable onComplete) {
+-        mPersistedDataStorage.saveForTesting(getKey(tabId, dataId), data, onComplete); // IN-TEST
++        ((LevelDBPersistedDataStorage) mPersistedDataStorage)
++                .saveForTesting(getKey(tabId, dataId), data, onComplete); // IN-TEST
+     }
+ 
+     @MainThread
+@@ -122,9 +124,14 @@ public class LevelDBPersistedTabDataStorage implements PersistedTabDataStorage,
+         mPersistedDataStorage.delete(getKey(tabId, dataId));
+     }
+ 
++    void deleteLocalDataForTab(int tabId) {
++        ((LocalPersistedDataStorage) mPersistedDataStorage).deleteByPrefix(getKey(tabId, ""));
++    }
++
+     @MainThread
+     public void deleteForTesting(int tabId, String dataId, Runnable onComplete) {
+-        mPersistedDataStorage.deleteForTesting(getKey(tabId, dataId), onComplete); // IN-TEST
++        ((LevelDBPersistedDataStorage) mPersistedDataStorage)
++                .deleteForTesting(getKey(tabId, dataId), onComplete); // IN-TEST
+     }
+ 
+     @Override
+@@ -134,7 +141,7 @@ public class LevelDBPersistedTabDataStorage implements PersistedTabDataStorage,
+ 
+     public void performMaintenanceForTesting(
+             List<Integer> tabIds, String dataId, Runnable onComplete) {
+-        mPersistedDataStorage.performMaintenanceForTesting(
++        ((LevelDBPersistedDataStorage) mPersistedDataStorage).performMaintenanceForTesting(
+                 getKeysToKeep(tabIds, dataId), dataId, onComplete); // IN-TEST
+     }
+ 
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedTabDataStorageFactory.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedTabDataStorageFactory.java
+index 45d7bf278da94a0c85f8212df308b1621619eed4..8095b253453f57733c2eec6112fde9a16593a526 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedTabDataStorageFactory.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/LevelDBPersistedTabDataStorageFactory.java
+@@ -16,9 +16,14 @@ public class LevelDBPersistedTabDataStorageFactory
+             sProfileToLevelDBStorageMap =
+                     ProfileKeyedMap.createMapOfDestroyables(
+                             ProfileKeyedMap.ProfileSelection.REDIRECTED_TO_ORIGINAL);
++    private static final ProfileKeyedMap<LevelDBPersistedTabDataStorage> sLocalStorageMap =
++            ProfileKeyedMap.createMapOfDestroyables();
+ 
+     @Override
+     public LevelDBPersistedTabDataStorage create(Profile profile) {
++        if (profile.isLocalProfile()) {
++            return sLocalStorageMap.getForProfile(profile, LevelDBPersistedTabDataStorage::new);
++        }
+         return sProfileToLevelDBStorageMap.getForProfile(
+                 profile, LevelDBPersistedTabDataStorage::new);
+     }
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/PersistedDataStorage.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/PersistedDataStorage.java
+index e3dd3d1a2b64c51ce0cf4f4448d98f7fe9d88b39..5ac1d71389015db914ca3f2cf6b5667af1912086 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/PersistedDataStorage.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/PersistedDataStorage.java
+@@ -5,18 +5,19 @@
+ package org.chromium.chrome.browser.tab.state;
+ 
+ import org.chromium.base.Callback;
++import org.chromium.base.lifetime.Destroyable;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ 
+ /** Provides key -> byte[] array mapping storage with namespace support for PersistedData */
+ @NullMarked
+-public interface PersistedDataStorage {
++public interface PersistedDataStorage extends Destroyable {
+     /**
+      * Save a byte array corresponding to a key
+      * @param key identifier in the database
+      * @param data to store
+      */
+-    void save(String key, byte[] data);
++    void save(String key, byte @Nullable [] data);
+ 
+     /**
+      * Asynchronous restore byte array corresponding to a key
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/PersistedTabData.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/PersistedTabData.java
+index 7c569940c172d4dca09e88a0a7d66d2c4de99dbc..20bd5ba336818518b814d2ea0f7fb0ffdd809db6 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/PersistedTabData.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/PersistedTabData.java
+@@ -25,6 +25,7 @@ import org.chromium.base.task.TaskTraits;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.profiles.Profile;
++import org.chromium.chrome.browser.profiles.ProfileManager;
+ import org.chromium.chrome.browser.tab.Tab;
+ 
+ import java.nio.ByteBuffer;
+@@ -546,7 +547,16 @@ public abstract class PersistedTabData implements UserData {
+         if (shoppingPersistedTabData != null) {
+             shoppingPersistedTabData.disableSaving();
+         }
+-        PersistedTabDataJni.get().onTabClose(tab);
++        Profile profile = tab.getProfile();
++        if (profile.isLocalProfile()) {
++            if (!profile.shutdownStarted()) {
++                new LevelDBPersistedTabDataStorageFactory()
++                        .create(profile)
++                        .deleteLocalDataForTab(tab.getId());
++            }
++            return;
++        }
++        ChromiumPersistedTabDataBindings.get().tabData().onTabClose(tab);
+     }
+ 
+     /**
+@@ -586,7 +596,9 @@ public abstract class PersistedTabData implements UserData {
+ 
+     /** Signal to {@link PersistedTabData} that deferred startup is complete. */
+     public static void onDeferredStartup() {
+-        PersistedTabDataJni.get().onDeferredStartup();
++        if (!ProfileManager.isUsingLocalProfiles()) {
++            ChromiumPersistedTabDataBindings.get().tabData().onDeferredStartup();
++        }
+     }
+ 
+     @VisibleForTesting
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/SendTabToSelfTabCardLabelData.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/SendTabToSelfTabCardLabelData.java
+index eb172c3cc045e57e5ffea1a27297ff93867d206d..f9dfebb91831b9f5a976c64a9f2a94dfe40e038c 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/SendTabToSelfTabCardLabelData.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/state/SendTabToSelfTabCardLabelData.java
+@@ -14,6 +14,7 @@ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.Callback;
+ import org.chromium.base.Log;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.UserDataHost;
+ import org.chromium.base.supplier.ObservableSuppliers;
+ import org.chromium.base.supplier.SettableMonotonicObservableSupplier;
+@@ -30,12 +31,23 @@ import org.chromium.chrome.browser.tab.TabSelectionType;
+ import org.chromium.chrome.browser.tab.proto.SendTabToSelfPersistedTabData.SendTabToSelfPersistedTabDataProto;
+ 
+ import java.nio.ByteBuffer;
++import java.util.Objects;
+ import java.util.concurrent.TimeUnit;
+ 
+ /** PersistedTabData attached to a Tab to store the sender device name for Send Tab To Self. */
+ @NullMarked
+ @JNINamespace("send_tab_to_self")
+ public class SendTabToSelfTabCardLabelData extends PersistedTabData {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     // The expiration time for the data, same as the STTS entry expiration time.
+     private static final long EXPIRATION_MS = TimeUnit.DAYS.toMillis(10); // 10 days
+     // The expiration time for the visual label, which is shorter than the data expiration time.
+@@ -63,8 +75,8 @@ public class SendTabToSelfTabCardLabelData extends PersistedTabData {
+                 @Override
+                 public void onShown(Tab tab, @TabSelectionType int type) {
+                     if (tab != mTab) return;
+-                    SendTabToSelfTabCardLabelDataJni.get().onTabShown(tab, mSenderDeviceName);
+-                    SendTabToSelfTabCardLabelDataJni.get()
++                    nativeBindings().onTabShown(tab, mSenderDeviceName);
++                    nativeBindings()
+                             .markEntryActivated(
+                                     tab.getProfile(), mGuid, ShareActivatedEntryPoint.TAB_STRIP);
+                     removeAndDestroy();
+@@ -76,7 +88,7 @@ public class SendTabToSelfTabCardLabelData extends PersistedTabData {
+                     // Only mark the entry as activated if the tab is closed, and not upon browser
+                     // shutdown.
+                     if (tab.isClosing()) {
+-                        SendTabToSelfTabCardLabelDataJni.get()
++                        nativeBindings()
+                                 .markEntryActivated(
+                                         tab.getProfile(),
+                                         mGuid,
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/utilities/TabLoadingService.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/utilities/TabLoadingService.java
+index 3a52636487026c0cf7646d1a874f691d71244ebf..a0444a394399687e471f9beb7c78204290b04be6 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/utilities/TabLoadingService.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/utilities/TabLoadingService.java
+@@ -261,7 +261,7 @@ public class TabLoadingService {
+         // is needed.
+         if (!tab.isLoading()
+                 && !tab.isFrozen()
+-                && tab.getPendingLoadParams() == null
++                && tab.getPendingNavigationUrl() == null
+                 && !tab.needsReload()) {
+             return false;
+         }
+diff --git a/chrome/browser/tab/protocol/tab_state.proto b/chrome/browser/tab/protocol/tab_state.proto
+index 9432686e2a35beba57ac2a9f939279cf91df2dfd..09032884dcb008bbe4c7a8f5fd9730751828e488 100644
+--- a/chrome/browser/tab/protocol/tab_state.proto
++++ b/chrome/browser/tab/protocol/tab_state.proto
+@@ -10,7 +10,7 @@ option java_package = "org.chromium.chrome.browser.tabs.proto";
+ 
+ import "chrome/browser/tab/protocol/token.proto";
+ 
+-// Next ID: 17
++// Next ID: 20
+ message TabState {
+   optional int32 tab_id = 15;
+ 
+@@ -39,4 +39,10 @@ message TabState {
+   optional bool is_pinned = 13;
+ 
+   optional string url = 16;
++
++  optional bytes page_state_bytes = 17;
++
++  optional int32 page_state_format = 18;
++
++  optional int32 page_state_version = 19;
+ }

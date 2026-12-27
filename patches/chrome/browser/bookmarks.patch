@@ -1,0 +1,1862 @@
+diff --git a/chrome/browser/bookmarks/BUILD.gn b/chrome/browser/bookmarks/BUILD.gn
+index 61d4c6ad4db3fca27c0d77942e513488a2649cb1..8e6043914a3fddd533ba2753f78d296aace768e8 100644
+--- a/chrome/browser/bookmarks/BUILD.gn
++++ b/chrome/browser/bookmarks/BUILD.gn
+@@ -9,6 +9,27 @@ source_set("types") {
+   public = [ "bookmark_node_types.h" ]
+ }
+ 
++source_set("profile_bookmark_client") {
++  public = [ "profile_bookmark_client.h" ]
++  sources = [ "profile_bookmark_client.cc" ]
++  public_deps = [
++    "//base",
++    "//components/power_bookmarks/core",
++  ]
++  deps = [
++    "//components/bookmarks/browser",
++    "//components/bookmarks/common",
++    "//components/bookmarks/managed",
++    "//components/favicon/core",
++    "//components/favicon_base",
++    "//components/history/core/browser",
++    "//components/prefs",
++    "//components/signin/public/base",
++    "//components/sync_bookmarks",
++    "//components/undo",
++  ]
++}
++
+ source_set("bookmarks") {
+   public = [
+     "bookmark_bar_policy_handler.h",
+@@ -29,6 +50,7 @@ source_set("bookmarks") {
+   ]
+ 
+   public_deps = [
++    ":profile_bookmark_client",
+     ":types",
+     "//base",
+     "//chrome/browser/profiles",
+diff --git a/chrome/browser/bookmarks/android/BUILD.gn b/chrome/browser/bookmarks/android/BUILD.gn
+index e6c54ca64405bc40699a6e2f0d80f2e32ae1337f..db0f25ec4b42061a74e5040210d3f796f204dea7 100644
+--- a/chrome/browser/bookmarks/android/BUILD.gn
++++ b/chrome/browser/bookmarks/android/BUILD.gn
+@@ -3,6 +3,8 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
++import("//chrome/browser/engine/android/config.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+ source_set("android") {
+@@ -10,7 +12,6 @@ source_set("android") {
+   public_deps = [
+     "//base",
+     "//chrome/browser/partnerbookmarks:android",
+-    "//chrome/browser/profiles:profile",
+     "//chrome/browser/reading_list/android:reading_list",
+     "//components/bookmarks/browser",
+     "//components/bookmarks/common/android",
+@@ -23,23 +24,68 @@ source_set("android") {
+   ]
+ }
+ 
+-source_set("impl") {
++source_set("bridge_core") {
++  assert_no_deps = vium_embedded_native_targets
+   sources = [ "bookmark_bridge.cc" ]
+   deps = [
+     ":android",
++    ":bookmark_bridge_jni_headers",
++    "//chrome/browser/partnerbookmarks:android_core",
++    "//components/query_parser",
++    "//components/undo",
++  ]
++}
++
++source_set("impl") {
++  sources = [ "bookmark_bridge_chromium_profile.cc" ]
++  deps = [
++    ":android",
++    ":bridge_core",
+     "//chrome/android:chrome_jni_headers",
+     "//chrome/browser/bookmarks",
+-    "//chrome/browser/commerce",
+-    "//chrome/browser/profiles",
++    "//chrome/browser/partnerbookmarks:android_impl",
++    "//chrome/browser/profiles:profile",
+     "//chrome/browser/reading_list",
+     "//chrome/browser/signin",
+     "//chrome/browser/undo",
+-    "//components/query_parser",
+-    "//components/undo",
+-    "//components/web_distiller/core",
++    "//content/public/browser",
+   ]
+ }
+ 
++if (vium_webview_apk) {
++  generate_jni("local_profile_jni") {
++    sources = [ "java/src/org/chromium/chrome/browser/bookmarks/LocalBookmarkProfile.java" ]
++  }
++
++  source_set("local_profile") {
++    assert_no_deps = vium_embedded_native_targets
++    public = [ "local_bookmark_model.h" ]
++    sources = [ "bookmark_bridge_local_profile.cc" ]
++    deps = [
++      ":android",
++      ":bridge_core",
++      ":local_profile_jni",
++      "//base",
++      "//chrome/browser/bookmarks:profile_bookmark_client",
++      "//chrome/browser/history/android:local_history",
++      "//chrome/browser/partnerbookmarks:android",
++      "//chrome/browser/profiles/android:local_profile_crypto",
++      "//chrome/browser/profiles/android:local_profile_preferences",
++      "//chrome/browser/ui/android/favicon:local_large_icon_service",
++      "//components/bookmarks/browser",
++      "//components/bookmarks/managed",
++      "//components/favicon/android:bridge_core",
++      "//components/os_crypt/async/common",
++      "//components/prefs",
++      "//components/reading_list/core",
++      "//components/signin/public/base",
++      "//components/sync/model",
++      "//components/sync_bookmarks",
++      "//components/undo",
++    ]
++  }
++}
++
+ android_resources("java_resources") {
+   sources = [
+     "java/res/drawable/bookmark_promo_desktop_background.xml",
+@@ -51,7 +97,7 @@ android_resources("java_resources") {
+   deps = [ "//components/browser_ui/widget/android:java_resources" ]
+ }
+ 
+-android_library("java") {
++vium_android_library("java") {
+   sources = [
+     "java/src/org/chromium/chrome/browser/bookmarks/AddToBookmarksToolbarButtonController.java",
+     "java/src/org/chromium/chrome/browser/bookmarks/BasicBookmarkQueryHandler.java",
+@@ -184,6 +230,7 @@ android_library("java") {
+     "//chrome/browser/signin/services/android:java",
+     "//chrome/browser/sync/android:ui_java",
+     "//chrome/browser/tab:java",
++    "//chrome/browser/tabmodel:java",
+     "//chrome/browser/ui/android/actions:java",
+     "//chrome/browser/ui/android/appmenu:java",
+     "//chrome/browser/ui/android/favicon:java",
+@@ -248,16 +295,32 @@ android_library("java") {
+     ":java_enum_srcjar",
+     ":jni_headers",
+   ]
++  if (vium_webview_apk) {
++    sources += [ "java/src/org/chromium/chrome/browser/bookmarks/LocalBookmarkProfile.java" ]
++    srcjar_deps += [ ":local_profile_jni" ]
++  }
+   resources_package = "org.chromium.chrome.browser.bookmarks"
++  chromium_bindings = [
++    "org.chromium.chrome.browser.bookmarks.bar.BookmarkBarControllerFeature",
++    "org.chromium.chrome.browser.bookmarks.bar.BookmarkBarSceneLayer",
++  ]
+ }
+ 
+ generate_jni("jni_headers") {
+   sources = [
+     "java/src/org/chromium/chrome/browser/bookmarks/BookmarkBridge.java",
+-    "java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarControllerFeature.java",
+-    "java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarSceneLayer.java",
+   ]
+   deps = [ "//chrome/browser/ui/browser_window/public/android:jni" ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarControllerFeature.java",
++      "java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarSceneLayer.java",
++    ]
++  }
++}
++
++generate_jni("bookmark_bridge_jni_headers") {
++  sources = [ "java/src/org/chromium/chrome/browser/bookmarks/BookmarkBridge.java" ]
+ }
+ 
+ java_cpp_enum("java_enum_srcjar") {
+diff --git a/chrome/browser/bookmarks/android/bookmark_bridge.cc b/chrome/browser/bookmarks/android/bookmark_bridge.cc
+index 60ff92f1cdf72fdf34fcc0750c910ba311a9308b..20ed6b7dd008e78d3a341d416a6e0bbe0df8e492 100644
+--- a/chrome/browser/bookmarks/android/bookmark_bridge.cc
++++ b/chrome/browser/bookmarks/android/bookmark_bridge.cc
+@@ -34,17 +34,9 @@
+ #include "base/strings/strcat.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/uuid.h"
+-#include "chrome/browser/bookmarks/bookmark_model_factory.h"
+-#include "chrome/browser/bookmarks/managed_bookmark_service_factory.h"
+-#include "chrome/browser/commerce/shopping_service_factory.h"
+ #include "chrome/browser/partnerbookmarks/partner_bookmarks_reader.h"
+-#include "chrome/browser/profiles/incognito_helpers.h"
+-#include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/reading_list/android/reading_list_manager.h"
+ #include "chrome/browser/reading_list/android/reading_list_manager_impl.h"
+-#include "chrome/browser/reading_list/reading_list_model_factory.h"
+-#include "chrome/browser/signin/identity_manager_factory.h"
+-#include "chrome/browser/undo/bookmark_undo_service_factory.h"
+ #include "components/bookmarks/browser/bookmark_node.h"
+ #include "components/bookmarks/browser/bookmark_node_data.h"
+ #include "components/bookmarks/browser/bookmark_utils.h"
+@@ -61,13 +53,10 @@
+ #include "components/signin/public/identity_manager/identity_manager.h"
+ #include "components/undo/bookmark_undo_service.h"
+ #include "components/undo/undo_manager.h"
+-#include "components/web_distiller/core/url_utils.h"
+-#include "content/public/browser/browser_thread.h"
+-#include "content/public/browser/web_contents.h"
+ #include "url/gurl.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/browser/bookmarks/android/jni_headers/BookmarkBridge_jni.h"
++#include "chrome/browser/bookmarks/android/bookmark_bridge_jni_headers/BookmarkBridge_jni.h"
+ 
+ using base::android::AttachCurrentThread;
+ using base::android::JavaRef;
+@@ -79,7 +68,6 @@ using bookmarks::BookmarkType;
+ using bookmarks::android::JavaBookmarkIdCreateBookmarkId;
+ using bookmarks::android::JavaBookmarkIdGetId;
+ using bookmarks::android::JavaBookmarkIdGetType;
+-using content::BrowserThread;
+ using power_bookmarks::PowerBookmarkMeta;
+ using reading_list::ReadingListManager;
+ using reading_list::ReadingListManagerImpl;
+@@ -181,54 +169,40 @@ void RecordLoadedStateEnum(LoadedState state) {
+ 
+ }  // namespace
+ 
+-// static
+ static ScopedJavaLocalRef<jobject> JNI_BookmarkBridge_NativeGetForProfile(
+     JNIEnv* env,
+-    Profile* profile) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
+-
+-  if (!profile)
+-    return nullptr;
+-
+-  // BookmarkModel and BookmarkBridge are always built for the regular profile.
+-  // We extract the original profile here because `profile` might be the
+-  // incognito profile (e.g., if opened via a cold-boot incognito intent).
+-  // If we don't do this, the Java bridge will be incorrectly bound to the
+-  // incognito profile, which breaks PartnerBookmarksShim and other native
+-  // dependencies that explicitly reject incognito profiles.
+-  Profile* original_profile = profile->GetOriginalProfile();
+-
+-  BookmarkModel* model =
+-      BookmarkModelFactory::GetForBrowserContext(original_profile);
+-  if (!model)
+-    return nullptr;
+-
+-  BookmarkBridge* bookmark_bridge = static_cast<BookmarkBridge*>(
+-      model->GetUserData(kBookmarkBridgeUserDataKey));
++    const JavaRef<jobject>& java_profile) {
++  auto* bridge = GetBookmarkBridgeForJavaProfile(env, java_profile);
++  return bridge ? ScopedJavaLocalRef<jobject>(bridge->GetJavaBookmarkModel())
++                : ScopedJavaLocalRef<jobject>();
++}
+ 
+-  if (!bookmark_bridge) {
+-    bookmark_bridge = new BookmarkBridge(
+-        original_profile, model,
+-        ManagedBookmarkServiceFactory::GetForProfile(original_profile),
+-        ReadingListModelFactory::GetAsDualReadingListForBrowserContext(
+-            original_profile),
+-        PartnerBookmarksShim::BuildForBrowserContext(original_profile),
+-        IdentityManagerFactory::GetForProfile(original_profile));
+-    model->SetUserData(kBookmarkBridgeUserDataKey,
+-                       base::WrapUnique(bookmark_bridge));
++BookmarkBridge* BookmarkBridge::GetOrCreateForModel(
++    BookmarkModel& model,
++    base::OnceCallback<std::unique_ptr<BookmarkBridge>()> create) {
++  auto* bridge = static_cast<BookmarkBridge*>(
++      model.GetUserData(kBookmarkBridgeUserDataKey));
++  if (bridge) {
++    return bridge;
+   }
+ 
+-  return ScopedJavaLocalRef<jobject>(bookmark_bridge->GetJavaBookmarkModel());
++  auto owned_bridge = std::move(create).Run();
++  bridge = owned_bridge.get();
++  model.SetUserData(kBookmarkBridgeUserDataKey, std::move(owned_bridge));
++  return bridge;
+ }
+ 
+ BookmarkBridge::BookmarkBridge(
+-    Profile* profile,
++    const JavaRef<jobject>& java_profile,
++    PrefService* prefs,
++    BookmarkUndoService* undo_service,
+     BookmarkModel* model,
+     bookmarks::ManagedBookmarkService* managed_bookmark_service,
+     reading_list::DualReadingListModel* dual_reading_list_model,
+     PartnerBookmarksShim* partner_bookmarks_shim,
+     signin::IdentityManager* identity_manager)
+-    : profile_(profile),
++    : prefs_(prefs),
++      undo_service_(undo_service),
+       bookmark_model_(model),
+       managed_bookmark_service_(managed_bookmark_service),
+       dual_reading_list_model_(dual_reading_list_model),
+@@ -242,17 +216,16 @@ BookmarkBridge::BookmarkBridge(
+       partner_bookmarks_shim_(partner_bookmarks_shim),
+       identity_manager_(identity_manager),
+       weak_ptr_factory_(this) {
+-  CHECK(profile);
++  CHECK(prefs);
++  CHECK(undo_service);
+   CHECK(model);
+   CHECK(managed_bookmark_service);
+   CHECK(partner_bookmarks_shim);
+   CHECK(dual_reading_list_model);
+-  CHECK(identity_manager_);
+ 
+   load_start_time_ = base::TimeTicks::Now();
+   RecordLoadedStateEnum(LoadedState::kLoadStarted);
+ 
+-  profile_observation_.Observe(profile_);
+   bookmark_model_observation_.Observe(bookmark_model_);
+   if (bookmark_model_->loaded()) {
+     BookmarkModelLoaded(false);
+@@ -270,16 +243,16 @@ BookmarkBridge::BookmarkBridge(
+   }
+ 
+   dual_reading_list_model_observation_.Observe(dual_reading_list_model_);
+-  identity_manager_observation_.Observe(identity_manager_);
++  if (identity_manager_) {
++    identity_manager_observation_.Observe(identity_manager_);
++  }
+ 
+-  pref_change_registrar_.Init(profile_->GetPrefs());
++  pref_change_registrar_.Init(prefs_);
+   pref_change_registrar_.Add(
+       bookmarks::prefs::kEditBookmarksEnabled,
+       base::BindRepeating(&BookmarkBridge::EditBookmarksEnabledChanged,
+                           base::Unretained(this)));
+ 
+-  NotifyIfDoneLoading();
+-
+   // Since a sync or import could have started before this class is
+   // initialized, we need to make sure that our initial state is
+   // up to date.
+@@ -288,14 +261,15 @@ BookmarkBridge::BookmarkBridge(
+ 
+   java_bookmark_model_ = Java_BookmarkBridge_createBookmarkModel(
+       base::android::AttachCurrentThread(), reinterpret_cast<intptr_t>(this),
+-      profile_->GetJavaObject());
++      java_profile);
++  NotifyIfDoneLoading();
+ }
+ 
+ BookmarkBridge::~BookmarkBridge() {
+   reading_list_manager_observations_.RemoveAllObservations();
+   partner_bookmarks_shim_observation_.Reset();
+   bookmark_model_observation_.Reset();
+-  profile_observation_.Reset();
++  profile_lifetime_observer_.reset();
+ }
+ 
+ void BookmarkBridge::Destroy(JNIEnv* env) {
+@@ -310,7 +284,7 @@ bool BookmarkBridge::AreAccountBookmarkFoldersActive(JNIEnv* env) {
+ base::android::ScopedJavaLocalRef<jobject>
+ BookmarkBridge::GetMostRecentlyAddedUserBookmarkIdForUrl(JNIEnv* env,
+                                                          const GURL& url) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+ 
+   const BookmarkNode* node = GetMostRecentlyAddedUserBookmarkIdForUrlImpl(url);
+   if (node) {
+@@ -394,7 +368,7 @@ void BookmarkBridge::LoadFakePartnerBookmarkShimForTesting(JNIEnv* env) {
+ ScopedJavaLocalRef<jobject> BookmarkBridge::GetBookmarkById(JNIEnv* env,
+                                                             int64_t id,
+                                                             int32_t type) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   // TODO(crbug.com/572854483): CHECK-exclusion: Convert to a CHECK once we are
+   // confident it won't be triggered.
+   DCHECK(IsLoaded());
+@@ -403,7 +377,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::GetBookmarkById(JNIEnv* env,
+ }
+ 
+ bool BookmarkBridge::IsDoingExtensiveChanges(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   return bookmark_model_->IsDoingExtensiveChanges();
+ }
+ 
+@@ -411,7 +385,7 @@ void BookmarkBridge::GetAllFoldersWithDepths(
+     JNIEnv* env,
+     const JavaRef<jobject>& j_folders_obj,
+     const JavaRef<jobject>& j_depths_obj) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   CHECK(IsLoaded(), base::NotFatalUntil::M161);
+ 
+   std::unique_ptr<icu::Collator> collator = GetICUCollator();
+@@ -457,7 +431,7 @@ void BookmarkBridge::GetTopLevelFolderIds(
+     JNIEnv* env,
+     int32_t j_force_visible_mask,
+     const JavaRef<jobject>& j_result_obj) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   // TODO(crbug.com/574121399): CHECK-exclusion: Convert to a CHECK once we are
+   // confident it won't be triggered.
+   DCHECK(IsLoaded());
+@@ -609,7 +583,7 @@ const BookmarkNode* BookmarkBridge::GetCorrespondingAccountFolder(
+ }
+ 
+ ScopedJavaLocalRef<jobject> BookmarkBridge::GetRootFolderId(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   const BookmarkNode* root_node = bookmark_model_->root_node();
+   ScopedJavaLocalRef<jobject> folder_id_obj = JavaBookmarkIdCreateBookmarkId(
+       env, root_node->id(), GetBookmarkType(root_node));
+@@ -617,7 +591,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::GetRootFolderId(JNIEnv* env) {
+ }
+ 
+ ScopedJavaLocalRef<jobject> BookmarkBridge::GetMobileFolderId(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   const BookmarkNode* mobile_node = bookmark_model_->mobile_node();
+   ScopedJavaLocalRef<jobject> folder_id_obj = JavaBookmarkIdCreateBookmarkId(
+       env, mobile_node->id(), GetBookmarkType(mobile_node));
+@@ -625,7 +599,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::GetMobileFolderId(JNIEnv* env) {
+ }
+ 
+ ScopedJavaLocalRef<jobject> BookmarkBridge::GetOtherFolderId(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   const BookmarkNode* other_node = bookmark_model_->other_node();
+   ScopedJavaLocalRef<jobject> folder_id_obj = JavaBookmarkIdCreateBookmarkId(
+       env, other_node->id(), GetBookmarkType(other_node));
+@@ -633,7 +607,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::GetOtherFolderId(JNIEnv* env) {
+ }
+ 
+ ScopedJavaLocalRef<jobject> BookmarkBridge::GetDesktopFolderId(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   const BookmarkNode* desktop_node = bookmark_model_->bookmark_bar_node();
+   ScopedJavaLocalRef<jobject> folder_id_obj = JavaBookmarkIdCreateBookmarkId(
+       env, desktop_node->id(), GetBookmarkType(desktop_node));
+@@ -642,7 +616,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::GetDesktopFolderId(JNIEnv* env) {
+ 
+ ScopedJavaLocalRef<jobject> BookmarkBridge::GetAccountMobileFolderId(
+     JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   const BookmarkNode* mobile_node = bookmark_model_->account_mobile_node();
+   if (!mobile_node) {
+     return nullptr;
+@@ -655,7 +629,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::GetAccountMobileFolderId(
+ 
+ ScopedJavaLocalRef<jobject> BookmarkBridge::GetAccountOtherFolderId(
+     JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   const BookmarkNode* other_node = bookmark_model_->account_other_node();
+   if (!other_node) {
+     return nullptr;
+@@ -668,7 +642,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::GetAccountOtherFolderId(
+ 
+ ScopedJavaLocalRef<jobject> BookmarkBridge::GetAccountDesktopFolderId(
+     JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   const BookmarkNode* desktop_node =
+       bookmark_model_->account_bookmark_bar_node();
+   if (!desktop_node) {
+@@ -681,7 +655,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::GetAccountDesktopFolderId(
+ }
+ 
+ ScopedJavaLocalRef<jobject> BookmarkBridge::GetPartnerFolderId(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   if (!partner_bookmarks_shim_->IsLoaded()) {
+     return nullptr;
+   }
+@@ -699,7 +673,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::GetPartnerFolderId(JNIEnv* env) {
+ 
+ base::android::ScopedJavaLocalRef<jobject>
+ BookmarkBridge::GetLocalOrSyncableReadingListFolder(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   const BookmarkNode* root_node =
+       local_or_syncable_reading_list_manager_->GetRoot();
+   ScopedJavaLocalRef<jobject> folder_id_obj = JavaBookmarkIdCreateBookmarkId(
+@@ -709,7 +683,7 @@ BookmarkBridge::GetLocalOrSyncableReadingListFolder(JNIEnv* env) {
+ 
+ base::android::ScopedJavaLocalRef<jobject>
+ BookmarkBridge::GetAccountReadingListFolder(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   if (!account_reading_list_manager_) {
+     return nullptr;
+   }
+@@ -722,7 +696,7 @@ BookmarkBridge::GetAccountReadingListFolder(JNIEnv* env) {
+ 
+ base::android::ScopedJavaLocalRef<jobject>
+ BookmarkBridge::GetDefaultReadingListFolder(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   // If the account reading list is available, then it should be used as the
+   // default folder. Otherwise these would be saved into an empty local
+   // reading list.
+@@ -736,7 +710,7 @@ BookmarkBridge::GetDefaultReadingListFolder(JNIEnv* env) {
+ 
+ base::android::ScopedJavaLocalRef<jobject>
+ BookmarkBridge::GetDefaultBookmarkFolder(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   // On Desktop builds of Android, default to the "Other bookmarks" folder
+   // rather than the "Mobile bookmarks" folder, which we will use on non-Desktop
+   // builds.
+@@ -759,14 +733,14 @@ BookmarkBridge::GetDefaultBookmarkFolder(JNIEnv* env) {
+ std::string BookmarkBridge::GetBookmarkGuidByIdForTesting(JNIEnv* env,
+                                                           int64_t id,
+                                                           int32_t type) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   const BookmarkNode* node = GetNodeByID(id, type);
+   DCHECK(node) << "Bookmark with id " << id << " doesn't exist.";
+   return node->uuid().AsLowercaseString();
+ }
+ 
+ int32_t BookmarkBridge::GetChildCount(JNIEnv* env, int64_t id, int32_t type) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   CHECK(IsLoaded(), base::NotFatalUntil::M161);
+   const BookmarkNode* node = GetNodeByID(id, type);
+   return static_cast<int32_t>(node->children().size());
+@@ -776,7 +750,7 @@ void BookmarkBridge::GetChildIds(JNIEnv* env,
+                                  int64_t id,
+                                  int32_t type,
+                                  const JavaRef<jobject>& j_result_obj) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   // TODO(crbug.com/577650105): CHECK-exclusion: Convert to a CHECK once we are
+   // confident it won't be triggered.
+   DCHECK(IsLoaded());
+@@ -810,7 +784,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::GetChildAt(JNIEnv* env,
+                                                        int64_t id,
+                                                        int32_t type,
+                                                        int32_t index) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   CHECK(IsLoaded(), base::NotFatalUntil::M161);
+ 
+   const BookmarkNode* parent = GetNodeByID(id, type);
+@@ -824,7 +798,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::GetChildAt(JNIEnv* env,
+ int32_t BookmarkBridge::GetTotalBookmarkCount(JNIEnv* env,
+                                               int64_t id,
+                                               int32_t type) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   // TODO(crbug.com/574131894): CHECK-exclusion: Convert to a CHECK once we are
+   // confident it won't be triggered.
+   DCHECK(IsLoaded());
+@@ -866,7 +840,7 @@ void BookmarkBridge::SetBookmarkTitle(JNIEnv* env,
+                                       int64_t id,
+                                       int32_t type,
+                                       const std::u16string& title) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   // TODO(crbug.com/574127478): CHECK-exclusion: Convert to a CHECK once we are
+   // confident it won't be triggered.
+   DCHECK(IsLoaded());
+@@ -891,7 +865,7 @@ void BookmarkBridge::SetBookmarkUrl(JNIEnv* env,
+                                     int64_t id,
+                                     int32_t type,
+                                     const GURL& url) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   // TODO(crbug.com/587560887): CHECK-exclusion: Convert to a CHECK once we are
+   // confident it won't be triggered.
+   DCHECK(IsLoaded());
+@@ -949,7 +923,7 @@ void BookmarkBridge::DeletePowerBookmarkMeta(JNIEnv* env,
+ }
+ 
+ bool BookmarkBridge::DoesBookmarkExist(JNIEnv* env, int64_t id, int32_t type) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   // TODO(crbug.com/572852078): CHECK-exclusion: Convert to a CHECK once we are
+   // confident it won't be triggered.
+   DCHECK(IsLoaded());
+@@ -970,7 +944,7 @@ bool BookmarkBridge::DoesBookmarkExist(JNIEnv* env, int64_t id, int32_t type) {
+ }
+ 
+ bool BookmarkBridge::IsFolderVisible(JNIEnv* env, int64_t id, int32_t type) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   if (type == BookmarkType::BOOKMARK_TYPE_NORMAL ||
+       type == BookmarkType::BOOKMARK_TYPE_READING_LIST) {
+     const BookmarkNode* node =
+@@ -990,7 +964,7 @@ void BookmarkBridge::SearchBookmarks(JNIEnv* env,
+                                      const JavaRef<jobjectArray>& j_tags,
+                                      int32_t type,
+                                      int32_t max_results) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   CHECK(bookmark_model_->loaded(), base::NotFatalUntil::M161);
+ 
+   power_bookmarks::PowerBookmarkQueryFields query;
+@@ -1042,7 +1016,7 @@ void BookmarkBridge::GetBookmarksOfType(
+     JNIEnv* env,
+     const base::android::JavaRef<jobject>& j_list,
+     int32_t type) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   power_bookmarks::PowerBookmarkQueryFields query;
+   query.type = static_cast<power_bookmarks::PowerBookmarkType>(type);
+   std::vector<const BookmarkNode*> results =
+@@ -1058,7 +1032,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::AddFolder(
+     const JavaRef<jobject>& j_parent_id_obj,
+     int32_t index,
+     const std::u16string& title) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   CHECK(IsLoaded(), base::NotFatalUntil::M161);
+ 
+   long bookmark_id = JavaBookmarkIdGetId(env, j_parent_id_obj);
+@@ -1075,7 +1049,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::AddFolder(
+ 
+ void BookmarkBridge::DeleteBookmark(JNIEnv* env,
+                                     const JavaRef<jobject>& j_bookmark_id_obj) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   // TODO(crbug.com/578108531): CHECK-exclusion: Convert to a CHECK once we
+   // are confident it won't be triggered.
+   DCHECK(IsLoaded());
+@@ -1132,7 +1106,7 @@ void BookmarkBridge::DeleteBookmarkImpl(const BookmarkNode* node, int type) {
+ void BookmarkBridge::CopyToClipboard(JNIEnv* env,
+                                      const JavaRef<jobject>& j_bookmark_id_obj,
+                                      bool is_off_the_record) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI);
++  CHECK(RunsOnOwningThread());
+   DCHECK(IsLoaded());
+   if (!bookmark_model_->loaded()) {
+     return;
+@@ -1157,7 +1131,7 @@ void BookmarkBridge::CopyToClipboardImpl(const BookmarkNode* node,
+ void BookmarkBridge::CutToClipboard(JNIEnv* env,
+                                     const JavaRef<jobject>& j_bookmark_id_obj,
+                                     bool is_off_the_record) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI);
++  CHECK(RunsOnOwningThread());
+   DCHECK(IsLoaded());
+   if (!bookmark_model_->loaded()) {
+     return;
+@@ -1183,7 +1157,7 @@ void BookmarkBridge::CutToClipboardImpl(const BookmarkNode* node,
+ }
+ 
+ void BookmarkBridge::RemoveAllUserBookmarks(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   CHECK(IsLoaded(), base::NotFatalUntil::M161);
+   bookmark_model_->RemoveAllUserBookmarks(FROM_HERE);
+   local_or_syncable_reading_list_manager_->DeleteAll();
+@@ -1196,7 +1170,7 @@ void BookmarkBridge::MoveBookmark(JNIEnv* env,
+                                   const JavaRef<jobject>& j_bookmark_id_obj,
+                                   const JavaRef<jobject>& j_parent_id_obj,
+                                   int32_t j_index) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   CHECK(IsLoaded(), base::NotFatalUntil::M161);
+ 
+   long bookmark_id = JavaBookmarkIdGetId(env, j_bookmark_id_obj);
+@@ -1288,7 +1262,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::AddBookmark(
+     int32_t index,
+     const std::u16string& title,
+     const GURL& url) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   CHECK(IsLoaded(), base::NotFatalUntil::M161);
+   long bookmark_id = JavaBookmarkIdGetId(env, j_parent_id_obj);
+   int type = JavaBookmarkIdGetType(env, j_parent_id_obj);
+@@ -1307,7 +1281,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::AddToReadingList(
+     const JavaRef<jobject>& j_parent_id_obj,
+     const std::string& title,
+     const GURL& url) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   CHECK(IsLoaded(), base::NotFatalUntil::M161);
+ 
+   const BookmarkNode* parent_node =
+@@ -1325,7 +1299,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::AddToReadingList(
+ void BookmarkBridge::SetReadStatus(JNIEnv* env,
+                                    const JavaRef<jobject>& j_id,
+                                    bool j_read) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   CHECK(IsLoaded(), base::NotFatalUntil::M161);
+ 
+   const BookmarkNode* node = GetNodeByID(JavaBookmarkIdGetId(env, j_id),
+@@ -1385,16 +1359,13 @@ bool BookmarkBridge::IsAccountBookmarkImpl(const BookmarkNode* node) {
+ }
+ 
+ void BookmarkBridge::Undo(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   CHECK(IsLoaded(), base::NotFatalUntil::M161);
+-  BookmarkUndoService* undo_service =
+-      BookmarkUndoServiceFactory::GetForProfile(profile_);
+-  UndoManager* undo_manager = undo_service->undo_manager();
+-  undo_manager->Undo();
++  undo_service_->undo_manager()->Undo();
+ }
+ 
+ void BookmarkBridge::StartGroupingUndos(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   CHECK(IsLoaded(), base::NotFatalUntil::M161);
+   CHECK(!grouped_bookmark_actions_.get(),
+         base::NotFatalUntil::M161);  // shouldn't have started already
+@@ -1403,7 +1374,7 @@ void BookmarkBridge::StartGroupingUndos(JNIEnv* env) {
+ }
+ 
+ void BookmarkBridge::EndGroupingUndos(JNIEnv* env) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   CHECK(IsLoaded(), base::NotFatalUntil::M161);
+   CHECK(grouped_bookmark_actions_.get(),
+         base::NotFatalUntil::M161);  // should only call after start
+@@ -1411,7 +1382,7 @@ void BookmarkBridge::EndGroupingUndos(JNIEnv* env) {
+ }
+ 
+ bool BookmarkBridge::IsBookmarked(JNIEnv* env, const GURL& url) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   return !GetMostRecentlyAddedUserBookmarkIdForUrl(env, url).is_null();
+ }
+ 
+@@ -1424,7 +1395,7 @@ std::u16string BookmarkBridge::GetTitle(const BookmarkNode* node) const {
+ 
+ ScopedJavaLocalRef<jobject> BookmarkBridge::CreateJavaBookmark(
+     const BookmarkNode* node) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+ 
+   JNIEnv* env = AttachCurrentThread();
+ 
+@@ -1458,7 +1429,7 @@ ScopedJavaLocalRef<jobject> BookmarkBridge::CreateJavaBookmark(
+ void BookmarkBridge::ExtractBookmarkNodeInformation(
+     const BookmarkNode* node,
+     const JavaRef<jobject>& j_result_obj) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   JNIEnv* env = AttachCurrentThread();
+   if (!IsReachable(node))
+     return;
+@@ -1469,7 +1440,7 @@ const BookmarkNode* BookmarkBridge::GetNodeByID(long node_id, int type) {
+   const BookmarkNode* node = nullptr;
+   // TODO(crbug.com/587340790): CHECK-exclusion: Convert to a CHECK once we are
+   // confident it won't be triggered.
+-  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  DCHECK(RunsOnOwningThread());
+   if (type == BookmarkType::BOOKMARK_TYPE_PARTNER) {
+     node = partner_bookmarks_shim_->GetNodeByID(static_cast<int64_t>(node_id));
+   } else if (type == BookmarkType::BOOKMARK_TYPE_READING_LIST) {
+@@ -1493,7 +1464,7 @@ const BookmarkNode* BookmarkBridge::GetNodeByID(long node_id, int type) {
+ 
+ const BookmarkNode* BookmarkBridge::GetFolderWithFallback(long folder_id,
+                                                           int type) {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   const BookmarkNode* folder = GetNodeByID(folder_id, type);
+   if (!folder || folder->type() == BookmarkNode::URL ||
+       !IsFolderAvailable(folder)) {
+@@ -1506,12 +1477,11 @@ const BookmarkNode* BookmarkBridge::GetFolderWithFallback(long folder_id,
+ }
+ 
+ bool BookmarkBridge::IsEditBookmarksEnabled() const {
+-  return profile_->GetPrefs()->GetBoolean(
+-      bookmarks::prefs::kEditBookmarksEnabled);
++  return prefs_->GetBoolean(bookmarks::prefs::kEditBookmarksEnabled);
+ }
+ 
+ void BookmarkBridge::EditBookmarksEnabledChanged() {
+-  CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M161);
++  CHECK(RunsOnOwningThread(), base::NotFatalUntil::M161);
+   if (!java_bookmark_model_)
+     return;
+ 
+@@ -1800,6 +1770,10 @@ void BookmarkBridge::ReadingListChanged() {
+   BookmarkModelChanged();
+ }
+ 
++bool BookmarkBridge::RunsOnOwningThread() const {
++  return base::PlatformThread::CurrentRef() == owning_thread_;
++}
++
+ void BookmarkBridge::ReorderChildren(
+     JNIEnv* env,
+     const JavaRef<jobject>& j_bookmark_id_obj,
+@@ -1830,7 +1804,7 @@ void BookmarkBridge::ReorderChildren(
+ 
+ // Tear down the Java and native bridge (via `destroyFromNative()` ->
+ // `Destroy()`) before Profile KeyedServices shut down; may delete `this`.
+-void BookmarkBridge::OnProfileWillBeDestroyed(Profile* profile) {
++void BookmarkBridge::PrepareForProfileDestruction() {
+   weak_ptr_factory_.InvalidateWeakPtrs();
+   DestroyJavaObject();
+ }
+diff --git a/chrome/browser/bookmarks/android/bookmark_bridge.h b/chrome/browser/bookmarks/android/bookmark_bridge.h
+index 4aef16fe95b0168ccc950efbf17d527b39b4b5da..0c9f46bd3c9e0046bbbca163424d5dacd64870f9 100644
+--- a/chrome/browser/bookmarks/android/bookmark_bridge.h
++++ b/chrome/browser/bookmarks/android/bookmark_bridge.h
+@@ -12,15 +12,15 @@
+ #include "base/android/jni_android.h"
+ #include "base/android/jni_weak_ref.h"
+ #include "base/containers/flat_map.h"
++#include "base/functional/callback_forward.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "base/scoped_multi_source_observation.h"
+ #include "base/scoped_observation.h"
+ #include "base/strings/utf_string_conversions.h"
+ #include "base/supports_user_data.h"
++#include "base/threading/platform_thread.h"
+ #include "chrome/browser/partnerbookmarks/partner_bookmarks_shim.h"
+-#include "chrome/browser/profiles/profile.h"
+-#include "chrome/browser/profiles/profile_observer.h"
+ #include "chrome/browser/reading_list/android/reading_list_manager.h"
+ #include "chrome/browser/reading_list/android/reading_list_manager_impl.h"
+ #include "components/bookmarks/browser/base_bookmark_model_observer.h"
+@@ -37,6 +37,9 @@
+ #include "url/android/gurl_android.h"
+ 
+ class BookmarkBridgeTest;
++class BookmarkUndoService;
++class PrefService;
++class Profile;
+ 
+ // Values for a bitmask used to refer to a collection of bookmark nodes.
+ // GENERATED_JAVA_ENUM_PACKAGE: org.chromium.chrome.browser.bookmarks
+@@ -70,15 +73,13 @@ enum BookmarkNodeMaskBit {
+ // hierarchy.
+ // The life cycle of the bridge is controlled by the BookmarkModel through the
+ // user data pattern. Native side of the bridge owns its Java counterpart.
+-class BookmarkBridge : public ProfileObserver,
+-                       public bookmarks::BaseBookmarkModelObserver,
++class BookmarkBridge : public bookmarks::BaseBookmarkModelObserver,
+                        public PartnerBookmarksShim::Observer,
+                        public reading_list::ReadingListManager::Observer,
+                        public ReadingListModelObserver,
+                        public signin::IdentityManager::Observer,
+                        public base::SupportsUserData::Data {
+  public:
+-  // All of the injected pointers must be non-null and must outlive `this`.
+   BookmarkBridge(Profile* profile,
+                  bookmarks::BookmarkModel* model,
+                  bookmarks::ManagedBookmarkService* managed_bookmark_service,
+@@ -86,6 +87,19 @@ class BookmarkBridge : public ProfileObserver,
+                  PartnerBookmarksShim* partner_bookmarks_shim,
+                  signin::IdentityManager* identity_manager);
+ 
++  BookmarkBridge(const base::android::JavaRef<jobject>& java_profile,
++                 PrefService* prefs,
++                 BookmarkUndoService* undo_service,
++                 bookmarks::BookmarkModel* model,
++                 bookmarks::ManagedBookmarkService* managed_bookmark_service,
++                 reading_list::DualReadingListModel* dual_reading_list_model,
++                 PartnerBookmarksShim* partner_bookmarks_shim,
++                 signin::IdentityManager* identity_manager);
++
++  static BookmarkBridge* GetOrCreateForModel(
++      bookmarks::BookmarkModel& model,
++      base::OnceCallback<std::unique_ptr<BookmarkBridge>()> create);
++
+   BookmarkBridge(const BookmarkBridge&) = delete;
+   BookmarkBridge& operator=(const BookmarkBridge&) = delete;
+   ~BookmarkBridge() override;
+@@ -285,7 +299,6 @@ class BookmarkBridge : public ProfileObserver,
+   std::u16string GetTitle(const bookmarks::BookmarkNode* node) const;
+ 
+   // ProfileObserver override
+-  void OnProfileWillBeDestroyed(Profile* profile) override;
+ 
+   reading_list::ReadingListManager*
+   GetLocalOrSyncableReadingListManagerForTesting();
+@@ -293,6 +306,9 @@ class BookmarkBridge : public ProfileObserver,
+   GetAccountReadingListManagerIfAvailableForTesting();
+ 
+  private:
++  class ChromiumProfileObservation;
++
++  bool RunsOnOwningThread() const;
+   base::android::ScopedJavaLocalRef<jobject> CreateJavaBookmark(
+       const bookmarks::BookmarkNode* node);
+   void ExtractBookmarkNodeInformation(
+@@ -386,9 +402,11 @@ class BookmarkBridge : public ProfileObserver,
+       const signin::PrimaryAccountChangeEvent& event_details) override;
+ 
+   void DestroyJavaObject();
++  void PrepareForProfileDestruction();
+   void CreateOrDestroyAccountReadingListManagerIfNeeded();
+ 
+-  const raw_ptr<Profile> profile_;  // weak
++  const raw_ptr<PrefService> prefs_;
++  const raw_ptr<BookmarkUndoService> undo_service_;
+   base::android::ScopedJavaGlobalRef<jobject> java_bookmark_model_;
+   const raw_ptr<bookmarks::BookmarkModel> bookmark_model_;  // weak
+   const raw_ptr<bookmarks::ManagedBookmarkService>
+@@ -416,8 +434,7 @@ class BookmarkBridge : public ProfileObserver,
+   raw_ptr<ReadingListModel> account_reading_list_model_;  // weak
+   raw_ptr<signin::IdentityManager> identity_manager_;  // weak
+ 
+-  // Observes the profile destruction and creation.
+-  base::ScopedObservation<Profile, ProfileObserver> profile_observation_{this};
++  std::unique_ptr<base::SupportsUserData::Data> profile_lifetime_observer_;
+   base::ScopedObservation<bookmarks::BookmarkModel,
+                           bookmarks::BaseBookmarkModelObserver>
+       bookmark_model_observation_{this};
+@@ -437,9 +454,16 @@ class BookmarkBridge : public ProfileObserver,
+   base::TimeTicks load_start_time_;
+   bool loading_notification_sent_ = false;
+ 
++  const base::PlatformThreadRef owning_thread_ =
++      base::PlatformThread::CurrentRef();
++
+   // Weak pointers for creating callbacks that won't call into a destroyed
+   // object.
+   base::WeakPtrFactory<BookmarkBridge> weak_ptr_factory_;
+ };
+ 
++BookmarkBridge* GetBookmarkBridgeForJavaProfile(
++    JNIEnv* env,
++    const base::android::JavaRef<jobject>& java_profile);
++
+ #endif  // CHROME_BROWSER_BOOKMARKS_ANDROID_BOOKMARK_BRIDGE_H_
+diff --git a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkBridge.java b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkBridge.java
+index f1ef6e4de39634a1ecb2189b2489e10c7c55ac16..f12968a1ddf4bb96981d07843b392672a205ccfb 100644
+--- a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkBridge.java
++++ b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkBridge.java
+@@ -1102,7 +1102,7 @@ class BookmarkBridge {
+     @VisibleForTesting(otherwise = VisibleForTesting.PACKAGE_PRIVATE)
+     @NativeMethods
+     public interface Natives {
+-        BookmarkModel nativeGetForProfile(@JniType("Profile*") Profile profile);
++        BookmarkModel nativeGetForProfile(Profile profile);
+ 
+         boolean areAccountBookmarkFoldersActive(long nativeBookmarkBridge);
+ 
+diff --git a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkFolderPickerCoordinator.java b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkFolderPickerCoordinator.java
+index ee1121021bf38dbdfc2ed31195ee01119c47dd01..7a446f610d203c384328dec8a0cc5559ae7868e3 100644
+--- a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkFolderPickerCoordinator.java
++++ b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkFolderPickerCoordinator.java
+@@ -68,7 +68,7 @@ public class BookmarkFolderPickerCoordinator implements BackPressHandler {
+             BookmarkAddNewFolderCoordinator addNewFolderCoordinator,
+             BookmarkUiPrefs bookmarkUiPrefs,
+             ImprovedBookmarkRowCoordinator improvedBookmarkRowCoordinator,
+-            ShoppingService shoppingService,
++            @Nullable ShoppingService shoppingService,
+             boolean isFromBookmarkDialog,
+             boolean isDesktopDialog,
+             @Nullable BookmarkId restoredFolderId) {
+diff --git a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkFolderPickerMediator.java b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkFolderPickerMediator.java
+index c12855ee1b58f1077c16af90e97407a9e74e3cf9..d9dfb05c4b43a0ca5370289bed313345a1f67602 100644
+--- a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkFolderPickerMediator.java
++++ b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkFolderPickerMediator.java
+@@ -113,7 +113,7 @@ class BookmarkFolderPickerMediator {
+             ModelList modelList,
+             BookmarkAddNewFolderCoordinator addNewFolderCoordinator,
+             ImprovedBookmarkRowCoordinator improvedBookmarkRowCoordinator,
+-            ShoppingService shoppingService,
++            @Nullable ShoppingService shoppingService,
+             boolean isFromBookmarkDialog,
+             boolean isDesktopDialog,
+             @Nullable BookmarkId restoredFolderId) {
+diff --git a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerCoordinator.java b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerCoordinator.java
+index 032217b83dda884dac9b6d93c3c874ac518b57d2..7ee36df5b1c8568fc41c83f23b41a8ea86c048c6 100644
+--- a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerCoordinator.java
++++ b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerCoordinator.java
+@@ -207,7 +207,7 @@ public class BookmarkManagerCoordinator
+         mMainView = (ViewGroup) LayoutInflater.from(activity).inflate(layoutId, null);
+         mBookmarkModel = BookmarkModel.getForProfile(originalProfile);
+         mBookmarkOpener = bookmarkOpener;
+-        ShoppingService service = ShoppingServiceFactory.getForProfile(originalProfile);
++        ShoppingService service = ShoppingServiceFactory.getIfAvailableForProfile(originalProfile);
+         if (CommerceFeatureUtils.isShoppingListEligible(service)) {
+             service.scheduleSavedProductUpdate();
+         }
+diff --git a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerMediator.java b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerMediator.java
+index 872060148441762030c21a0684e7741a269259b0..fb8f22ef890a81581813950e13dfe6a3e1d6205d 100644
+--- a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerMediator.java
++++ b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerMediator.java
+@@ -412,7 +412,7 @@ class BookmarkManagerMediator
+     private final BookmarkUiPrefs mBookmarkUiPrefs;
+     private final Runnable mHideKeyboardRunnable;
+     private final BookmarkImageFetcher mBookmarkImageFetcher;
+-    private final ShoppingService mShoppingService;
++    private final @Nullable ShoppingService mShoppingService;
+     private final SnackbarManager mSnackbarManager;
+     private final BooleanSupplier mCanShowSigninPromo;
+     private final ImprovedBookmarkRowCoordinator mImprovedBookmarkRowCoordinator;
+@@ -464,7 +464,7 @@ class BookmarkManagerMediator
+             BookmarkUiPrefs bookmarkUiPrefs,
+             Runnable hideKeyboardRunnable,
+             BookmarkImageFetcher bookmarkImageFetcher,
+-            ShoppingService shoppingService,
++            @Nullable ShoppingService shoppingService,
+             SnackbarManager snackbarManager,
+             BooleanSupplier canShowSigninPromo,
+             Consumer<OnScrollListener> onScrollListenerConsumer,
+@@ -1732,7 +1732,7 @@ class BookmarkManagerMediator
+         }
+ 
+         PowerBookmarkMeta meta = entry.getPowerBookmarkMeta();
+-        if (PowerBookmarkUtils.isShoppingListItem(mShoppingService, meta)) {
++        if (mShoppingService != null && PowerBookmarkUtils.isShoppingListItem(mShoppingService, meta)) {
+             CommerceSubscription sub =
+                     PowerBookmarkUtils.createCommerceSubscriptionForPowerBookmarkMeta(meta);
+             boolean isSubscribed = mShoppingService.isSubscribedFromCache(sub);
+diff --git a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkSaveFlowCoordinator.java b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkSaveFlowCoordinator.java
+index 93cebe4085a6ada9185839d42e25fc9a47c5b68a..eb06fbb2131ec7ebf080cf5bac64a123a2835895 100644
+--- a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkSaveFlowCoordinator.java
++++ b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkSaveFlowCoordinator.java
+@@ -72,9 +72,9 @@ public class BookmarkSaveFlowCoordinator implements ActivityStateListener {
+     public BookmarkSaveFlowCoordinator(
+             Activity activity,
+             BottomSheetController bottomSheetController,
+-            ShoppingService shoppingService,
++            @Nullable ShoppingService shoppingService,
+             Profile profile,
+-            IdentityManager identityManager,
++            @Nullable IdentityManager identityManager,
+             BookmarkManagerOpener bookmarkManagerOpener,
+             PriceDropNotificationManager priceDropNotificationManager) {
+         mActivity = activity;
+diff --git a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkSaveFlowMediator.java b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkSaveFlowMediator.java
+index 19affcb26baff1e00fa4dabaa766186ecd3d0198..ff9fac1af7dc5080402e7d4255ba50940e9fdeaf 100644
+--- a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkSaveFlowMediator.java
++++ b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkSaveFlowMediator.java
+@@ -50,9 +50,9 @@ public class BookmarkSaveFlowMediator extends BookmarkModelObserver
+     private final CallbackController mCallbackController = new CallbackController();
+     private final PropertyModel mPropertyModel;
+     private final BookmarkModel mBookmarkModel;
+-    private final ShoppingService mShoppingService;
++    private final @Nullable ShoppingService mShoppingService;
+     private final Profile mProfile;
+-    private final IdentityManager mIdentityManager;
++    private final @Nullable IdentityManager mIdentityManager;
+     private final BookmarkManagerOpener mBookmarkManagerOpener;
+     private final PriceDropNotificationManager mPriceDropNotificationManager;
+ 
+@@ -83,10 +83,10 @@ public class BookmarkSaveFlowMediator extends BookmarkModelObserver
+             PropertyModel propertyModel,
+             Context context,
+             Runnable closeRunnable,
+-            ShoppingService shoppingService,
++            @Nullable ShoppingService shoppingService,
+             BookmarkImageFetcher bookmarkImageFetcher,
+             Profile profile,
+-            IdentityManager identityManager,
++            @Nullable IdentityManager identityManager,
+             BookmarkManagerOpener bookmarkManagerOpener,
+             PriceDropNotificationManager priceDropNotificationManager) {
+         mBookmarkModel = bookmarkModel;
+@@ -97,7 +97,7 @@ public class BookmarkSaveFlowMediator extends BookmarkModelObserver
+         mCloseRunnable = closeRunnable;
+ 
+         mShoppingService = shoppingService;
+-        mShoppingService.addSubscriptionsObserver(this);
++        if (mShoppingService != null) mShoppingService.addSubscriptionsObserver(this);
+ 
+         mBookmarkImageFetcher = bookmarkImageFetcher;
+         mProfile = profile;
+@@ -134,7 +134,7 @@ public class BookmarkSaveFlowMediator extends BookmarkModelObserver
+ 
+         // Any flow from the explicit price tracking UI is attempting to track the bookmark. If the
+         // product is already being tracked and we got to this point, the call is a no-op.
+-        if (fromExplicitTrackUi) {
++        if (fromExplicitTrackUi && mShoppingService != null) {
+             PriceTrackingUtils.setPriceTrackingStateForBookmark(
+                     mProfile,
+                     bookmarkId.getId(),
+@@ -148,7 +148,7 @@ public class BookmarkSaveFlowMediator extends BookmarkModelObserver
+                 ImprovedBookmarkSaveFlowProperties.BOOKMARK_ROW_CLICK_LISTENER,
+                 this::onEditClicked);
+ 
+-        if (meta != null) {
++        if (mShoppingService != null && meta != null) {
+             mSubscription = PowerBookmarkUtils.createCommerceSubscriptionForPowerBookmarkMeta(meta);
+         }
+ 
+@@ -191,9 +191,9 @@ public class BookmarkSaveFlowMediator extends BookmarkModelObserver
+     private CharSequence createSubTitleCharSequence(
+             boolean wasBookmarkMoved, boolean isAccountBookmark) {
+         if (mBookmarkModel.areAccountBookmarkFoldersActive()) {
+-            return isAccountBookmark
+-                    ? assumeNonNull(mIdentityManager.getPrimaryAccountInfo()).getEmail()
+-                    : mContext.getString(R.string.account_bookmark_save_flow_subtitle_local);
++            var account = mIdentityManager == null ? null : mIdentityManager.getPrimaryAccountInfo();
++            if (isAccountBookmark && account != null) return account.getEmail();
++            return mContext.getString(R.string.account_bookmark_save_flow_subtitle_local);
+         } else {
+             String folderDisplayTextRaw = getFolderDisplayTextRaw(wasBookmarkMoved);
+             String folderDisplayText = getFolderDisplayText(wasBookmarkMoved);
+@@ -224,7 +224,7 @@ public class BookmarkSaveFlowMediator extends BookmarkModelObserver
+     }
+ 
+     private void bindPowerBookmarkProperties(@Nullable PowerBookmarkMeta meta) {
+-        if (meta == null) return;
++        if (meta == null || mShoppingService == null) return;
+ 
+         if (meta.hasShoppingSpecifics()) {
+             setPriceTrackingNotificationUiEnabled(true);
+@@ -260,6 +260,7 @@ public class BookmarkSaveFlowMediator extends BookmarkModelObserver
+     }
+ 
+     void handlePriceTrackingSwitchToggle(CompoundButton view, boolean toggled) {
++        if (mShoppingService == null) return;
+         // Make sure we're getting feedback from the UI for the model, otherwise a failure won't be
+         // able to update the UI correctly.
+         setPriceTrackingToggleVisualsOnly(toggled);
+@@ -287,7 +288,7 @@ public class BookmarkSaveFlowMediator extends BookmarkModelObserver
+     @SuppressWarnings("NullAway")
+     void destroy() {
+         mBookmarkModel.removeObserver(this);
+-        mShoppingService.removeSubscriptionsObserver(this);
++        if (mShoppingService != null) mShoppingService.removeSubscriptionsObserver(this);
+ 
+         mBookmarkId = null;
+ 
+diff --git a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkUtils.java b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkUtils.java
+index 2799d158b376b0e4e1d5635415fe0a4c0f73faaa..4571820282f8dfa56382327f98ca04dc0aa32e49 100644
+--- a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkUtils.java
++++ b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/BookmarkUtils.java
+@@ -340,12 +340,11 @@ public class BookmarkUtils {
+                     anchorView);
+             return;
+         }
+-        ShoppingService shoppingService = ShoppingServiceFactory.getForProfile(profile);
++        ShoppingService shoppingService = ShoppingServiceFactory.getIfAvailableForProfile(profile);
+         // Redirect the original profile when getting the identity manager, it's not done
+         // automatically in native.
+         IdentityManager identityManager =
+                 IdentityServicesProvider.get().getIdentityManager(profile.getOriginalProfile());
+-        assumeNonNull(identityManager);
+ 
+         BookmarkSaveFlowCoordinator bookmarkSaveFlowCoordinator =
+                 new BookmarkSaveFlowCoordinator(
+@@ -389,7 +388,7 @@ public class BookmarkUtils {
+                         profile,
+                         resolvePopupAnchorView(activity, anchorView),
+                         bookmarkManagerOpener,
+-                        ShoppingServiceFactory.getForProfile(profile),
++                        ShoppingServiceFactory.getIfAvailableForProfile(profile),
+                         priceDropNotificationManager);
+         popupCoordinator.show(bookmarkId, launchType, isNewBookmark);
+     }
+diff --git a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/ImprovedBookmarkRowCoordinator.java b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/ImprovedBookmarkRowCoordinator.java
+index 8241e2e8850b588582420b874b1990268b251114..9c08d5b9913eb50b57502da31a5aba69c4839850 100644
+--- a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/ImprovedBookmarkRowCoordinator.java
++++ b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/ImprovedBookmarkRowCoordinator.java
+@@ -33,7 +33,7 @@ public class ImprovedBookmarkRowCoordinator {
+     private final BookmarkImageFetcher mBookmarkImageFetcher;
+     private final BookmarkModel mBookmarkModel;
+     private final BookmarkUiPrefs mBookmarkUiPrefs;
+-    private final ShoppingService mShoppingService;
++    private final @Nullable ShoppingService mShoppingService;
+     private int mImageSize;
+     private int mImageCornerRadius;
+ 
+@@ -50,7 +50,7 @@ public class ImprovedBookmarkRowCoordinator {
+             BookmarkImageFetcher bookmarkImageFetcher,
+             BookmarkModel bookmarkModel,
+             BookmarkUiPrefs bookmarkUiPrefs,
+-            ShoppingService shoppingService) {
++            @Nullable ShoppingService shoppingService) {
+         mContext = context;
+         mBookmarkImageFetcher = bookmarkImageFetcher;
+         mBookmarkModel = bookmarkModel;
+@@ -125,7 +125,7 @@ public class ImprovedBookmarkRowCoordinator {
+         propertyModel.set(ImprovedBookmarkRowProperties.EDITABLE, bookmarkItem.isEditable());
+ 
+         // Shopping coordinator setup.
+-        if (PowerBookmarkUtils.isShoppingListItem(mShoppingService, meta)) {
++        if (mShoppingService != null && PowerBookmarkUtils.isShoppingListItem(mShoppingService, meta)) {
+             ShoppingAccessoryCoordinator shoppingAccessoryCoordinator =
+                     new ShoppingAccessoryCoordinator(
+                             mContext, meta.getShoppingSpecifics(), mShoppingService);
+diff --git a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/PowerBookmarkUtils.java b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/PowerBookmarkUtils.java
+index 524cbd66375ab397395d4849716b8cca39e27289..5813644ce88bb1f63dba58cd7426c6ea0cb5f74d 100644
+--- a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/PowerBookmarkUtils.java
++++ b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/PowerBookmarkUtils.java
+@@ -39,7 +39,7 @@ public class PowerBookmarkUtils {
+     /** Returns whether the given meta is a shopping list item. */
+     @Contract("_, null -> false")
+     public static boolean isShoppingListItem(
+-            ShoppingService shoppingService, @Nullable PowerBookmarkMeta meta) {
++            @Nullable ShoppingService shoppingService, @Nullable PowerBookmarkMeta meta) {
+         return CommerceFeatureUtils.isShoppingListEligible(shoppingService)
+                 && meta != null
+                 && meta.hasShoppingSpecifics();
+@@ -56,7 +56,7 @@ public class PowerBookmarkUtils {
+         if (sPriceTrackingEligibleForTesting != null) return sPriceTrackingEligibleForTesting;
+ 
+         Profile profile = tab.getProfile();
+-        ShoppingService service = ShoppingServiceFactory.getForProfile(profile);
++        ShoppingService service = ShoppingServiceFactory.getIfAvailableForProfile(profile);
+         if (service == null) return false;
+ 
+         ShoppingService.ProductInfo info = service.getAvailableProductInfoForUrl(tab.getUrl());
+diff --git a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarControllerFeature.java b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarControllerFeature.java
+index 9e38395a9b7350f4d2f71acc6ad442d19225e9f9..c1d5f31c54a2e251a3dc13fb2e31ad7bf44ff2e0 100644
+--- a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarControllerFeature.java
++++ b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarControllerFeature.java
+@@ -12,6 +12,7 @@ import android.view.MotionEvent;
+ import org.jni_zero.JniPtr;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.bookmark_bar_api.mojom.BookmarkBarUiControllerBridge;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+@@ -20,23 +21,36 @@ import org.chromium.chrome.browser.ui.browser_window.ChromeAndroidTaskFeature;
+ import org.chromium.chrome.browser.ui.browser_window.NativeBrowserWindowInterface;
+ import org.chromium.ui.mojom.EventConstantsConstants;
+ 
++import java.util.Objects;
++
+ /**
+  * Owns the C++ {@code BookmarkBarUIController} of one browser window. {@link ChromeAndroidTask}
+  * removes it before that window goes away.
+  */
+ @NullMarked
+ class BookmarkBarControllerFeature implements ChromeAndroidTaskFeature {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     // The native `mojo::MojoJniBridge` that owns the controller, or 0.
+     private long mNativeControllerBridge;
+     private @Nullable BookmarkBarUiControllerBridge mControllerBridge;
+ 
+     @Override
+     public void onAddedToTask(InitInfo initInfo) {
++        if (NativeBindings.INSTANCE == null) return;
+         assert mNativeControllerBridge == 0 : "BookmarkBarControllerFeature is already in a task.";
+-        assert initInfo.nativeBrowserWindow != null;
++        var browserWindow = initInfo.getNativeBrowserWindow();
++        assert browserWindow != null;
+         mNativeControllerBridge =
+-                BookmarkBarControllerFeatureJni.get()
+-                        .createController(initInfo.nativeBrowserWindow);
++                nativeBindings().createController(browserWindow);
+         mControllerBridge = new BookmarkBarUiControllerBridge(mNativeControllerBridge);
+     }
+ 
+@@ -44,7 +58,7 @@ class BookmarkBarControllerFeature implements ChromeAndroidTaskFeature {
+     public void onFeatureRemoved() {
+         // Never removed from within a controller call, so it's safe to destroy the controller now.
+         mControllerBridge = null;
+-        BookmarkBarControllerFeatureJni.get().destroyController(mNativeControllerBridge);
++        if (mNativeControllerBridge != 0) nativeBindings().destroyController(mNativeControllerBridge);
+         mNativeControllerBridge = 0;
+     }
+ 
+diff --git a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarCoordinator.java b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarCoordinator.java
+index 3e9c92d3e9e59f479bfa3707dfbdfb1a065ba0da..c9bb6d5cbbfeceb199f0d9818c342da4f13359c3 100644
+--- a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarCoordinator.java
++++ b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarCoordinator.java
+@@ -623,7 +623,7 @@ public class BookmarkBarCoordinator
+         // visible, so we provide those updated values as well. In the cases where BCIV can't handle
+         // the scroll, e.g. on NTP, we do not change visibility of the Android widgets or there
+         // would be a quick blinking effect.
+-        if (!requestNewFrame && !isVisibilityForced) {
++        if ((!requestNewFrame && !isVisibilityForced) || !BookmarkBarSceneLayer.hasNativeSceneLayer()) {
+             updateAndroidWidgetVisibility();
+         }
+ 
+@@ -825,7 +825,9 @@ public class BookmarkBarCoordinator
+ 
+         // Otherwise, we will show the Android widgets anytime we are not mid-scroll. We know we are
+         // not scrolling when the top controls offset is 0.
+-        mMediator.setVisibility(mBrowserControlsStateProvider.getTopControlOffset() == 0);
++        mMediator.setVisibility(BookmarkBarSceneLayer.hasNativeSceneLayer()
++                ? mBrowserControlsStateProvider.getTopControlOffset() == 0
++                : mBrowserControlsStateProvider.getBrowserControlHiddenRatio() < 1.0f);
+     }
+ 
+     // Private classes:
+diff --git a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarSceneLayer.java b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarSceneLayer.java
+index 009fe5a338ec8f255d516ca0027e45c080a9d09a..bfc68c97695da8081b27dd795b421d9a6f9c0be1 100644
+--- a/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarSceneLayer.java
++++ b/chrome/browser/bookmarks/android/java/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarSceneLayer.java
+@@ -12,6 +12,7 @@ import org.jni_zero.JniType;
+ import org.jni_zero.JniTypeToken;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.cc.input.OffsetTag;
+@@ -22,6 +23,8 @@ import org.chromium.ui.modelutil.PropertyKey;
+ import org.chromium.ui.modelutil.PropertyModel;
+ import org.chromium.ui.resources.ResourceManager;
+ 
++import java.util.Objects;
++
+ /**
+  * The Java-side representation of the scene layer for drawing snapshots of the Android widgets of
+  * the Bookmark Bar using the C++-side renderer. This is used during scrolls for a smooth user
+@@ -31,6 +34,16 @@ import org.chromium.ui.resources.ResourceManager;
+ @JNINamespace("android")
+ @NullMarked
+ public class BookmarkBarSceneLayer extends SceneOverlayLayer implements SceneOverlay {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     @JniType("::android::BookmarkBarSceneLayer")
+     interface NativeBookmarkBarSceneLayer extends JniTypeToken {}
+ 
+@@ -44,6 +57,10 @@ public class BookmarkBarSceneLayer extends SceneOverlayLayer implements SceneOve
+         view.updateProperties(model);
+     }
+ 
++    static boolean hasNativeSceneLayer() {
++        return NativeBindings.INSTANCE != null;
++    }
++
+     public BookmarkBarSceneLayer(ResourceManager resourceManager) {
+         mResourceManager = resourceManager;
+     }
+@@ -61,9 +78,9 @@ public class BookmarkBarSceneLayer extends SceneOverlayLayer implements SceneOve
+ 
+         mIsVisible = isVisible;
+         if (mIsVisible) {
+-            BookmarkBarSceneLayerJni.get().showBookmarkBar(mNativePtr);
++            nativeBindings().showBookmarkBar(mNativePtr);
+         } else {
+-            BookmarkBarSceneLayerJni.get().hideBookmarkBar(mNativePtr);
++            nativeBindings().hideBookmarkBar(mNativePtr);
+         }
+     }
+ 
+@@ -72,7 +89,7 @@ public class BookmarkBarSceneLayer extends SceneOverlayLayer implements SceneOve
+         if (mNativePtr == null) return;
+         if (!mIsVisible) return;
+ 
+-        BookmarkBarSceneLayerJni.get()
++        nativeBindings()
+                 .updateBookmarkBarLayer(
+                         mNativePtr,
+                         mResourceManager,
+@@ -92,8 +109,8 @@ public class BookmarkBarSceneLayer extends SceneOverlayLayer implements SceneOve
+ 
+     @Override
+     protected void initializeNative() {
+-        if (mNativePtr == null) {
+-            mNativePtr = BookmarkBarSceneLayerJni.get().init(this);
++        if (NativeBindings.INSTANCE != null && mNativePtr == null) {
++            mNativePtr = nativeBindings().init(this);
+         }
+     }
+ 
+@@ -110,7 +127,7 @@ public class BookmarkBarSceneLayer extends SceneOverlayLayer implements SceneOve
+     @Override
+     public void setContentTree(SceneLayer contentTree) {
+         if (mNativePtr == null) return;
+-        BookmarkBarSceneLayerJni.get().setContentTree(mNativePtr, contentTree);
++        nativeBindings().setContentTree(mNativePtr, contentTree);
+     }
+ 
+     // SceneOverlay implementation:
+diff --git a/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerCoordinatorTest.java b/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerCoordinatorTest.java
+index 888e5d5a974fe0ada64531c22902ea36346b8b73..78e1874ab0dbccb8bcca0128c032660b0e3a38c9 100644
+--- a/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerCoordinatorTest.java
++++ b/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerCoordinatorTest.java
+@@ -51,8 +51,8 @@ import org.chromium.chrome.browser.commerce.ShoppingServiceFactory;
+ import org.chromium.chrome.browser.device_reauth.ReauthenticatorBridge;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.flags.ChromeSwitches;
+-import org.chromium.chrome.browser.incognito.IncognitoUtils;
+-import org.chromium.chrome.browser.incognito.IncognitoUtilsJni;
++import org.chromium.chrome.browser.incognito.IncognitoPolicyBackend;
++import org.chromium.chrome.browser.incognito.IncognitoPolicyBackendJni;
+ import org.chromium.chrome.browser.page_image_service.ImageServiceBridge;
+ import org.chromium.chrome.browser.page_image_service.ImageServiceBridgeJni;
+ import org.chromium.chrome.browser.price_tracking.PriceDropNotificationManager;
+@@ -128,7 +128,7 @@ public class BookmarkManagerCoordinatorTest {
+     @Mock private Profile mProfile;
+     @Mock private Profile mOtrProfile;
+     @Mock private BookmarkBridge.Natives mBookmarkBridgeJni;
+-    @Mock private IncognitoUtils.Natives mIncognitoUtilsJni;
++    @Mock private IncognitoPolicyBackend.Natives mIncognitoUtilsJni;
+     @Mock private FaviconHelperJni mFaviconHelperJni;
+     @Mock private ImageServiceBridge.Natives mImageServiceBridgeJni;
+     @Mock private SyncService mSyncService;
+@@ -175,7 +175,7 @@ public class BookmarkManagerCoordinatorTest {
+         doReturn(mIdentityManager).when(mIdentityServicesProvider).getIdentityManager(any());
+         BookmarkBridgeJni.setInstanceForTesting(mBookmarkBridgeJni);
+         doReturn(mBookmarkModel).when(mBookmarkBridgeJni).nativeGetForProfile(mProfile);
+-        IncognitoUtilsJni.setInstanceForTesting(mIncognitoUtilsJni);
++        IncognitoPolicyBackendJni.setInstanceForTesting(mIncognitoUtilsJni);
+         ShoppingServiceFactory.setShoppingServiceForTesting(mShoppingService);
+         ReauthenticatorBridge.setInstanceForTesting(mReauthenticatorMock);
+ 
+diff --git a/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerMediatorTest.java b/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerMediatorTest.java
+index 53e5db431d48c9440db080aa9ac6192d95cc7018..31554d5e04048a6564710792290f60332d932e74 100644
+--- a/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerMediatorTest.java
++++ b/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerMediatorTest.java
+@@ -86,14 +86,13 @@ import org.chromium.chrome.browser.bookmarks.bar.BookmarkBarUtils;
+ import org.chromium.chrome.browser.commerce.PriceTrackingUtils;
+ import org.chromium.chrome.browser.commerce.PriceTrackingUtilsJni;
+ import org.chromium.chrome.browser.commerce.ShoppingServiceFactory;
+-import org.chromium.chrome.browser.commerce.ShoppingServiceFactoryJni;
+ import org.chromium.chrome.browser.device_reauth.BiometricStatus;
+ import org.chromium.chrome.browser.device_reauth.DeviceAuthAvailabilityCheckerBridge;
+ import org.chromium.chrome.browser.device_reauth.ReauthenticatorBridge;
+ import org.chromium.chrome.browser.feature_engagement.TrackerFactory;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+-import org.chromium.chrome.browser.incognito.IncognitoUtils;
+-import org.chromium.chrome.browser.incognito.IncognitoUtilsJni;
++import org.chromium.chrome.browser.incognito.IncognitoPolicyBackend;
++import org.chromium.chrome.browser.incognito.IncognitoPolicyBackendJni;
+ import org.chromium.chrome.browser.preferences.ChromeSharedPreferences;
+ import org.chromium.chrome.browser.price_tracking.PriceDropNotificationManager;
+ import org.chromium.chrome.browser.profiles.Profile;
+@@ -242,7 +241,7 @@ public class BookmarkManagerMediatorTest {
+     @Mock private BookmarkUndoController mBookmarkUndoController;
+     @Mock private Runnable mHideKeyboardRunnable;
+     @Mock private CurrencyFormatter.Natives mCurrencyFormatterJniMock;
+-    @Mock private IncognitoUtils.Natives mIncognitoUtilsNatives;
++    @Mock private IncognitoPolicyBackend.Natives mIncognitoUtilsNatives;
+     @Mock private Tracker mTracker;
+     @Mock private BookmarkImageFetcher mBookmarkImageFetcher;
+     @Mock private Drawable mDrawable;
+@@ -478,13 +477,13 @@ public class BookmarkManagerMediatorTest {
+ 
+     @SuppressWarnings("DirectInvocationOnMock")
+     private void onActivity(Activity activity) {
+-        IncognitoUtilsJni.setInstanceForTesting(mIncognitoUtilsNatives);
++        IncognitoPolicyBackendJni.setInstanceForTesting(mIncognitoUtilsNatives);
+         doReturn(false).when(mIncognitoUtilsNatives).getIncognitoModeEnabled(any());
+         mActivity = activity;
+ 
+         // Setup CurrencyFormatter.
+         CurrencyFormatterJni.setInstanceForTesting(mCurrencyFormatterJniMock);
+-        ShoppingServiceFactoryJni.setInstanceForTesting(mShoppingServiceFactoryJniMock);
++        ShoppingServiceFactory.setNativeBindingsForTesting(mShoppingServiceFactoryJniMock);
+         CommerceFeatureUtilsJni.setInstanceForTesting(mCommerceFeatureUtilsJniMock);
+ 
+         // Setup Profile
+diff --git a/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkPaneUnitTest.java b/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkPaneUnitTest.java
+index 5d63a612d0eafadbdc3f5966a62998f441ccf9dd..71666c45ca15f851f0485cc208abf20324eaca08 100644
+--- a/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkPaneUnitTest.java
++++ b/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkPaneUnitTest.java
+@@ -27,7 +27,6 @@ import org.chromium.base.test.BaseRobolectricTestRule;
+ import org.chromium.base.test.util.Features.DisableFeatures;
+ import org.chromium.base.test.util.Features.EnableFeatures;
+ import org.chromium.chrome.browser.commerce.ShoppingServiceFactory;
+-import org.chromium.chrome.browser.commerce.ShoppingServiceFactoryJni;
+ import org.chromium.chrome.browser.device_reauth.ReauthenticatorBridge;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.hub.LoadHint;
+@@ -125,7 +124,7 @@ public class BookmarkPaneUnitTest {
+         mProfileProviderSupplier.set(mProfileProvider);
+         when(mBookmarkBridgeNatives.nativeGetForProfile(any())).thenReturn(mBookmarkModel);
+         BookmarkBridgeJni.setInstanceForTesting(mBookmarkBridgeNatives);
+-        ShoppingServiceFactoryJni.setInstanceForTesting(mShoppingServiceFactoryNatives);
++        ShoppingServiceFactory.setNativeBindingsForTesting(mShoppingServiceFactoryNatives);
+         when(mIdentityServicesProvider.getSigninManager(any())).thenReturn(mSigninManager);
+         when(mSigninManager.getIdentityManager()).thenReturn(mIdentityManager);
+         when(mIdentityServicesProvider.getIdentityManager(any())).thenReturn(mIdentityManager);
+diff --git a/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkUtilsTest.java b/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkUtilsTest.java
+index 7e1afa24a325f8c248b95c563d5638a121936338..d343a2fe79dd809351ff981984ee42907462ec1e 100644
+--- a/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkUtilsTest.java
++++ b/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/BookmarkUtilsTest.java
+@@ -63,7 +63,6 @@ import org.chromium.chrome.browser.bookmarks.BookmarkUiPrefs.BookmarkRowDisplayP
+ import org.chromium.chrome.browser.commerce.PriceTrackingUtils;
+ import org.chromium.chrome.browser.commerce.PriceTrackingUtilsJni;
+ import org.chromium.chrome.browser.commerce.ShoppingServiceFactory;
+-import org.chromium.chrome.browser.commerce.ShoppingServiceFactoryJni;
+ import org.chromium.chrome.browser.feature_engagement.TrackerFactory;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.page_image_service.ImageServiceBridge;
+@@ -142,7 +141,7 @@ public class BookmarkUtilsTest {
+         FaviconHelperJni.setInstanceForTesting(mFaviconHelperJni);
+         ImageServiceBridgeJni.setInstanceForTesting(mImageServiceBridgeJni);
+         CommerceFeatureUtilsJni.setInstanceForTesting(mCommerceFeatureUtilsJniMock);
+-        ShoppingServiceFactoryJni.setInstanceForTesting(mShoppingServiceFactoryJniMock);
++        ShoppingServiceFactory.setNativeBindingsForTesting(mShoppingServiceFactoryJniMock);
+         PriceTrackingUtilsJni.setInstanceForTesting(mPriceTrackingUtilsJni);
+         doReturn(1L).when(mFaviconHelperJni).init();
+         doReturn(mShoppingService).when(mShoppingServiceFactoryJniMock).getForProfile(any());
+diff --git a/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarControllerFeatureTest.java b/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarControllerFeatureTest.java
+index c65ff0ef6aa2aaf0938ef93f41a552ca8622a99d..c06f9e358b2f006cb8347a21d308714775b13b5f 100644
+--- a/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarControllerFeatureTest.java
++++ b/chrome/browser/bookmarks/android/junit/src/org/chromium/chrome/browser/bookmarks/bar/BookmarkBarControllerFeatureTest.java
+@@ -23,6 +23,7 @@ import org.mockito.junit.MockitoRule;
+ 
+ import org.chromium.base.test.BaseRobolectricTestRunner;
+ import org.chromium.chrome.browser.ui.browser_window.ChromeAndroidTaskFeature.InitInfo;
++import org.chromium.chrome.browser.ui.browser_window.ChromiumTabModelWindow;
+ import org.chromium.chrome.browser.ui.browser_window.NativeBrowserWindowInterface;
+ import org.chromium.ui.mojom.EventConstantsConstants;
+ 
+@@ -34,17 +35,18 @@ public class BookmarkBarControllerFeatureTest {
+ 
+     @Mock private BookmarkBarControllerFeature.Natives mMockJni;
+     @Mock private JniPtr<NativeBrowserWindowInterface> mBrowserWindow;
++    @Mock private ChromiumTabModelWindow mTabModelWindow;
+ 
+     @Test
+     public void testCreatesAndDestroysController() {
+         BookmarkBarControllerFeatureJni.setInstanceForTesting(mMockJni);
++        when(mTabModelWindow.getOrCreateNativePtr()).thenReturn(mBrowserWindow);
+         when(mMockJni.createController(mBrowserWindow)).thenReturn(NATIVE_CONTROLLER_BRIDGE);
+         var feature = new BookmarkBarControllerFeature();
+ 
+         feature.onAddedToTask(
+                 new InitInfo(
+-                        /* nativeBrowserWindowPtr= */ 0,
+-                        mBrowserWindow,
++                        mTabModelWindow,
+                         /* isVisible= */ true,
+                         new Rect(),
+                         new Rect(),
+diff --git a/chrome/browser/bookmarks/chrome_bookmark_client.cc b/chrome/browser/bookmarks/chrome_bookmark_client.cc
+index 9c1b318a89e34156db10e5f2797b99805724b1ab..87c2e67358d9dc5f4d460f0cdbbbcb6a51980e48 100644
+--- a/chrome/browser/bookmarks/chrome_bookmark_client.cc
++++ b/chrome/browser/bookmarks/chrome_bookmark_client.cc
+@@ -4,9 +4,8 @@
+ 
+ #include "chrome/browser/bookmarks/chrome_bookmark_client.h"
+ 
+-#include "base/metrics/histogram_functions.h"
++#include "base/functional/bind.h"
+ #include "base/metrics/user_metrics.h"
+-#include "base/notreached.h"
+ #include "base/time/time.h"
+ #include "build/build_config.h"
+ #include "chrome/browser/browser_process.h"
+@@ -15,34 +14,17 @@
+ #include "chrome/browser/history/history_service_factory.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "components/bookmarks/browser/bookmark_model.h"
+-#include "components/bookmarks/browser/bookmark_node.h"
+-#include "components/bookmarks/browser/bookmark_storage.h"
+-#include "components/bookmarks/common/bookmark_pref_names.h"
+-#include "components/bookmarks/managed/managed_bookmark_service.h"
+-#include "components/bookmarks/managed/managed_bookmark_util.h"
+-#include "components/commerce/core/commerce_feature_list.h"
+ #include "components/commerce/core/price_tracking_utils.h"
+ #include "components/commerce/core/shopping_service.h"
+-#include "components/favicon/core/favicon_util.h"
+-#include "components/favicon_base/favicon_types.h"
+-#include "components/history/core/browser/history_service.h"
+-#include "components/history/core/browser/url_database.h"
+ #include "components/offline_pages/buildflags/buildflags.h"
+ #include "components/os_crypt/async/browser/os_crypt_async.h"
+ #include "components/power_bookmarks/core/suggested_save_location_provider.h"
+-#include "components/signin/public/base/persistent_repeating_timer.h"
+-#include "components/sync/base/features.h"
+-#include "components/sync_bookmarks/bookmark_model_view.h"
+-#include "components/sync_bookmarks/bookmark_sync_service.h"
+-#include "components/undo/bookmark_undo_service.h"
+ 
+ #if BUILDFLAG(ENABLE_OFFLINE_PAGES)
+ #include "chrome/browser/offline_pages/offline_page_bookmark_observer.h"
+ #endif
+ 
+-#if BUILDFLAG(IS_ANDROID)
+-#include "base/android/device_info.h"
+-#else
++#if !BUILDFLAG(IS_ANDROID)
+ #include "base/memory/scoped_refptr.h"
+ #include "chrome/browser/bookmarks/bookmark_merged_surface_service.h"
+ #include "chrome/browser/bookmarks/bookmark_merged_surface_service_factory.h"
+@@ -98,17 +80,17 @@ ChromeBookmarkClient::ChromeBookmarkClient(
+         local_or_syncable_bookmark_sync_service,
+     sync_bookmarks::BookmarkSyncService* account_bookmark_sync_service,
+     BookmarkUndoService* bookmark_undo_service)
+-    : profile_(profile),
+-      managed_bookmark_service_(managed_bookmark_service),
+-      local_or_syncable_bookmark_sync_service_(
+-          local_or_syncable_bookmark_sync_service),
+-      account_bookmark_sync_service_(account_bookmark_sync_service),
+-      bookmark_undo_service_(bookmark_undo_service) {
+-  CHECK(profile_);
+-  base::UmaHistogramBoolean(
+-      "Bookmarks.BookmarkBar.Shown",
+-      profile_->GetPrefs()->GetBoolean(bookmarks::prefs::kShowBookmarkBar));
+-}
++    : ProfileBookmarkClient(
++          profile->GetPrefs(), managed_bookmark_service,
++          local_or_syncable_bookmark_sync_service, account_bookmark_sync_service,
++          bookmark_undo_service,
++          base::BindRepeating(&FaviconServiceFactory::GetForProfile,
++                              base::Unretained(profile),
++                              ServiceAccessType::EXPLICIT_ACCESS),
++          base::BindRepeating(&HistoryServiceFactory::GetForProfileIfExists,
++                              base::Unretained(profile),
++                              ServiceAccessType::EXPLICIT_ACCESS)),
++      profile_(profile) {}
+ 
+ ChromeBookmarkClient::~ChromeBookmarkClient() {
+   if (shopping_save_location_provider_) {
+@@ -117,11 +99,7 @@ ChromeBookmarkClient::~ChromeBookmarkClient() {
+ }
+ 
+ void ChromeBookmarkClient::Init(bookmarks::BookmarkModel* model) {
+-  BookmarkClientBase::Init(model);
+-  if (managed_bookmark_service_) {
+-    managed_bookmark_service_->BookmarkModelCreated(model);
+-  }
+-  model_ = model;
++  ProfileBookmarkClient::Init(model);
+ 
+   shopping_save_location_provider_ =
+       std::make_unique<ShoppingCollectionProvider>(model, profile_);
+@@ -155,138 +133,6 @@ void ChromeBookmarkClient::Init(bookmarks::BookmarkModel* model) {
+ #endif  // !BUILDFLAG(IS_ANDROID)
+ }
+ 
+-base::CancelableTaskTracker::TaskId
+-ChromeBookmarkClient::GetFaviconImageForPageURL(
+-    const GURL& page_url,
+-    favicon_base::FaviconImageCallback callback,
+-    base::CancelableTaskTracker* tracker) {
+-  return favicon::GetFaviconImageForPageURL(
+-      FaviconServiceFactory::GetForProfile(profile_,
+-                                           ServiceAccessType::EXPLICIT_ACCESS),
+-      page_url, favicon_base::IconType::kFavicon, std::move(callback), tracker);
+-}
+-
+-bool ChromeBookmarkClient::SupportsTypedCountForUrls() {
+-  return true;
+-}
+-
+-void ChromeBookmarkClient::GetTypedCountForUrls(
+-    UrlTypedCountMap* url_typed_count_map) {
+-  history::HistoryService* history_service =
+-      HistoryServiceFactory::GetForProfileIfExists(
+-          profile_, ServiceAccessType::EXPLICIT_ACCESS);
+-  history::URLDatabase* url_db =
+-      history_service ? history_service->InMemoryDatabase() : nullptr;
+-  if (!url_db) {
+-    return;
+-  }
+-
+-  for (auto& url_typed_count_pair : *url_typed_count_map) {
+-    // The in-memory URLDatabase might not cache all URLRows, but it
+-    // guarantees to contain those with `typed_count` > 0. Thus, if we cannot
+-    // fetch the URLRow, it is safe to assume that its `typed_count` is 0.
+-    history::URLRow url_row;
+-    const GURL* url = url_typed_count_pair.first;
+-    if (url && url_db->GetRowForURL(*url, &url_row)) {
+-      url_typed_count_pair.second = url_row.typed_count();
+-    }
+-  }
+-}
+-
+-bookmarks::LoadManagedNodeCallback
+-ChromeBookmarkClient::GetLoadManagedNodeCallback() {
+-  if (!managed_bookmark_service_) {
+-    return bookmarks::LoadManagedNodeCallback();
+-  }
+-
+-  return managed_bookmark_service_->GetLoadManagedNodeCallback();
+-}
+-
+-bool ChromeBookmarkClient::IsSyncFeatureEnabledIncludingBookmarks() {
+-  return local_or_syncable_bookmark_sync_service_->IsTrackingMetadata();
+-}
+-
+-bool ChromeBookmarkClient::CanSetPermanentNodeTitle(
+-    const bookmarks::BookmarkNode* permanent_node) {
+-  return !managed_bookmark_service_ ||
+-         managed_bookmark_service_->CanSetPermanentNodeTitle(permanent_node);
+-}
+-
+-bool ChromeBookmarkClient::IsNodeManaged(const bookmarks::BookmarkNode* node) {
+-  return managed_bookmark_service_ &&
+-         managed_bookmark_service_->IsNodeManaged(node);
+-}
+-
+-bookmarks::BookmarkFormFactor ChromeBookmarkClient::GetBookmarkFormFactor() {
+-#if BUILDFLAG(IS_ANDROID)
+-  return base::android::device_info::is_desktop()
+-             ? bookmarks::BookmarkFormFactor::kDesktop
+-             : bookmarks::BookmarkFormFactor::kMobile;
+-#else
+-  return bookmarks::BookmarkFormFactor::kDesktop;
+-#endif  // BUILDFLAG(IS_ANDROID)
+-}
+-
+-std::string ChromeBookmarkClient::EncodeLocalOrSyncableBookmarkSyncMetadata() {
+-  return local_or_syncable_bookmark_sync_service_->EncodeBookmarkSyncMetadata();
+-}
+-
+-std::string ChromeBookmarkClient::EncodeAccountBookmarkSyncMetadata() {
+-  if (!account_bookmark_sync_service_) {
+-    return std::string();
+-  }
+-
+-  return account_bookmark_sync_service_->EncodeBookmarkSyncMetadata();
+-}
+-
+-void ChromeBookmarkClient::DecodeLocalOrSyncableBookmarkSyncMetadata(
+-    const std::string& metadata_str,
+-    const base::RepeatingClosure& schedule_save_closure) {
+-  local_or_syncable_bookmark_sync_service_->DecodeBookmarkSyncMetadata(
+-      metadata_str, schedule_save_closure,
+-      std::make_unique<
+-          sync_bookmarks::BookmarkModelViewUsingLocalOrSyncableNodes>(model_));
+-}
+-
+-ChromeBookmarkClient::DecodeAccountBookmarkSyncMetadataResult
+-ChromeBookmarkClient::DecodeAccountBookmarkSyncMetadata(
+-    const std::string& metadata_str,
+-    const base::RepeatingClosure& schedule_save_closure) {
+-  if (!account_bookmark_sync_service_) {
+-    return DecodeAccountBookmarkSyncMetadataResult::
+-        kMustRemoveAccountPermanentFolders;
+-  }
+-
+-  account_bookmark_sync_service_->DecodeBookmarkSyncMetadata(
+-      metadata_str, schedule_save_closure,
+-      std::make_unique<sync_bookmarks::BookmarkModelViewUsingAccountNodes>(
+-          model_));
+-  return account_bookmark_sync_service_->IsTrackingMetadata()
+-             ? DecodeAccountBookmarkSyncMetadataResult::kSuccess
+-             : DecodeAccountBookmarkSyncMetadataResult::
+-                   kMustRemoveAccountPermanentFolders;
+-}
+-
+-void ChromeBookmarkClient::OnBookmarkNodeRemovedUndoable(
+-    const bookmarks::BookmarkNode* parent,
+-    size_t index,
+-    std::unique_ptr<bookmarks::BookmarkNode> node) {
+-  bookmark_undo_service_->AddUndoEntryForRemovedNode(parent, index,
+-                                                     std::move(node));
+-}
+-
+-void ChromeBookmarkClient::SchedulePersistentTimerForDailyMetrics(
+-    base::RepeatingClosure metrics_callback) {
+-  if (PrefService* prefs = profile_->GetPrefs()) {
+-    // Periodically records the metrics for local and/or account bookmarks
+-    // availability in permanent nodes.
+-    repeating_timer_ = std::make_unique<signin::PersistentRepeatingTimer>(
+-        prefs, bookmarks::prefs::kBookmarkStorageComputationLastUpdatePref,
+-        base::Hours(24), metrics_callback);
+-    repeating_timer_->Start();
+-  }
+-}
+-
+ void ChromeBookmarkClient::GetEncryptor(
+     base::OnceCallback<void(scoped_refptr<os_crypt_async::Encryptor> encryptor)>
+         callback) {
+diff --git a/chrome/browser/bookmarks/chrome_bookmark_client.h b/chrome/browser/bookmarks/chrome_bookmark_client.h
+index 653d42eb33baa3e122d60b4eeeb7fae8c754866e..374c80f40cee68940d9379f14c50e60efa5d558f 100644
+--- a/chrome/browser/bookmarks/chrome_bookmark_client.h
++++ b/chrome/browser/bookmarks/chrome_bookmark_client.h
+@@ -15,11 +15,11 @@
+ #include "base/memory/scoped_refptr.h"
+ #include "base/scoped_observation.h"
+ #include "base/task/deferred_sequenced_task_runner.h"
++#include "chrome/browser/bookmarks/profile_bookmark_client.h"
+ #include "components/bookmarks/browser/base_bookmark_model_observer.h"
+ #include "components/bookmarks/browser/bookmark_model.h"
+ #include "components/offline_pages/buildflags/buildflags.h"
+ #include "components/os_crypt/async/common/encryptor.h"
+-#include "components/power_bookmarks/core/bookmark_client_base.h"
+ 
+ class BookmarkUndoService;
+ class GURL;
+@@ -45,11 +45,7 @@ namespace power_bookmarks {
+ class SuggestedSaveLocationProvider;
+ }
+ 
+-namespace signin {
+-class PersistentRepeatingTimer;
+-}  // namespace signin
+-
+-class ChromeBookmarkClient : public power_bookmarks::BookmarkClientBase {
++class ChromeBookmarkClient : public ProfileBookmarkClient {
+  public:
+   ChromeBookmarkClient(
+       Profile* profile,
+@@ -66,32 +62,6 @@ class ChromeBookmarkClient : public power_bookmarks::BookmarkClientBase {
+ 
+   // bookmarks::BookmarkClient:
+   void Init(bookmarks::BookmarkModel* model) override;
+-  base::CancelableTaskTracker::TaskId GetFaviconImageForPageURL(
+-      const GURL& page_url,
+-      favicon_base::FaviconImageCallback callback,
+-      base::CancelableTaskTracker* tracker) override;
+-  bool SupportsTypedCountForUrls() override;
+-  void GetTypedCountForUrls(UrlTypedCountMap* url_typed_count_map) override;
+-  bookmarks::LoadManagedNodeCallback GetLoadManagedNodeCallback() override;
+-  bool IsSyncFeatureEnabledIncludingBookmarks() override;
+-  bool CanSetPermanentNodeTitle(
+-      const bookmarks::BookmarkNode* permanent_node) override;
+-  bool IsNodeManaged(const bookmarks::BookmarkNode* node) override;
+-  bookmarks::BookmarkFormFactor GetBookmarkFormFactor() override;
+-  std::string EncodeLocalOrSyncableBookmarkSyncMetadata() override;
+-  std::string EncodeAccountBookmarkSyncMetadata() override;
+-  void DecodeLocalOrSyncableBookmarkSyncMetadata(
+-      const std::string& metadata_str,
+-      const base::RepeatingClosure& schedule_save_closure) override;
+-  DecodeAccountBookmarkSyncMetadataResult DecodeAccountBookmarkSyncMetadata(
+-      const std::string& metadata_str,
+-      const base::RepeatingClosure& schedule_save_closure) override;
+-  void OnBookmarkNodeRemovedUndoable(
+-      const bookmarks::BookmarkNode* parent,
+-      size_t index,
+-      std::unique_ptr<bookmarks::BookmarkNode> node) override;
+-  void SchedulePersistentTimerForDailyMetrics(
+-      base::RepeatingClosure metrics_callback) override;
+   void GetEncryptor(base::OnceCallback<
+                     void(scoped_refptr<os_crypt_async::Encryptor> encryptor)>
+                         callback) override;
+@@ -100,27 +70,9 @@ class ChromeBookmarkClient : public power_bookmarks::BookmarkClientBase {
+   // Pointer to the associated Profile. Must outlive ChromeBookmarkClient.
+   const raw_ptr<Profile> profile_;
+ 
+-  // Pointer to the ManagedBookmarkService responsible for bookmark policy. May
+-  // be null during testing.
+-  const raw_ptr<bookmarks::ManagedBookmarkService> managed_bookmark_service_;
+-
+-  // Pointers to the two BookmarkSyncService instances responsible for encoding
+-  // and decoding sync metadata persisted together with the bookmarks model.
+-  const raw_ptr<sync_bookmarks::BookmarkSyncService>
+-      local_or_syncable_bookmark_sync_service_;
+-  const raw_ptr<sync_bookmarks::BookmarkSyncService>
+-      account_bookmark_sync_service_;
+-
+-  // Pointer to BookmarkUndoService, responsible for making operations undoable.
+-  const raw_ptr<BookmarkUndoService> bookmark_undo_service_;
+-
+-  raw_ptr<bookmarks::BookmarkModel> model_ = nullptr;
+-
+   std::unique_ptr<power_bookmarks::SuggestedSaveLocationProvider>
+       shopping_save_location_provider_;
+ 
+-  std::unique_ptr<signin::PersistentRepeatingTimer> repeating_timer_;
+-
+ #if BUILDFLAG(ENABLE_OFFLINE_PAGES)
+   // Owns the observer used by Offline Page listening to Bookmark Model events.
+   std::unique_ptr<offline_pages::OfflinePageBookmarkObserver>

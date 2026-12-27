@@ -1,0 +1,3705 @@
+diff --git a/components/affiliations/core/browser/BUILD.gn b/components/affiliations/core/browser/BUILD.gn
+index 05c4f2dac1039544ae5f029cd4eb6c798cb2e5b2..3494ea5cc289b766d220b00b81cfb6375e2931cc 100644
+--- a/components/affiliations/core/browser/BUILD.gn
++++ b/components/affiliations/core/browser/BUILD.gn
+@@ -22,6 +22,21 @@ source_set("match_type") {
+   sources = [ "match_type.h" ]
+ }
+ 
++source_set("affiliation_utils") {
++  sources = [
++    "affiliation_utils.cc",
++    "affiliation_utils.h",
++  ]
++  public_deps = [
++    "//base",
++    "//url",
++  ]
++  deps = [
++    "//components/url_formatter",
++    "//net",
++  ]
++}
++
+ source_set("affiliations") {
+   sources = [
+     "affiliation_backend.cc",
+@@ -46,8 +61,6 @@ source_set("affiliations") {
+     "affiliation_service_impl.cc",
+     "affiliation_service_impl.h",
+     "affiliation_source.h",
+-    "affiliation_utils.cc",
+-    "affiliation_utils.h",
+     "facet_manager.cc",
+     "facet_manager.h",
+     "facet_manager_host.h",
+@@ -70,7 +83,10 @@ source_set("affiliations") {
+     "//sql",
+     "//third_party/re2",
+   ]
+-  public_deps = [ "//url" ]
++  public_deps = [
++    ":affiliation_utils",
++    "//url",
++  ]
+ }
+ 
+ source_set("test_support") {
+diff --git a/components/android_autofill/browser/BUILD.gn b/components/android_autofill/browser/BUILD.gn
+index e87aee01f9084eeb69679aee5a6e8a805d144324..67ecffa8c692508bcb1617e44060eace9ba55a11 100644
+--- a/components/android_autofill/browser/BUILD.gn
++++ b/components/android_autofill/browser/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//build/config/locales.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+@@ -15,7 +16,7 @@ android_aidl("autofill_aidl") {
+   ]
+ }
+ 
+-android_library("java") {
++vium_android_library("java") {
+   resources_package = "org.chromium.components.autofill"
+ 
+   srcjar_deps = [
+@@ -53,15 +54,20 @@ android_library("java") {
+     "java/src/org/chromium/components/autofill/SparseArrayWithWorkaround.java",
+     "java/src/org/chromium/components/autofill_public/ViewType.java",
+   ]
++  chromium_bindings = [ "org.chromium.components.autofill.AutofillProvider" ]
+ }
+ 
+ generate_jni("jni_headers") {
+   sources = [
+-    "java/src/org/chromium/components/autofill/AutofillProvider.java",
+     "java/src/org/chromium/components/autofill/FormData.java",
+     "java/src/org/chromium/components/autofill/FormFieldData.java",
+     "java/src/org/chromium/components/autofill/SelectOption.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/components/autofill/AutofillProvider.java",
++    ]
++  }
+ }
+ 
+ android_library("features_java") {
+diff --git a/components/android_autofill/browser/java/src/org/chromium/components/autofill/AutofillProvider.java b/components/android_autofill/browser/java/src/org/chromium/components/autofill/AutofillProvider.java
+index b73daf134102c54dc4953c27d6ac51eb039c7d71..6a063c589b89b2076a681b11b73ee342c04ea510 100644
+--- a/components/android_autofill/browser/java/src/org/chromium/components/autofill/AutofillProvider.java
++++ b/components/android_autofill/browser/java/src/org/chromium/components/autofill/AutofillProvider.java
+@@ -30,6 +30,7 @@ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.ContextUtils;
+ import org.chromium.base.ResettersForTesting;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.StrictModeContext;
+ import org.chromium.base.metrics.ScopedSysTraceEvent;
+ import org.chromium.base.version_info.VersionInfo;
+@@ -45,6 +46,8 @@ import org.chromium.ui.base.WindowAndroid;
+ 
+ import java.lang.ref.WeakReference;
+ 
++import java.util.Objects;
++
+ /**
+  * This class works with Android autofill service to fill web form, it doesn't use Chrome's autofill
+  * service or suggestion UI. All methods are supposed to be called in UI thread.
+@@ -61,6 +64,16 @@ import java.lang.ref.WeakReference;
+ @NullUnmarked
+ @JNINamespace("autofill")
+ public class AutofillProvider {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     /**
+      * Factory interface for testing. AutofillManagerWrapper must be created in AutofillProvider
+      * constructor.
+@@ -121,7 +134,7 @@ public class AutofillProvider {
+      */
+     public void switchToContext(WeakReference<Context> context) {
+         if (mNativeAutofillProvider != 0) {
+-            AutofillProviderJni.get().onSessionEndedByContextSwitch(mNativeAutofillProvider);
++            nativeBindings().onSessionEndedByContextSwitch(mNativeAutofillProvider);
+         }
+         reset();
+         mContextRef = assumeNonNull(context);
+@@ -174,7 +187,7 @@ public class AutofillProvider {
+                     mAutofillUMA.onSuggestionDisplayed(
+                             System.currentTimeMillis() - mAutofillTriggeredTimeMillis);
+                     if (mNativeAutofillProvider != 0) {
+-                        AutofillProviderJni.get().onDidShowSuggestions(mNativeAutofillProvider);
++                        nativeBindings().onDidShowSuggestions(mNativeAutofillProvider);
+                     }
+                 };
+ 
+@@ -268,12 +281,12 @@ public class AutofillProvider {
+ 
+     public boolean shouldOfferPasskeyEntry() {
+         return mNativeAutofillProvider != 0
+-                && AutofillProviderJni.get().hasPasskeyRequest(mNativeAutofillProvider);
++                && nativeBindings().hasPasskeyRequest(mNativeAutofillProvider);
+     }
+ 
+     public void triggerPasskeyRequest() {
+         if (mNativeAutofillProvider != 0) {
+-            AutofillProviderJni.get().onTriggerPasskeyRequest(mNativeAutofillProvider);
++            nativeBindings().onTriggerPasskeyRequest(mNativeAutofillProvider);
+         }
+     }
+ 
+@@ -387,7 +400,7 @@ public class AutofillProvider {
+ 
+         boolean bottomSheetShown = showAutofillDialog(mContainerView, focus);
+         if (mNativeAutofillProvider != 0) {
+-            AutofillProviderJni.get()
++            nativeBindings()
+                     .onShowBottomSheetResult(
+                             mNativeAutofillProvider,
+                             bottomSheetShown,
+@@ -475,7 +488,7 @@ public class AutofillProvider {
+ 
+     // Add a specific method in order to mock it in test.
+     protected void initializeNativeAutofillProvider(WebContents webContents) {
+-        AutofillProviderJni.get().init(this, webContents);
++        nativeBindings().init(this, webContents);
+     }
+ 
+     private boolean isDatalistField(int index) {
+@@ -817,7 +830,7 @@ public class AutofillProvider {
+         // Makes sure this is the last call to mNativeAutofillProvider.
+         long nativeAutofillProvider = mNativeAutofillProvider;
+         mNativeAutofillProvider = 0;
+-        AutofillProviderJni.get().detachFromJavaAutofillProvider(nativeAutofillProvider);
++        nativeBindings().detachFromJavaAutofillProvider(nativeAutofillProvider);
+     }
+ 
+     public void setWebContents(WebContents webContents) {
+@@ -999,19 +1012,19 @@ public class AutofillProvider {
+ 
+     private void autofill(long nativeAutofillProvider) {
+         if (nativeAutofillProvider != 0) {
+-            AutofillProviderJni.get().onAutofillAvailable(nativeAutofillProvider);
++            nativeBindings().onAutofillAvailable(nativeAutofillProvider);
+         }
+     }
+ 
+     private void acceptDataListSuggestion(long nativeAutofillProvider, String value) {
+         if (nativeAutofillProvider != 0) {
+-            AutofillProviderJni.get().onAcceptDataListSuggestion(nativeAutofillProvider, value);
++            nativeBindings().onAcceptDataListSuggestion(nativeAutofillProvider, value);
+         }
+     }
+ 
+     private void setAnchorViewRect(long nativeAutofillProvider, View anchorView, RectF rect) {
+         if (nativeAutofillProvider != 0) {
+-            AutofillProviderJni.get()
++            nativeBindings()
+                     .setAnchorViewRect(
+                             nativeAutofillProvider,
+                             anchorView,
+diff --git a/components/bookmarks/common/BUILD.gn b/components/bookmarks/common/BUILD.gn
+index 4f8289fa2c6fba71d4d1013e598b16187761c5c2..6d5f3fa3b3bc477b764107e976a9e7b868e9c098 100644
+--- a/components/bookmarks/common/BUILD.gn
++++ b/components/bookmarks/common/BUILD.gn
+@@ -2,6 +2,10 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++source_set("pref_names") {
++  sources = [ "bookmark_pref_names.h" ]
++}
++
+ static_library("common") {
+   sources = [
+     "bookmark_bar_visibility_state.h",
+@@ -11,13 +15,13 @@ static_library("common") {
+     "bookmark_features.h",
+     "bookmark_metrics.cc",
+     "bookmark_metrics.h",
+-    "bookmark_pref_names.h",
+     "storage_file_encryption_type.h",
+     "url_load_stats.cc",
+     "url_load_stats.h",
+     "user_folder_load_stats.h",
+   ]
+ 
++  public_deps = [ ":pref_names" ]
+   deps = [ "//base" ]
+   if (is_android) {
+     deps += [ "//components/bookmarks/common/android" ]
+diff --git a/components/bookmarks/common/bookmark_pref_names.h b/components/bookmarks/common/bookmark_pref_names.h
+index 2326a33ba501e2e2ada5d7d89fdab1eb7cad3626..2a92f646a9c320418257acb0ee3dde21bcc71d90 100644
+--- a/components/bookmarks/common/bookmark_pref_names.h
++++ b/components/bookmarks/common/bookmark_pref_names.h
+@@ -16,6 +16,7 @@ inline constexpr char kEditBookmarksEnabled[] = "bookmarks.editing_enabled";
+ // list item is a dictionary containing a "name" and an "url" entry, detailing
+ // the bookmark name and target URL respectively.
+ inline constexpr char kManagedBookmarks[] = "bookmarks.managed_bookmarks";
++inline constexpr char kPartnerBookmarkMappings[] = "partnerbookmarks.mappings";
+ // String which specifies the Managed Bookmarks folder name
+ inline constexpr char kManagedBookmarksFolderName[] =
+     "bookmarks.managed_bookmarks_folder_name";
+diff --git a/components/collaboration/internal/BUILD.gn b/components/collaboration/internal/BUILD.gn
+index bc5f35d38402c0afe6fcfbd4d1ca63dee9e781b6..0978f2c055f337d5415a1076d0613447cff4a874 100644
+--- a/components/collaboration/internal/BUILD.gn
++++ b/components/collaboration/internal/BUILD.gn
+@@ -5,6 +5,7 @@
+ if (is_android) {
+   import("//build/config/android/config.gni")
+   import("//build/config/android/rules.gni")
++  import("//build/config/android/vium.gni")
+   import("//third_party/jni_zero/jni_zero.gni")
+ }
+ 
+@@ -302,9 +303,9 @@ if (is_android) {
+     ]
+   }
+ 
+-  android_library("core_java") {
++  vium_android_library("core_java") {
+     visibility = [ ":*" ]
+-    srcjar_deps = [ ":core_jni_headers" ]
++    srcjar_deps = []
+     sources = [ "android/java/src/org/chromium/components/collaboration/CollaborationServiceImpl.java" ]
+ 
+     deps = [
+@@ -316,11 +317,17 @@ if (is_android) {
+       "//third_party/jni_zero:jni_zero_java",
+       "//url:url_java",
+     ]
++    if (!vium_webview_apk) {
++      chromium_bindings = [
++        "org.chromium.components.collaboration.CollaborationServiceImpl",
++      ]
++      srcjar_deps += [ ":core_jni_headers" ]
++    }
+   }
+ 
+-  android_library("comments_java") {
++  vium_android_library("comments_java") {
+     visibility = [ ":*" ]
+-    srcjar_deps = [ ":comments_jni_headers" ]
++    srcjar_deps = []
+     sources = [ "android/java/src/org/chromium/components/collaboration/comments/CommentsServiceBridge.java" ]
+ 
+     deps = [
+@@ -331,11 +338,17 @@ if (is_android) {
+       "//third_party/jni_zero:jni_zero_java",
+       "//url:url_java",
+     ]
++    if (!vium_webview_apk) {
++      chromium_bindings = [
++        "org.chromium.components.collaboration.comments.CommentsServiceBridge",
++      ]
++      srcjar_deps += [ ":comments_jni_headers" ]
++    }
+   }
+ 
+-  android_library("messaging_java") {
++  vium_android_library("messaging_java") {
+     visibility = [ ":*" ]
+-    srcjar_deps = [ ":messaging_jni_headers" ]
++    srcjar_deps = []
+     sources = [
+       "android/java/src/org/chromium/components/collaboration/messaging/MessagingBackendServiceBridge.java",
+       "android/java/src/org/chromium/components/collaboration/messaging/bridge/ConversionUtils.java",
+@@ -351,6 +364,12 @@ if (is_android) {
+       "//third_party/androidx:androidx_annotation_annotation_java",
+       "//third_party/jni_zero:jni_zero_java",
+     ]
++    if (!vium_webview_apk) {
++      chromium_bindings = [
++        "org.chromium.components.collaboration.messaging.MessagingBackendServiceBridge",
++      ]
++      srcjar_deps += [ ":messaging_jni_headers" ]
++    }
+   }
+ 
+   android_library("comments_native_java_unittests_java") {
+diff --git a/components/collaboration/internal/android/java/src/org/chromium/components/collaboration/CollaborationServiceImpl.java b/components/collaboration/internal/android/java/src/org/chromium/components/collaboration/CollaborationServiceImpl.java
+index 847e359d51f84f5503aae2aa9f8bf0c0f1d52cca..4c2b1dfa8b9f6c8e02798d3dc30b2b316f5de3af 100644
+--- a/components/collaboration/internal/android/java/src/org/chromium/components/collaboration/CollaborationServiceImpl.java
++++ b/components/collaboration/internal/android/java/src/org/chromium/components/collaboration/CollaborationServiceImpl.java
+@@ -11,6 +11,7 @@ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.Callback;
+ import org.chromium.base.ObserverList;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.data_sharing.GroupData;
+@@ -19,6 +20,8 @@ import org.chromium.components.tab_group_sync.EitherId.EitherGroupId;
+ import org.chromium.components.tab_group_sync.LocalTabGroupId;
+ import org.chromium.url.GURL;
+ 
++import java.util.Objects;
++
+ /**
+  * Java side of the JNI bridge between CollaborationServiceImpl in Java and C++. All method calls
+  * are delegated to the native C++ class.
+@@ -26,6 +29,16 @@ import org.chromium.url.GURL;
+ @JNINamespace("collaboration")
+ @NullMarked
+ public class CollaborationServiceImpl implements CollaborationService {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     private final ObserverList<CollaborationService.Observer> mObservers = new ObserverList<>();
+     private long mNativePtr;
+ 
+@@ -40,12 +53,12 @@ public class CollaborationServiceImpl implements CollaborationService {
+ 
+     @Override
+     public boolean isEmptyService() {
+-        return CollaborationServiceImplJni.get().isEmptyService(mNativePtr);
++        return nativeBindings().isEmptyService(mNativePtr);
+     }
+ 
+     @Override
+     public void startJoinFlow(CollaborationControllerDelegate delegate, GURL url) {
+-        CollaborationServiceImplJni.get().startJoinFlow(mNativePtr, delegate.getNativePtr(), url);
++        nativeBindings().startJoinFlow(mNativePtr, delegate.getNativePtr(), url);
+     }
+ 
+     @Override
+@@ -61,7 +74,7 @@ public class CollaborationServiceImpl implements CollaborationService {
+             localId = eitherId.getLocalId();
+         }
+ 
+-        CollaborationServiceImplJni.get()
++        nativeBindings()
+                 .startShareOrManageFlow(
+                         mNativePtr, delegate.getNativePtr(), syncId, localId, entry);
+     }
+@@ -79,35 +92,35 @@ public class CollaborationServiceImpl implements CollaborationService {
+             localId = eitherId.getLocalId();
+         }
+ 
+-        CollaborationServiceImplJni.get()
++        nativeBindings()
+                 .startLeaveOrDeleteFlow(
+                         mNativePtr, delegate.getNativePtr(), syncId, localId, entry);
+     }
+ 
+     @Override
+     public ServiceStatus getServiceStatus() {
+-        return CollaborationServiceImplJni.get().getServiceStatus(mNativePtr);
++        return nativeBindings().getServiceStatus(mNativePtr);
+     }
+ 
+     @Override
+     public @MemberRole int getCurrentUserRoleForGroup(@Nullable String collaborationId) {
+-        return CollaborationServiceImplJni.get()
++        return nativeBindings()
+                 .getCurrentUserRoleForGroup(mNativePtr, collaborationId);
+     }
+ 
+     @Override
+     public GroupData getGroupData(@Nullable String collaborationId) {
+-        return CollaborationServiceImplJni.get().getGroupData(mNativePtr, collaborationId);
++        return nativeBindings().getGroupData(mNativePtr, collaborationId);
+     }
+ 
+     @Override
+     public void leaveGroup(String groupId, Callback<Boolean> callback) {
+-        CollaborationServiceImplJni.get().leaveGroup(mNativePtr, groupId, callback);
++        nativeBindings().leaveGroup(mNativePtr, groupId, callback);
+     }
+ 
+     @Override
+     public void deleteGroup(String groupId, Callback<Boolean> callback) {
+-        CollaborationServiceImplJni.get().deleteGroup(mNativePtr, groupId, callback);
++        nativeBindings().deleteGroup(mNativePtr, groupId, callback);
+     }
+ 
+     @Override
+diff --git a/components/collaboration/internal/android/java/src/org/chromium/components/collaboration/comments/CommentsServiceBridge.java b/components/collaboration/internal/android/java/src/org/chromium/components/collaboration/comments/CommentsServiceBridge.java
+index e94eea5f6954f5d5fa62b416c5ce4aa4bfac3cc6..cb98abda7cb5a3e20dc62c508a16c561f15dffd5 100644
+--- a/components/collaboration/internal/android/java/src/org/chromium/components/collaboration/comments/CommentsServiceBridge.java
++++ b/components/collaboration/internal/android/java/src/org/chromium/components/collaboration/comments/CommentsServiceBridge.java
+@@ -10,16 +10,28 @@ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.Callback;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.url.GURL;
+ 
++import java.util.Objects;
+ import java.util.UUID;
+ 
+ /** Implementation of {@link CommentsService} that connects to the native counterpart. */
+ @JNINamespace("collaboration::comments::android")
+ @NullMarked
+ /*package*/ class CommentsServiceBridge implements CommentsService {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+ 
+     private long mNativeCommentsServiceBridge;
+ 
+@@ -39,12 +51,12 @@ import java.util.UUID;
+ 
+     @Override
+     public boolean isInitialized() {
+-        return CommentsServiceBridgeJni.get().isInitialized(mNativeCommentsServiceBridge);
++        return nativeBindings().isInitialized(mNativeCommentsServiceBridge);
+     }
+ 
+     @Override
+     public boolean isEmptyService() {
+-        return CommentsServiceBridgeJni.get().isEmptyService(mNativeCommentsServiceBridge);
++        return nativeBindings().isEmptyService(mNativeCommentsServiceBridge);
+     }
+ 
+     @Override
+@@ -54,7 +66,7 @@ import java.util.UUID;
+             String content,
+             @Nullable UUID parentCommentId,
+             Callback<Boolean> successCallback) {
+-        return CommentsServiceBridgeJni.get()
++        return nativeBindings()
+                 .addComment(
+                         mNativeCommentsServiceBridge,
+                         collaborationId,
+@@ -66,13 +78,13 @@ import java.util.UUID;
+ 
+     @Override
+     public void editComment(UUID commentId, String newContent, Callback<Boolean> successCallback) {
+-        CommentsServiceBridgeJni.get()
++        nativeBindings()
+                 .editComment(mNativeCommentsServiceBridge, commentId, newContent, successCallback);
+     }
+ 
+     @Override
+     public void deleteComment(UUID commentId, Callback<Boolean> successCallback) {
+-        CommentsServiceBridgeJni.get()
++        nativeBindings()
+                 .deleteComment(mNativeCommentsServiceBridge, commentId, successCallback);
+     }
+ 
+@@ -81,7 +93,7 @@ import java.util.UUID;
+             CommentsService.FilterCriteria filterCriteria,
+             CommentsService.PaginationCriteria paginationCriteria,
+             Callback<CommentsService.QueryResult> callback) {
+-        CommentsServiceBridgeJni.get()
++        nativeBindings()
+                 .queryComments(
+                         mNativeCommentsServiceBridge, filterCriteria, paginationCriteria, callback);
+     }
+@@ -90,13 +102,13 @@ import java.util.UUID;
+     public void addObserver(
+             CommentsService.CommentsObserver observer,
+             CommentsService.FilterCriteria filterCriteria) {
+-        CommentsServiceBridgeJni.get()
++        nativeBindings()
+                 .addObserver(mNativeCommentsServiceBridge, observer, filterCriteria);
+     }
+ 
+     @Override
+     public void removeObserver(CommentsService.CommentsObserver observer) {
+-        CommentsServiceBridgeJni.get().removeObserver(mNativeCommentsServiceBridge, observer);
++        nativeBindings().removeObserver(mNativeCommentsServiceBridge, observer);
+     }
+ 
+     @NativeMethods
+diff --git a/components/collaboration/internal/android/java/src/org/chromium/components/collaboration/messaging/MessagingBackendServiceBridge.java b/components/collaboration/internal/android/java/src/org/chromium/components/collaboration/messaging/MessagingBackendServiceBridge.java
+index 1a4ab7f465d9f597b99dfca96228f47f4a8978ca..160cb1b4b16183bbaf1d17a0d2f18ea010df7f4b 100644
+--- a/components/collaboration/internal/android/java/src/org/chromium/components/collaboration/messaging/MessagingBackendServiceBridge.java
++++ b/components/collaboration/internal/android/java/src/org/chromium/components/collaboration/messaging/MessagingBackendServiceBridge.java
+@@ -10,6 +10,7 @@ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.ObserverList;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.tab_group_sync.EitherId;
+@@ -20,12 +21,23 @@ import org.chromium.components.tab_group_sync.LocalTabGroupId;
+ import java.util.ArrayList;
+ import java.util.Collections;
+ import java.util.List;
++import java.util.Objects;
+ import java.util.Set;
+ 
+ /** Implementation of {@link MessagingBackendService} that connects to the native counterpart. */
+ @JNINamespace("collaboration::messaging::android")
+ @NullMarked
+ /*package*/ class MessagingBackendServiceBridge implements MessagingBackendService {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     private static @Nullable String getSyncId(@Nullable EitherId id) {
+         if (id == null || !id.isSyncId()) {
+             return null;
+@@ -61,7 +73,7 @@ import java.util.Set;
+ 
+     @Override
+     public boolean isInitialized() {
+-        return MessagingBackendServiceBridgeJni.get()
++        return nativeBindings()
+                 .isInitialized(mNativeMessagingBackendServiceBridge);
+     }
+ 
+@@ -80,7 +92,7 @@ import java.util.Set;
+         }
+         String syncTabId = getSyncId(tabId);
+ 
+-        return MessagingBackendServiceBridgeJni.get()
++        return nativeBindings()
+                 .getMessagesForTab(
+                         mNativeMessagingBackendServiceBridge, localTabId, syncTabId, type);
+     }
+@@ -100,7 +112,7 @@ import java.util.Set;
+         }
+         String syncGroupId = getSyncId(groupId);
+ 
+-        return MessagingBackendServiceBridgeJni.get()
++        return nativeBindings()
+                 .getMessagesForGroup(
+                         mNativeMessagingBackendServiceBridge, localGroupId, syncGroupId, type);
+     }
+@@ -111,7 +123,7 @@ import java.util.Set;
+             return Collections.emptyList();
+         }
+ 
+-        return MessagingBackendServiceBridgeJni.get()
++        return nativeBindings()
+                 .getMessages(mNativeMessagingBackendServiceBridge, type);
+     }
+ 
+@@ -121,7 +133,7 @@ import java.util.Set;
+             return new ArrayList<>();
+         }
+ 
+-        return MessagingBackendServiceBridgeJni.get()
++        return nativeBindings()
+                 .getActivityLog(mNativeMessagingBackendServiceBridge, params.collaborationId);
+     }
+ 
+@@ -131,14 +143,14 @@ import java.util.Set;
+             return;
+         }
+ 
+-        MessagingBackendServiceBridgeJni.get()
++        nativeBindings()
+                 .clearDirtyTabMessagesForGroup(
+                         mNativeMessagingBackendServiceBridge, collaborationId);
+     }
+ 
+     @Override
+     public void clearPersistentMessage(String messageId, @PersistentNotificationType int type) {
+-        MessagingBackendServiceBridgeJni.get()
++        nativeBindings()
+                 .clearPersistentMessage(mNativeMessagingBackendServiceBridge, messageId, type);
+     }
+ 
+@@ -176,7 +188,7 @@ import java.util.Set;
+     @CalledByNative
+     private void displayInstantaneousMessage(InstantMessage message, long nativeCallback) {
+         if (mInstantMessageDelegate == null) {
+-            MessagingBackendServiceBridgeJni.get()
++            nativeBindings()
+                     .runInstantaneousMessageSuccessCallback(
+                             mNativeMessagingBackendServiceBridge, nativeCallback, false);
+             return;
+@@ -186,7 +198,7 @@ import java.util.Set;
+                 message,
+                 (Boolean success) -> {
+                     assert success != null;
+-                    MessagingBackendServiceBridgeJni.get()
++                    nativeBindings()
+                             .runInstantaneousMessageSuccessCallback(
+                                     mNativeMessagingBackendServiceBridge, nativeCallback, success);
+                 });
+diff --git a/components/commerce/core/android/BUILD.gn b/components/commerce/core/android/BUILD.gn
+index eeaa884c7c7b7a82f751e3a99a76990a9e56004a..620d8a19c59d92aa7cc6d50e6c9e38d9417056db 100644
+--- a/components/commerce/core/android/BUILD.gn
++++ b/components/commerce/core/android/BUILD.gn
+@@ -3,17 +3,22 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+ generate_jni("core_jni") {
+   sources = [
+-    "java/src/org/chromium/components/commerce/core/CommerceFeatureUtils.java",
+     "java/src/org/chromium/components/commerce/core/DiscountInfo.java",
+-    "java/src/org/chromium/components/commerce/core/ShoppingService.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/components/commerce/core/CommerceFeatureUtils.java",
++      "java/src/org/chromium/components/commerce/core/ShoppingService.java",
++    ]
++  }
+ }
+ 
+-android_library("core_java") {
++vium_android_library("core_java") {
+   sources = [
+     "java/src/org/chromium/components/commerce/core/CommerceFeatureUtils.java",
+     "java/src/org/chromium/components/commerce/core/CommerceSubscription.java",
+@@ -34,6 +39,10 @@ android_library("core_java") {
+     ":core_jni",
+     ":java_enum_srcjar",
+   ]
++  chromium_bindings = [
++    "org.chromium.components.commerce.core.CommerceFeatureUtils",
++    "org.chromium.components.commerce.core.ShoppingService",
++  ]
+ }
+ 
+ java_cpp_enum("java_enum_srcjar") {
+diff --git a/components/commerce/core/android/java/src/org/chromium/components/commerce/core/CommerceFeatureUtils.java b/components/commerce/core/android/java/src/org/chromium/components/commerce/core/CommerceFeatureUtils.java
+index fec78553fae6ef717368c1a764d8f2979494371e..246a2d1fc12d01bc5c57e4b89a3e181977e9fdd3 100644
+--- a/components/commerce/core/android/java/src/org/chromium/components/commerce/core/CommerceFeatureUtils.java
++++ b/components/commerce/core/android/java/src/org/chromium/components/commerce/core/CommerceFeatureUtils.java
+@@ -9,32 +9,45 @@ import androidx.annotation.VisibleForTesting;
+ import org.jni_zero.JNINamespace;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.Contract;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ 
++import java.util.Objects;
++
+ /** This class is the java version of the commerce component's feature_utils. */
+ @JNINamespace("commerce")
+ @NullMarked
+ public class CommerceFeatureUtils {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     @Contract("null -> false")
+     public static boolean isShoppingListEligible(@Nullable ShoppingService shoppingService) {
+         return shoppingService != null
+-                && CommerceFeatureUtilsJni.get()
++                && nativeBindings()
+                         .isShoppingListEligible(shoppingService.getNativePtr());
+     }
+ 
+     @Contract("null -> false")
+     public static boolean isDiscountInfoApiEnabled(@Nullable ShoppingService shoppingService) {
+         return shoppingService != null
+-                && CommerceFeatureUtilsJni.get()
++                && nativeBindings()
+                         .isDiscountInfoApiEnabled(shoppingService.getNativePtr());
+     }
+ 
+     @Contract("null -> false")
+     public static boolean isPriceAnnotationsEnabled(@Nullable ShoppingService shoppingService) {
+         return shoppingService != null
+-                && CommerceFeatureUtilsJni.get()
++                && nativeBindings()
+                         .isPriceAnnotationsEnabled(shoppingService.getNativePtr());
+     }
+ 
+diff --git a/components/commerce/core/android/java/src/org/chromium/components/commerce/core/ShoppingService.java b/components/commerce/core/android/java/src/org/chromium/components/commerce/core/ShoppingService.java
+index 7eecf2e21181d0fbb0874045708f3e2a89c0cf0e..d1411597df4b19ca3b4ec741a98bc83ea1a42312 100644
+--- a/components/commerce/core/android/java/src/org/chromium/components/commerce/core/ShoppingService.java
++++ b/components/commerce/core/android/java/src/org/chromium/components/commerce/core/ShoppingService.java
+@@ -13,6 +13,7 @@ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.Callback;
+ import org.chromium.base.ObserverList;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.bookmarks.BookmarkId;
+@@ -21,11 +22,22 @@ import org.chromium.url.GURL;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
++import java.util.Objects;
+ 
+ /** A central hub for accessing shopping and product information. */
+ @JNINamespace("commerce")
+ @NullMarked
+ public class ShoppingService {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     /** A data container for product info provided by the shopping service. */
+     public static final class ProductInfo {
+         public final String title;
+@@ -196,7 +208,7 @@ public class ShoppingService {
+             return;
+         }
+ 
+-        ShoppingServiceJni.get().getProductInfoForUrl(mNativeShoppingServiceAndroid, url, callback);
++        nativeBindings().getProductInfoForUrl(mNativeShoppingServiceAndroid, url, callback);
+     }
+ 
+     /**
+@@ -208,7 +220,7 @@ public class ShoppingService {
+     public @Nullable ProductInfo getAvailableProductInfoForUrl(GURL url) {
+         if (mNativeShoppingServiceAndroid == 0) return null;
+ 
+-        return ShoppingServiceJni.get()
++        return nativeBindings()
+                 .getAvailableProductInfoForUrl(mNativeShoppingServiceAndroid, url);
+     }
+ 
+@@ -224,7 +236,7 @@ public class ShoppingService {
+             return;
+         }
+ 
+-        ShoppingServiceJni.get()
++        nativeBindings()
+                 .getMerchantInfoForUrl(mNativeShoppingServiceAndroid, url, callback);
+     }
+ 
+@@ -241,7 +253,7 @@ public class ShoppingService {
+             return;
+         }
+ 
+-        ShoppingServiceJni.get()
++        nativeBindings()
+                 .getPriceInsightsInfoForUrl(mNativeShoppingServiceAndroid, url, callback);
+     }
+ 
+@@ -257,7 +269,7 @@ public class ShoppingService {
+             return;
+         }
+ 
+-        ShoppingServiceJni.get()
++        nativeBindings()
+                 .getDiscountInfoForUrl(mNativeShoppingServiceAndroid, url, callback);
+     }
+ 
+@@ -273,7 +285,7 @@ public class ShoppingService {
+             return;
+         }
+ 
+-        ShoppingServiceJni.get()
++        nativeBindings()
+                 .getAvailableDiscountInfoForUrl(mNativeShoppingServiceAndroid, url, callback);
+     }
+ 
+@@ -286,14 +298,14 @@ public class ShoppingService {
+     public void fetchPriceEmailPref() {
+         if (mNativeShoppingServiceAndroid == 0) return;
+ 
+-        ShoppingServiceJni.get().fetchPriceEmailPref(mNativeShoppingServiceAndroid);
++        nativeBindings().fetchPriceEmailPref(mNativeShoppingServiceAndroid);
+     }
+ 
+     /** Schedules updates for all products that the user has saved in the bookmarks system. */
+     public void scheduleSavedProductUpdate() {
+         if (mNativeShoppingServiceAndroid == 0) return;
+ 
+-        ShoppingServiceJni.get().scheduleSavedProductUpdate(mNativeShoppingServiceAndroid);
++        nativeBindings().scheduleSavedProductUpdate(mNativeShoppingServiceAndroid);
+     }
+ 
+     /** Create new subscriptions in batch. */
+@@ -304,7 +316,7 @@ public class ShoppingService {
+         }
+ 
+         assert sub.userSeenOffer != null;
+-        ShoppingServiceJni.get()
++        nativeBindings()
+                 .subscribe(
+                         mNativeShoppingServiceAndroid,
+                         sub.type,
+@@ -325,7 +337,7 @@ public class ShoppingService {
+             return;
+         }
+ 
+-        ShoppingServiceJni.get()
++        nativeBindings()
+                 .unsubscribe(
+                         mNativeShoppingServiceAndroid,
+                         sub.type,
+@@ -346,7 +358,7 @@ public class ShoppingService {
+             return;
+         }
+ 
+-        ShoppingServiceJni.get()
++        nativeBindings()
+                 .isSubscribed(
+                         mNativeShoppingServiceAndroid,
+                         sub.type,
+@@ -365,7 +377,7 @@ public class ShoppingService {
+     public boolean isSubscribedFromCache(CommerceSubscription sub) {
+         if (mNativeShoppingServiceAndroid == 0) return false;
+ 
+-        return ShoppingServiceJni.get()
++        return nativeBindings()
+                 .isSubscribedFromCache(
+                         mNativeShoppingServiceAndroid,
+                         sub.type,
+@@ -387,7 +399,7 @@ public class ShoppingService {
+             callback.onResult(new ArrayList<>());
+             return;
+         }
+-        ShoppingServiceJni.get()
++        nativeBindings()
+                 .getAllPriceTrackedBookmarks(mNativeShoppingServiceAndroid, callback);
+     }
+ 
+@@ -407,7 +419,7 @@ public class ShoppingService {
+     public boolean isMerchantViewerEnabled() {
+         if (mNativeShoppingServiceAndroid == 0) return false;
+ 
+-        return ShoppingServiceJni.get().isMerchantViewerEnabled(mNativeShoppingServiceAndroid);
++        return nativeBindings().isMerchantViewerEnabled(mNativeShoppingServiceAndroid);
+     }
+ 
+     // This is a feature check for the "price insights", which will return true
+@@ -416,7 +428,7 @@ public class ShoppingService {
+     public boolean isPriceInsightsEligible() {
+         if (mNativeShoppingServiceAndroid == 0) return false;
+ 
+-        return ShoppingServiceJni.get().isPriceInsightsEligible(mNativeShoppingServiceAndroid);
++        return nativeBindings().isPriceInsightsEligible(mNativeShoppingServiceAndroid);
+     }
+ 
+     // This is a feature check for the "discounts on navigation", which will return true
+@@ -425,7 +437,7 @@ public class ShoppingService {
+     public boolean isDiscountEligibleToShowOnNavigation() {
+         if (mNativeShoppingServiceAndroid == 0) return false;
+ 
+-        return ShoppingServiceJni.get()
++        return nativeBindings()
+                 .isDiscountEligibleToShowOnNavigation(mNativeShoppingServiceAndroid);
+     }
+ 
+diff --git a/components/content_capture/android/BUILD.gn b/components/content_capture/android/BUILD.gn
+index 7403e9fce5831490aba4c1ddc05df078822faf52..76468e64f855d7eb066cd326ed3830f6696246f6 100644
+--- a/components/content_capture/android/BUILD.gn
++++ b/components/content_capture/android/BUILD.gn
+@@ -3,24 +3,39 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ import("//third_party/protobuf/proto_library.gni")
+ 
+ source_set("android") {
+   sources = [
+-    "content_capture_features_android.cc",
+     "onscreen_content_provider_android.cc",
+     "onscreen_content_provider_android.h",
+   ]
+   deps = [
++    ":features",
+     ":jni_headers",
+     "//components/content_capture/browser",
+     "//third_party/re2",
+   ]
+ }
+ 
+-android_library("java") {
++source_set("features") {
++  sources = [ "content_capture_features_android.cc" ]
+   deps = [
++    ":features_jni",
++    "//base",
++    "//components/content_capture/common",
++  ]
++}
++
++generate_jni("features_jni") {
++  sources = [ "java/src/org/chromium/components/content_capture/ContentCaptureFeatures.java" ]
++}
++
++vium_android_library("java") {
++  deps = [
++    ":features_jni_java",
+     "//base:base_java",
+     "//base:tristate_java",
+     "//build/android:build_java",
+@@ -56,13 +71,19 @@ android_library("java") {
+     "java/src/org/chromium/components/content_capture/TitleUpdateTask.java",
+     "java/src/org/chromium/components/content_capture/UrlAllowlist.java",
+   ]
++  chromium_bindings = [
++    "org.chromium.components.content_capture.OnscreenContentProvider",
++  ]
+ }
+ 
+ generate_jni("jni_headers") {
+   sources = [
+     "java/src/org/chromium/components/content_capture/ContentCaptureData.java",
+-    "java/src/org/chromium/components/content_capture/ContentCaptureFeatures.java",
+     "java/src/org/chromium/components/content_capture/ContentCaptureFrame.java",
+-    "java/src/org/chromium/components/content_capture/OnscreenContentProvider.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/components/content_capture/OnscreenContentProvider.java",
++    ]
++  }
+ }
+diff --git a/components/content_capture/android/content_capture_features_android.cc b/components/content_capture/android/content_capture_features_android.cc
+index 2250c6fcca54a8e3bfef24163fbfc990e5f109e2..c5e450df77c1d9d246c3e0c226723df23ed927f7 100644
+--- a/components/content_capture/android/content_capture_features_android.cc
++++ b/components/content_capture/android/content_capture_features_android.cc
+@@ -5,7 +5,7 @@
+ #include "components/content_capture/common/content_capture_features.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "components/content_capture/android/jni_headers/ContentCaptureFeatures_jni.h"
++#include "components/content_capture/android/features_jni/ContentCaptureFeatures_jni.h"
+ 
+ static bool JNI_ContentCaptureFeatures_IsEnabled(JNIEnv* env) {
+   return content_capture::features::IsContentCaptureEnabled();
+diff --git a/components/content_capture/android/java/src/org/chromium/components/content_capture/OnscreenContentProvider.java b/components/content_capture/android/java/src/org/chromium/components/content_capture/OnscreenContentProvider.java
+index bb10cb14fcd468501024c5c4aa5a9b5b0c2712ca..f4a82c73209f038e53abdf0f0e1a20f73537336e 100644
+--- a/components/content_capture/android/java/src/org/chromium/components/content_capture/OnscreenContentProvider.java
++++ b/components/content_capture/android/java/src/org/chromium/components/content_capture/OnscreenContentProvider.java
+@@ -23,6 +23,7 @@ import org.jni_zero.JniUniquePtr;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.Log;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.content_capture.ContentCaptureMetadataProto.ContentCaptureMetadata;
+@@ -33,11 +34,22 @@ import java.lang.ref.WeakReference;
+ import java.util.ArrayList;
+ import java.util.Arrays;
+ import java.util.List;
++import java.util.Objects;
+ 
+ /** This class receives captured content from native and forwards to ContentCaptureConsumer. */
+ @JNINamespace("content_capture")
+ @NullMarked
+ public class OnscreenContentProvider {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     @JniType("::content_capture::OnscreenContentProviderAndroid")
+     @VisibleForTesting(otherwise = VisibleForTesting.PACKAGE_PRIVATE)
+     public interface NativeOnscreenContentProviderAndroid extends JniTypeToken {}
+@@ -89,7 +101,7 @@ public class OnscreenContentProvider {
+         WebContents webContents = mWebContents.get();
+         if (webContents != null) {
+             mNativeOnscreenContentProviderAndroid =
+-                    OnscreenContentProviderJni.get().init(this, webContents);
++                    nativeBindings().init(this, webContents);
+         }
+     }
+ 
+@@ -106,7 +118,7 @@ public class OnscreenContentProvider {
+     public void onWebContentsChanged(WebContents current) {
+         mWebContents = new WeakReference<>(current);
+         if (mNativeOnscreenContentProviderAndroid != null) {
+-            OnscreenContentProviderJni.get()
++            nativeBindings()
+                     .onWebContentsChanged(
+                             assumeNonNull(mNativeOnscreenContentProviderAndroid), current);
+         }
+diff --git a/components/content_relationship_verification/android/BUILD.gn b/components/content_relationship_verification/android/BUILD.gn
+index 4cdb903023aefadd7e17ae8d15850f0f652e4d71..1b634c80325425dc6cc4d811f8239fe50c632dc2 100644
+--- a/components/content_relationship_verification/android/BUILD.gn
++++ b/components/content_relationship_verification/android/BUILD.gn
+@@ -3,10 +3,11 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+-android_library("java") {
+-  srcjar_deps = [ ":jni_headers" ]
++vium_android_library("java") {
++  srcjar_deps = []
+   sources = [
+     "java/src/org/chromium/components/content_relationship_verification/OriginVerificationScheduler.java",
+     "java/src/org/chromium/components/content_relationship_verification/OriginVerifier.java",
+@@ -24,6 +25,16 @@ android_library("java") {
+     "//third_party/androidx:androidx_annotation_annotation_java",
+     "//third_party/jni_zero:jni_zero_java",
+   ]
++  if (!vium_webview_apk) {
++    chromium_bindings = [
++      "org.chromium.components.content_relationship_verification.OriginVerifier",
++    ]
++    srcjar_deps += [ ":jni_headers" ]
++  }
++  if (vium_webview_apk) {
++    sources += [ "java/src/org/chromium/components/content_relationship_verification/LocalDigitalAssetLinksVerifier.java" ]
++    deps += [ "//net/android:net_java" ]
++  }
+ }
+ 
+ robolectric_library("junit_test_support") {
+diff --git a/components/content_relationship_verification/android/java/src/org/chromium/components/content_relationship_verification/OriginVerifier.java b/components/content_relationship_verification/android/java/src/org/chromium/components/content_relationship_verification/OriginVerifier.java
+index c7ac367c8fbd5ed64bff94d871e4905a1017629b..a26e443954753c89d8662c70f4d4ae2ae4a44b8a 100644
+--- a/components/content_relationship_verification/android/java/src/org/chromium/components/content_relationship_verification/OriginVerifier.java
++++ b/components/content_relationship_verification/android/java/src/org/chromium/components/content_relationship_verification/OriginVerifier.java
+@@ -23,6 +23,7 @@ import org.jni_zero.NativeMethods;
+ import org.chromium.base.IntentUtils;
+ import org.chromium.base.Log;
+ import org.chromium.base.PackageUtils;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.StrictModeContext;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.base.TriState;
+@@ -43,6 +44,7 @@ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Locale;
+ import java.util.Map;
++import java.util.Objects;
+ import java.util.Set;
+ 
+ /**
+@@ -59,6 +61,25 @@ import java.util.Set;
+  */
+ @NullMarked
+ public abstract class OriginVerifier {
++    public interface LocalVerifier {
++        void verify(Origin origin, String packageName, List<String> fingerprints, String relation,
++                org.chromium.base.Callback<Integer> callback);
++    }
++
++    private static final class LocalVerifierHolder {
++        static final @Nullable LocalVerifier INSTANCE = ServiceLoaderUtil.maybeCreate(LocalVerifier.class);
++    }
++
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     private static final String TAG = "OriginVerifier";
+ 
+     public static final String USE_AS_ORIGIN = "delegate_permission/common.use_as_origin";
+@@ -199,7 +220,7 @@ public abstract class OriginVerifier {
+      * receiving the results of the validation.
+      */
+     public void validate(Origin origin) {
+-        assert mNativeOriginVerifier != null
++        assert mNativeOriginVerifier != null || LocalVerifierHolder.INSTANCE != null
+                 : "Either provide a browserContextHandle to "
+                         + "OriginVerifier#ctor or call initNativeOriginVerifier.";
+ 
+@@ -242,11 +263,18 @@ public abstract class OriginVerifier {
+                         ? null
+                         : mSignatureFingerprints.toArray(new String[0]);
+ 
++        var localVerifier = LocalVerifierHolder.INSTANCE;
++        if (localVerifier != null && mPackageName != null && mSignatureFingerprints != null
++                && !mSignatureFingerprints.isEmpty()) {
++            localVerifier.verify(origin, mPackageName, mSignatureFingerprints, mRelation,
++                    result -> onOriginVerificationResult(origin.toString(), result));
++            return;
++        }
+         JniUniquePtr<NativeOriginVerifier> nativeVerifier = mNativeOriginVerifier;
+         boolean requestSent =
+                 mPackageName != null
+                         && nativeVerifier != null
+-                        && OriginVerifierJni.get()
++                        && nativeBindings()
+                                 .verifyOrigin(
+                                         nativeVerifier,
+                                         mPackageName,
+@@ -270,7 +298,7 @@ public abstract class OriginVerifier {
+         mNativeOriginVerifier = null;
+     }
+ 
+-    /** Called asynchronously by OriginVerifierJni.get().verifyOrigin. */
++    /** Called asynchronously by nativeBindings().verifyOrigin. */
+     @VisibleForTesting
+     @CalledByNative
+     public void onOriginVerificationResult(String originAsString, int result) {
+@@ -366,7 +394,7 @@ public abstract class OriginVerifier {
+ 
+     /** Initialization of the native OriginVerifier. */
+     protected void initNativeOriginVerifier(BrowserContextHandle browserContextHandle) {
+-        setNativeOriginVerifier(OriginVerifierJni.get().init(this, browserContextHandle));
++        if (NativeBindings.INSTANCE != null) setNativeOriginVerifier(nativeBindings().init(this, browserContextHandle));
+     }
+ 
+     @VisibleForTesting(otherwise = VisibleForTesting.PROTECTED)
+diff --git a/components/content_settings/android/BUILD.gn b/components/content_settings/android/BUILD.gn
+index 6a319fe42100a00bcedf0f4c4306fb38f2b848be..cc90adb485b6f89d53e36a58508e5fb1a229aa7e 100644
+--- a/components/content_settings/android/BUILD.gn
++++ b/components/content_settings/android/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+ generate_jni("content_settings_jni_headers") {
+@@ -13,7 +14,6 @@ generate_jni("content_settings_jni_headers") {
+ }
+ 
+ android_library("java") {
+-  srcjar_deps = [ ":content_settings_jni_headers" ]
+   sources = [
+     "java/src/org/chromium/components/content_settings/ContentSettingsObserver.java",
+     "java/src/org/chromium/components/content_settings/CookieControlsBridge.java",
+@@ -21,12 +21,20 @@ android_library("java") {
+   ]
+   deps = [
+     ":content_settings_enums_java",
++    "//base:service_loader_java",
+     "//build/android:build_java",
+     "//components/content_settings/core/common:content_settings_types_java",
+     "//content/public/android:content_java",
+     "//third_party/androidx:androidx_annotation_annotation_java",
+     "//third_party/jni_zero:jni_zero_java",
+   ]
++  if (!vium_webview_apk) {
++    srcjar_deps = [ ":content_settings_jni_headers" ]
++    sources += [
++      "java/src/org/chromium/components/content_settings/ChromiumContentSettingsObserver.java",
++      "java/src/org/chromium/components/content_settings/ChromiumCookieControlsBridge.java",
++    ]
++  }
+ }
+ 
+ source_set("android") {
+diff --git a/components/content_settings/android/java/src/org/chromium/components/content_settings/ContentSettingsObserver.java b/components/content_settings/android/java/src/org/chromium/components/content_settings/ContentSettingsObserver.java
+index 93cb5b3509fba6ff948a8dcb99ff2ef887d3bcc2..3d09238ef6168421a4c4598be6e0894fc6b6d2a4 100644
+--- a/components/content_settings/android/java/src/org/chromium/components/content_settings/ContentSettingsObserver.java
++++ b/components/content_settings/android/java/src/org/chromium/components/content_settings/ContentSettingsObserver.java
+@@ -11,7 +11,9 @@ import org.jni_zero.JniTypeToken;
+ import org.jni_zero.JniUniquePtr;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ import org.chromium.content_public.browser.BrowserContextHandle;
+ 
+ /**
+@@ -24,15 +26,36 @@ public abstract class ContentSettingsObserver {
+     @JniType("::content_settings::AndroidObserver")
+     interface NativeAndroidObserver extends JniTypeToken {}
+ 
+-    private final JniUniquePtr<NativeAndroidObserver> mNativeAndroidObserver;
++    public interface NativeBindings {
++        Natives get();
++    }
++
++    public interface LocalObserverProvider {
++        @Nullable Runnable observe(BrowserContextHandle context, ContentSettingsObserver observer);
++    }
++
++    private static @Nullable LocalObserverProvider sLocalObserverProvider;
++    private final @Nullable JniUniquePtr<NativeAndroidObserver> mNativeAndroidObserver;
++    private final @Nullable Runnable mLocalRegistration;
+     private boolean mIsDestroyed;
+ 
++    public static void setLocalObserverProvider(LocalObserverProvider provider) {
++        sLocalObserverProvider = provider;
++    }
++
+     /**
+      * Create an observer for content settings changes and start monitoring.
+      * @param contextHandle The native BrowserContext.
+      */
+     public ContentSettingsObserver(BrowserContextHandle contextHandle) {
+-        mNativeAndroidObserver = ContentSettingsObserverJni.get().init(this, contextHandle);
++        var provider = sLocalObserverProvider;
++        mLocalRegistration = provider == null ? null : provider.observe(contextHandle, this);
++        if (mLocalRegistration == null) {
++            var bindings = java.util.Objects.requireNonNull(ServiceLoaderUtil.maybeCreate(NativeBindings.class));
++            mNativeAndroidObserver = bindings.get().init(this, contextHandle);
++        } else {
++            mNativeAndroidObserver = null;
++        }
+     }
+ 
+     @CalledByNative
+@@ -40,8 +63,15 @@ public abstract class ContentSettingsObserver {
+             @JniType("std::string") String primaryPattern,
+             @JniType("std::string") String secondaryPattern,
+             @ContentSettingsType.EnumType int contentSettingsType) {
+-        onContentSettingChanged(
+-                primaryPattern, secondaryPattern, new ContentSettingsTypeSet(contentSettingsType));
++        notifyLocalContentSettingChanged(primaryPattern, secondaryPattern, contentSettingsType);
++    }
++
++    public final void notifyLocalContentSettingChanged(String primaryPattern, String secondaryPattern,
++            @ContentSettingsType.EnumType int contentSettingsType) {
++        if (!mIsDestroyed) {
++            onContentSettingChanged(primaryPattern, secondaryPattern,
++                    new ContentSettingsTypeSet(contentSettingsType));
++        }
+     }
+ 
+     /**
+@@ -59,7 +89,8 @@ public abstract class ContentSettingsObserver {
+     public void destroy() {
+         assert !mIsDestroyed : "This observer is already destroyed.";
+         mIsDestroyed = true;
+-        mNativeAndroidObserver.destroy();
++        if (mNativeAndroidObserver != null) mNativeAndroidObserver.destroy();
++        if (mLocalRegistration != null) mLocalRegistration.run();
+     }
+ 
+     @NativeMethods
+diff --git a/components/content_settings/android/java/src/org/chromium/components/content_settings/CookieControlsBridge.java b/components/content_settings/android/java/src/org/chromium/components/content_settings/CookieControlsBridge.java
+index d4801596483875f272bfed16696fedf5cd8406f0..c0d5f4a9de087c1fe473d7f9b2acaa25ea2483c0 100644
+--- a/components/content_settings/android/java/src/org/chromium/components/content_settings/CookieControlsBridge.java
++++ b/components/content_settings/android/java/src/org/chromium/components/content_settings/CookieControlsBridge.java
+@@ -12,6 +12,7 @@ import org.jni_zero.JniTypeToken;
+ import org.jni_zero.JniUniquePtr;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.content_public.browser.BrowserContextHandle;
+@@ -24,8 +25,31 @@ public class CookieControlsBridge {
+     @JniType("::content_settings::CookieControlsBridge")
+     interface NativeCookieControlsBridge extends JniTypeToken {}
+ 
++    public interface NativeBindings {
++        Natives get();
++    }
++
++    public interface LocalController {
++        void setThirdPartyCookieBlockingEnabledForSite(boolean blockCookies);
++
++        void onUiClosing();
++
++        void destroy();
++    }
++
+     private @Nullable JniUniquePtr<NativeCookieControlsBridge> mNativeCookieControlsBridge;
+-    private final CookieControlsObserver mObserver;
++    private final @Nullable LocalController mLocalController;
++    private final @Nullable CookieControlsObserver mObserver;
++    private boolean mDestroyed;
++
++    private static Natives nativeBindings() {
++        return java.util.Objects.requireNonNull(ServiceLoaderUtil.maybeCreate(NativeBindings.class)).get();
++    }
++
++    public CookieControlsBridge(LocalController controller) {
++        mLocalController = controller;
++        mObserver = null;
++    }
+ 
+     /**
+      * Initializes a CookieControlsBridge instance.
+@@ -42,8 +66,9 @@ public class CookieControlsBridge {
+             @Nullable BrowserContextHandle originalBrowserContext,
+             boolean isIncognitoBranded) {
+         mObserver = observer;
++        mLocalController = null;
+         mNativeCookieControlsBridge =
+-                CookieControlsBridgeJni.get()
++                nativeBindings()
+                         .init(this, webContents, originalBrowserContext, isIncognitoBranded);
+     }
+ 
+@@ -60,7 +85,7 @@ public class CookieControlsBridge {
+             @Nullable BrowserContextHandle originalBrowserContext,
+             boolean isIncognitoBranded) {
+         if (mNativeCookieControlsBridge != null) {
+-            CookieControlsBridgeJni.get()
++            nativeBindings()
+                     .updateWebContents(
+                             mNativeCookieControlsBridge,
+                             webContents,
+@@ -70,21 +95,30 @@ public class CookieControlsBridge {
+     }
+ 
+     public void setThirdPartyCookieBlockingEnabledForSite(boolean blockCookies) {
++        if (mDestroyed) return;
++        if (mLocalController != null) {
++            mLocalController.setThirdPartyCookieBlockingEnabledForSite(blockCookies);
++        }
+         if (mNativeCookieControlsBridge != null) {
+-            CookieControlsBridgeJni.get()
++            nativeBindings()
+                     .setThirdPartyCookieBlockingEnabledForSite(
+                             mNativeCookieControlsBridge, blockCookies);
+         }
+     }
+ 
+     public void onUiClosing() {
++        if (mDestroyed) return;
++        if (mLocalController != null) mLocalController.onUiClosing();
+         if (mNativeCookieControlsBridge != null) {
+-            CookieControlsBridgeJni.get().onUiClosing(mNativeCookieControlsBridge);
++            nativeBindings().onUiClosing(mNativeCookieControlsBridge);
+         }
+     }
+ 
+     /** Destroys the native counterpart of this class. */
+     public void destroy() {
++        if (mDestroyed) return;
++        mDestroyed = true;
++        if (mLocalController != null) mLocalController.destroy();
+         if (mNativeCookieControlsBridge != null) {
+             mNativeCookieControlsBridge.destroy();
+             mNativeCookieControlsBridge = null;
+@@ -92,7 +126,7 @@ public class CookieControlsBridge {
+     }
+ 
+     public static boolean isCookieControlsEnabled(BrowserContextHandle handle) {
+-        return CookieControlsBridgeJni.get().isCookieControlsEnabled(handle);
++        return nativeBindings().isCookieControlsEnabled(handle);
+     }
+ 
+     @CalledByNative
+@@ -100,7 +134,7 @@ public class CookieControlsBridge {
+             @CookieControlsState int controlsState,
+             @CookieControlsEnforcement int enforcement,
+             long expiration) {
+-        mObserver.onStatusChanged(controlsState, enforcement, expiration);
++        if (mObserver != null) mObserver.onStatusChanged(controlsState, enforcement, expiration);
+     }
+ 
+     @NativeMethods
+diff --git a/components/data_sharing/internal/BUILD.gn b/components/data_sharing/internal/BUILD.gn
+index ce207f787faafc5838a143b692a1f23d9e16ed5f..533382bfaa6bc60f778491c1026b366f27cfd3bf 100644
+--- a/components/data_sharing/internal/BUILD.gn
++++ b/components/data_sharing/internal/BUILD.gn
+@@ -5,6 +5,7 @@
+ if (is_android) {
+   import("//build/config/android/config.gni")
+   import("//build/config/android/rules.gni")
++  import("//build/config/android/vium.gni")
+   import("//third_party/jni_zero/jni_zero.gni")
+ }
+ 
+@@ -166,7 +167,7 @@ source_set("unit_tests") {
+ }
+ 
+ if (is_android) {
+-  android_library("internal_java") {
++  vium_android_library("internal_java") {
+     visibility = [
+       ":*",
+       "//chrome/android:chrome_all_java",
+@@ -174,7 +175,7 @@ if (is_android) {
+       "//components:*",
+       "//components/data_sharing/internal:native_test_helper_java",
+     ]
+-    srcjar_deps = [ ":jni_headers" ]
++    srcjar_deps = []
+     sources = [
+       "android/java/src/org/chromium/components/data_sharing/DataSharingConversionBridge.java",
+       "android/java/src/org/chromium/components/data_sharing/DataSharingNetworkLoaderImpl.java",
+@@ -196,6 +197,14 @@ if (is_android) {
+       "//third_party/jni_zero:jni_zero_java",
+       "//url:gurl_java",
+     ]
++    if (!vium_webview_apk) {
++      chromium_bindings = [
++        "org.chromium.components.data_sharing.DataSharingNetworkLoaderImpl",
++        "org.chromium.components.data_sharing.DataSharingSDKDelegateBridge",
++        "org.chromium.components.data_sharing.DataSharingServiceImpl",
++      ]
++      srcjar_deps += [ ":jni_headers" ]
++    }
+   }
+ 
+   generate_jni("jni_headers") {
+diff --git a/components/data_sharing/internal/android/java/src/org/chromium/components/data_sharing/DataSharingNetworkLoaderImpl.java b/components/data_sharing/internal/android/java/src/org/chromium/components/data_sharing/DataSharingNetworkLoaderImpl.java
+index 963da0b548b570e19cf1f5846186caebd1dedafb..c9206222f2499c160802146b3b27ba7d5ce25a75 100644
+--- a/components/data_sharing/internal/android/java/src/org/chromium/components/data_sharing/DataSharingNetworkLoaderImpl.java
++++ b/components/data_sharing/internal/android/java/src/org/chromium/components/data_sharing/DataSharingNetworkLoaderImpl.java
+@@ -9,10 +9,14 @@ import org.jni_zero.JNINamespace;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.Callback;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ import org.chromium.url.GURL;
+ 
++import java.util.Objects;
++
+ /**
+  * Java side of the JNI bridge between DataSharingNetworkLoaderImpl in Java and C++. All method
+  * calls are delegated to the native C++ class.
+@@ -20,6 +24,16 @@ import org.chromium.url.GURL;
+ @JNINamespace("data_sharing")
+ @NullMarked
+ public class DataSharingNetworkLoaderImpl implements DataSharingNetworkLoader {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     private long mNativePtr;
+ 
+     @CalledByNative
+@@ -45,7 +59,7 @@ public class DataSharingNetworkLoaderImpl implements DataSharingNetworkLoader {
+         ThreadUtils.postOnUiThread(
+                 () -> {
+                     if (mNativePtr != 0) {
+-                        DataSharingNetworkLoaderImplJni.get()
++                        nativeBindings()
+                                 .loadUrl(mNativePtr, url, postData, requestType, callback);
+                     }
+                 });
+diff --git a/components/data_sharing/internal/android/java/src/org/chromium/components/data_sharing/DataSharingSDKDelegateBridge.java b/components/data_sharing/internal/android/java/src/org/chromium/components/data_sharing/DataSharingSDKDelegateBridge.java
+index 2bc76e463e4349f217c867e5a0f093c663ef9e2a..debf678b594c44dbc34dc70ad9b735543ca99fb2 100644
+--- a/components/data_sharing/internal/android/java/src/org/chromium/components/data_sharing/DataSharingSDKDelegateBridge.java
++++ b/components/data_sharing/internal/android/java/src/org/chromium/components/data_sharing/DataSharingSDKDelegateBridge.java
+@@ -13,6 +13,7 @@ import org.jni_zero.JNINamespace;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.ResettersForTesting;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.task.PostTask;
+ import org.chromium.base.task.TaskTraits;
+ import org.chromium.build.annotations.NullMarked;
+@@ -31,10 +32,22 @@ import org.chromium.components.data_sharing.protocol.ReadGroupsParams;
+ import org.chromium.components.data_sharing.protocol.ReadGroupsResult;
+ import org.chromium.components.data_sharing.protocol.RemoveMemberParams;
+ 
++import java.util.Objects;
++
+ /** Java counterpart to the C++ DataSharingSDKDelegateAndroid class. */
+ @JNINamespace("data_sharing")
+ @NullMarked
+ public class DataSharingSDKDelegateBridge {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+ 
+     private DataSharingSDKDelegate mSDKDelegateImpl;
+ 
+@@ -74,7 +87,7 @@ public class DataSharingSDKDelegateBridge {
+             PostTask.postTask(
+                     TaskTraits.UI_USER_VISIBLE,
+                     () -> {
+-                        DataSharingSDKDelegateBridgeJni.get()
++                        nativeBindings()
+                                 .runCreateGroupCallback(
+                                         nativeCallbackPtr,
+                                         CreateGroupResult.newBuilder().build().toByteArray(),
+@@ -85,7 +98,7 @@ public class DataSharingSDKDelegateBridge {
+         mSDKDelegateImpl.createGroup(
+                 params,
+                 (byte[] serializedProto, int status) -> {
+-                    DataSharingSDKDelegateBridgeJni.get()
++                    nativeBindings()
+                             .runCreateGroupCallback(nativeCallbackPtr, serializedProto, status);
+                 });
+     }
+@@ -99,7 +112,7 @@ public class DataSharingSDKDelegateBridge {
+             PostTask.postTask(
+                     TaskTraits.UI_USER_VISIBLE,
+                     () -> {
+-                        DataSharingSDKDelegateBridgeJni.get()
++                        nativeBindings()
+                                 .runReadGroupsCallback(
+                                         nativeCallbackPtr,
+                                         ReadGroupsResult.newBuilder().build().toByteArray(),
+@@ -110,7 +123,7 @@ public class DataSharingSDKDelegateBridge {
+         mSDKDelegateImpl.readGroups(
+                 params,
+                 (byte[] serializedProto, int status) -> {
+-                    DataSharingSDKDelegateBridgeJni.get()
++                    nativeBindings()
+                             .runReadGroupsCallback(nativeCallbackPtr, serializedProto, status);
+                 });
+     }
+@@ -124,7 +137,7 @@ public class DataSharingSDKDelegateBridge {
+             PostTask.postTask(
+                     TaskTraits.UI_USER_VISIBLE,
+                     () -> {
+-                        DataSharingSDKDelegateBridgeJni.get()
++                        nativeBindings()
+                                 .runReadGroupsCallback(
+                                         nativeCallbackPtr,
+                                         ReadGroupsResult.newBuilder().build().toByteArray(),
+@@ -135,7 +148,7 @@ public class DataSharingSDKDelegateBridge {
+         mSDKDelegateImpl.readGroupWithToken(
+                 params,
+                 (byte[] serializedProto, int status) -> {
+-                    DataSharingSDKDelegateBridgeJni.get()
++                    nativeBindings()
+                             .runReadGroupsCallback(nativeCallbackPtr, serializedProto, status);
+                 });
+     }
+@@ -149,7 +162,7 @@ public class DataSharingSDKDelegateBridge {
+             PostTask.postTask(
+                     TaskTraits.UI_USER_VISIBLE,
+                     () -> {
+-                        DataSharingSDKDelegateBridgeJni.get()
++                        nativeBindings()
+                                 .runGetStatusCallback(nativeCallbackPtr, Status.FAILURE);
+                     });
+             return;
+@@ -157,7 +170,7 @@ public class DataSharingSDKDelegateBridge {
+         mSDKDelegateImpl.addMember(
+                 params,
+                 (Integer status) ->
+-                        DataSharingSDKDelegateBridgeJni.get()
++                        nativeBindings()
+                                 .runGetStatusCallback(nativeCallbackPtr, status));
+     }
+ 
+@@ -170,7 +183,7 @@ public class DataSharingSDKDelegateBridge {
+             PostTask.postTask(
+                     TaskTraits.UI_USER_VISIBLE,
+                     () -> {
+-                        DataSharingSDKDelegateBridgeJni.get()
++                        nativeBindings()
+                                 .runGetStatusCallback(nativeCallbackPtr, Status.FAILURE);
+                     });
+             return;
+@@ -178,7 +191,7 @@ public class DataSharingSDKDelegateBridge {
+         mSDKDelegateImpl.removeMember(
+                 params,
+                 (Integer status) ->
+-                        DataSharingSDKDelegateBridgeJni.get()
++                        nativeBindings()
+                                 .runGetStatusCallback(nativeCallbackPtr, status));
+     }
+ 
+@@ -191,7 +204,7 @@ public class DataSharingSDKDelegateBridge {
+             PostTask.postTask(
+                     TaskTraits.UI_USER_VISIBLE,
+                     () -> {
+-                        DataSharingSDKDelegateBridgeJni.get()
++                        nativeBindings()
+                                 .runGetStatusCallback(nativeCallbackPtr, Status.FAILURE);
+                     });
+             return;
+@@ -199,7 +212,7 @@ public class DataSharingSDKDelegateBridge {
+         mSDKDelegateImpl.leaveGroup(
+                 params,
+                 (Integer status) ->
+-                        DataSharingSDKDelegateBridgeJni.get()
++                        nativeBindings()
+                                 .runGetStatusCallback(nativeCallbackPtr, status));
+     }
+ 
+@@ -212,7 +225,7 @@ public class DataSharingSDKDelegateBridge {
+             PostTask.postTask(
+                     TaskTraits.UI_USER_VISIBLE,
+                     () -> {
+-                        DataSharingSDKDelegateBridgeJni.get()
++                        nativeBindings()
+                                 .runGetStatusCallback(nativeCallbackPtr, Status.FAILURE);
+                     });
+             return;
+@@ -220,7 +233,7 @@ public class DataSharingSDKDelegateBridge {
+         mSDKDelegateImpl.deleteGroup(
+                 params,
+                 (Integer status) ->
+-                        DataSharingSDKDelegateBridgeJni.get()
++                        nativeBindings()
+                                 .runGetStatusCallback(nativeCallbackPtr, status));
+     }
+ 
+@@ -233,7 +246,7 @@ public class DataSharingSDKDelegateBridge {
+             PostTask.postTask(
+                     TaskTraits.UI_USER_VISIBLE,
+                     () -> {
+-                        DataSharingSDKDelegateBridgeJni.get()
++                        nativeBindings()
+                                 .runLookupGaiaIdByEmailCallback(
+                                         nativeCallbackPtr,
+                                         LookupGaiaIdByEmailResult.newBuilder()
+@@ -247,7 +260,7 @@ public class DataSharingSDKDelegateBridge {
+         mSDKDelegateImpl.lookupGaiaIdByEmail(
+                 params,
+                 (byte[] serializedProto, int status) -> {
+-                    DataSharingSDKDelegateBridgeJni.get()
++                    nativeBindings()
+                             .runLookupGaiaIdByEmailCallback(
+                                     nativeCallbackPtr, serializedProto, status);
+                 });
+@@ -262,7 +275,7 @@ public class DataSharingSDKDelegateBridge {
+             PostTask.postTask(
+                     TaskTraits.UI_USER_VISIBLE,
+                     () -> {
+-                        DataSharingSDKDelegateBridgeJni.get()
++                        nativeBindings()
+                                 .runAddAccessTokenCallback(
+                                         nativeCallbackPtr,
+                                         AddAccessTokenResult.newBuilder().build().toByteArray(),
+@@ -273,7 +286,7 @@ public class DataSharingSDKDelegateBridge {
+         mSDKDelegateImpl.addAccessToken(
+                 params,
+                 (byte[] serializedProto, int status) -> {
+-                    DataSharingSDKDelegateBridgeJni.get()
++                    nativeBindings()
+                             .runAddAccessTokenCallback(nativeCallbackPtr, serializedProto, status);
+                 });
+     }
+diff --git a/components/data_sharing/internal/android/java/src/org/chromium/components/data_sharing/DataSharingServiceImpl.java b/components/data_sharing/internal/android/java/src/org/chromium/components/data_sharing/DataSharingServiceImpl.java
+index 8c0c68595ad213cffd9a12a6dc78998fd9f2a160..46c5ea0f61923124ad8e9b7554c08d4945882e82 100644
+--- a/components/data_sharing/internal/android/java/src/org/chromium/components/data_sharing/DataSharingServiceImpl.java
++++ b/components/data_sharing/internal/android/java/src/org/chromium/components/data_sharing/DataSharingServiceImpl.java
+@@ -13,12 +13,15 @@ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.Callback;
+ import org.chromium.base.ResettersForTesting;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.UserDataHost;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.data_sharing.mojom.LogSource;
+ import org.chromium.url.GURL;
+ 
++import java.util.Objects;
++
+ /**
+  * Java side of the JNI bridge between DataSharingServiceImpl in Java and C++. All method calls are
+  * delegated to the native C++ class.
+@@ -26,6 +29,16 @@ import org.chromium.url.GURL;
+ @JNINamespace("data_sharing")
+ @NullMarked
+ public class DataSharingServiceImpl implements DataSharingService {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     private long mNativePtr;
+ 
+     private final UserDataHost mUserDataHost = new UserDataHost();
+@@ -35,7 +48,7 @@ public class DataSharingServiceImpl implements DataSharingService {
+     private class LoggerImpl implements Logger {
+         @Override
+         public void log(@LogSource.EnumType int source, String message) {
+-            DataSharingServiceImplJni.get().log(mNativePtr, source, message);
++            nativeBindings().log(mNativePtr, source, message);
+         }
+     }
+ 
+@@ -65,37 +78,37 @@ public class DataSharingServiceImpl implements DataSharingService {
+ 
+     @Override
+     public void readGroup(String groupId, Callback<GroupDataOrFailureOutcome> callback) {
+-        DataSharingServiceImplJni.get().readGroup(mNativePtr, groupId, callback);
++        nativeBindings().readGroup(mNativePtr, groupId, callback);
+     }
+ 
+     @Override
+     public void createGroup(String groupName, Callback<GroupDataOrFailureOutcome> callback) {
+-        DataSharingServiceImplJni.get().createGroup(mNativePtr, groupName, callback);
++        nativeBindings().createGroup(mNativePtr, groupName, callback);
+     }
+ 
+     @Override
+     public void inviteMember(String groupId, String inviteeEmail, Callback<Integer> callback) {
+-        DataSharingServiceImplJni.get().inviteMember(mNativePtr, groupId, inviteeEmail, callback);
++        nativeBindings().inviteMember(mNativePtr, groupId, inviteeEmail, callback);
+     }
+ 
+     @Override
+     public void addMember(String groupId, String accessToken, Callback<Integer> callback) {
+-        DataSharingServiceImplJni.get().addMember(mNativePtr, groupId, accessToken, callback);
++        nativeBindings().addMember(mNativePtr, groupId, accessToken, callback);
+     }
+ 
+     @Override
+     public void removeMember(String groupId, String memberEmail, Callback<Integer> callback) {
+-        DataSharingServiceImplJni.get().removeMember(mNativePtr, groupId, memberEmail, callback);
++        nativeBindings().removeMember(mNativePtr, groupId, memberEmail, callback);
+     }
+ 
+     @Override
+     public boolean isEmptyService() {
+-        return DataSharingServiceImplJni.get().isEmptyService(mNativePtr);
++        return nativeBindings().isEmptyService(mNativePtr);
+     }
+ 
+     @Override
+     public DataSharingNetworkLoader getNetworkLoader() {
+-        return DataSharingServiceImplJni.get().getNetworkLoader(mNativePtr);
++        return nativeBindings().getNetworkLoader(mNativePtr);
+     }
+ 
+     @Override
+@@ -106,7 +119,7 @@ public class DataSharingServiceImpl implements DataSharingService {
+     @Override
+     public GURL getDataSharingUrl(GroupData groupData) {
+         GroupToken groupToken = groupData.groupToken;
+-        return DataSharingServiceImplJni.get()
++        return nativeBindings()
+                 .getDataSharingUrl(
+                         mNativePtr,
+                         groupToken.collaborationId,
+@@ -115,13 +128,13 @@ public class DataSharingServiceImpl implements DataSharingService {
+ 
+     @Override
+     public DataSharingService.ParseUrlResult parseDataSharingUrl(GURL url) {
+-        return DataSharingServiceImplJni.get().parseDataSharingUrl(mNativePtr, url);
++        return nativeBindings().parseDataSharingUrl(mNativePtr, url);
+     }
+ 
+     @Override
+     public void ensureGroupVisibility(
+             String groupId, Callback<GroupDataOrFailureOutcome> callback) {
+-        DataSharingServiceImplJni.get().ensureGroupVisibility(mNativePtr, groupId, callback);
++        nativeBindings().ensureGroupVisibility(mNativePtr, groupId, callback);
+     }
+ 
+     @Override
+@@ -131,7 +144,7 @@ public class DataSharingServiceImpl implements DataSharingService {
+             callback.onResult(sSharedEntitiesPreviewForTesting);
+             return;
+         }
+-        DataSharingServiceImplJni.get()
++        nativeBindings()
+                 .getSharedEntitiesPreview(
+                         mNativePtr,
+                         groupToken.collaborationId,
+@@ -141,7 +154,7 @@ public class DataSharingServiceImpl implements DataSharingService {
+ 
+     @Override
+     public DataSharingUIDelegate getUiDelegate() {
+-        return DataSharingServiceImplJni.get().getUiDelegate(mNativePtr);
++        return nativeBindings().getUiDelegate(mNativePtr);
+     }
+ 
+     @Override
+@@ -151,7 +164,7 @@ public class DataSharingServiceImpl implements DataSharingService {
+ 
+     /* Sets a test preview data to return for all preview requests. */
+     public void setSharedEntitiesPreviewForTesting(String groupId) {
+-        DataSharingServiceImplJni.get().setSharedEntitiesPreviewForTesting(mNativePtr, groupId);
++        nativeBindings().setSharedEntitiesPreviewForTesting(mNativePtr, groupId);
+     }
+ 
+     private static @Nullable SharedDataPreviewOrFailureOutcome sSharedEntitiesPreviewForTesting;
+@@ -168,7 +181,7 @@ public class DataSharingServiceImpl implements DataSharingService {
+ 
+     /** Static utility to get the data sharing URL for testing. */
+     public static GURL getDataSharingUrlForTesting(GroupToken groupToken) {
+-        return DataSharingServiceImplJni.get()
++        return nativeBindings()
+                 .getDataSharingUrlForTesting(
+                         groupToken.groupId, assumeNonNull(groupToken.accessToken));
+     }
+diff --git a/components/data_sharing/public/BUILD.gn b/components/data_sharing/public/BUILD.gn
+index 23a147aca9f6282430420b46fe841babcff96b79..51911d569c79ee1b31ece6ae6902e1236d38f27c 100644
+--- a/components/data_sharing/public/BUILD.gn
++++ b/components/data_sharing/public/BUILD.gn
+@@ -7,6 +7,7 @@ import("//mojo/public/tools/bindings/mojom.gni")
+ if (is_android) {
+   import("//build/config/android/config.gni")
+   import("//build/config/android/rules.gni")
++  import("//build/config/android/vium.gni")
+   import("//third_party/jni_zero/jni_zero.gni")
+ }
+ 
+@@ -110,7 +111,7 @@ source_set("unit_tests") {
+ }
+ 
+ if (is_android) {
+-  android_library("public_java") {
++  vium_android_library("public_java") {
+     sources = [
+       "android/java/src/org/chromium/components/data_sharing/DataSharingConversionUtils.java",
+       "android/java/src/org/chromium/components/data_sharing/DataSharingNetworkLoader.java",
+@@ -152,8 +153,13 @@ if (is_android) {
+ 
+     srcjar_deps = [
+       ":enums_java",
+-      ":jni_headers",
+     ]
++    if (!vium_webview_apk) {
++      chromium_bindings = [
++        "org.chromium.components.data_sharing.DataSharingConversionUtils",
++      ]
++      srcjar_deps += [ ":jni_headers" ]
++    }
+   }
+ 
+   android_library("logger_java") {
+diff --git a/components/data_sharing/public/android/java/src/org/chromium/components/data_sharing/DataSharingConversionUtils.java b/components/data_sharing/public/android/java/src/org/chromium/components/data_sharing/DataSharingConversionUtils.java
+index a67fb55bee09b9b0245bd0c8237ec61fa7aa7775..63cb42bd5b9b046ea7b584895626d7a9579cb7f8 100644
+--- a/components/data_sharing/public/android/java/src/org/chromium/components/data_sharing/DataSharingConversionUtils.java
++++ b/components/data_sharing/public/android/java/src/org/chromium/components/data_sharing/DataSharingConversionUtils.java
+@@ -7,13 +7,27 @@ package org.chromium.components.data_sharing;
+ import org.jni_zero.JNINamespace;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.data_sharing.server_environment.ServerEnvironment;
+ 
++import java.util.Objects;
++
+ // Utility class used to expose native data_sharing C++ APIs and configurations to Java.
+ @JNINamespace("data_sharing")
+ @NullMarked
+ public class DataSharingConversionUtils {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+ 
+     /**
+      * Fetches the current server environment from the native side.
+@@ -22,7 +36,7 @@ public class DataSharingConversionUtils {
+      * @return The server environment as an {@link ServerEnvironment} IntDef.
+      */
+     public static @ServerEnvironment int getServerEnvironment() {
+-        return DataSharingConversionUtilsJni.get().getServerEnvironment();
++        return nativeBindings().getServerEnvironment();
+     }
+ 
+     @NativeMethods
+diff --git a/components/download/internal/common/BUILD.gn b/components/download/internal/common/BUILD.gn
+index 7cd0531cbf2c3733fb2d63f3cda7f2d88e784e6e..0c5f3b3159051d365c7a2542c977e9e9eb6a47fb 100644
+--- a/components/download/internal/common/BUILD.gn
++++ b/components/download/internal/common/BUILD.gn
+@@ -102,15 +102,12 @@ source_set("internal") {
+ 
+   if (is_android) {
+     sources += [
+-      "android/download_collection_bridge.cc",
+-      "android/download_collection_bridge.h",
+-      "android/download_document_uri_bridge.cc",
+-      "android/download_document_uri_bridge.h",
+       "in_memory_download_file.cc",
+       "in_memory_download_file.h",
+     ]
+ 
+     deps += [ ":jni_headers" ]
++    public_deps += [ ":android_storage" ]
+   }
+ 
+   if (is_win) {
+@@ -123,6 +120,31 @@ source_set("internal") {
+ }
+ 
+ if (is_android) {
++  source_set("android_storage") {
++    sources = [
++      "android/download_collection_bridge.cc",
++      "android/download_collection_bridge.h",
++      "android/download_document_uri_bridge.cc",
++      "android/download_document_uri_bridge.h",
++    ]
++    configs +=
++        [ "//components/download/public/common:components_download_implementation" ]
++    deps = [
++      ":android_storage_jni",
++      "//base",
++      "//components/download/public/common:interfaces",
++      "//components/download/public/common:interrupt_reasons",
++      "//url",
++    ]
++  }
++
++  generate_jni("android_storage_jni") {
++    sources = [
++      "android/java/src/org/chromium/components/download/DownloadCollectionBridge.java",
++      "android/java/src/org/chromium/components/download/DownloadDocumentUriBridge.java",
++    ]
++  }
++
+   android_library("internal_java") {
+     srcjar_deps = [ ":jni_headers" ]
+     sources = [
+@@ -133,6 +155,7 @@ if (is_android) {
+     ]
+ 
+     deps = [
++      ":android_storage_jni_java",
+       "//base:base_java",
+       "//build/android:build_java",
+       "//third_party/android_provider:android_provider_java",
+@@ -144,8 +167,6 @@ if (is_android) {
+   generate_jni("jni_headers") {
+     visibility = [ ":*" ]
+     sources = [
+-      "android/java/src/org/chromium/components/download/DownloadCollectionBridge.java",
+-      "android/java/src/org/chromium/components/download/DownloadDocumentUriBridge.java",
+       "android/java/src/org/chromium/components/download/InMemoryDownloadFile.java",
+     ]
+   }
+diff --git a/components/download/internal/common/android/download_collection_bridge.cc b/components/download/internal/common/android/download_collection_bridge.cc
+index 70ed4feb9b4084e10b6a6df4e2c355454e9207d5..dcd14a99316210f0f66c39957dbf2b67afa281cc 100644
+--- a/components/download/internal/common/android/download_collection_bridge.cc
++++ b/components/download/internal/common/android/download_collection_bridge.cc
+@@ -11,8 +11,9 @@
+ #include "base/android/jni_string.h"
+ #include "base/files/file_util.h"
+ #include "components/download/internal/common/android/download_document_uri_bridge.h"
+-#include "components/download/internal/common/jni_headers/DownloadCollectionBridge_jni.h"
++#include "components/download/internal/common/android_storage_jni/DownloadCollectionBridge_jni.h"
+ #include "components/download/public/common/download_interrupt_reasons.h"
++#include "url/gurl.h"
+ 
+ using base::android::JavaRef;
+ using base::android::ScopedJavaLocalRef;
+diff --git a/components/download/internal/common/android/download_collection_bridge.h b/components/download/internal/common/android/download_collection_bridge.h
+index 0acd8434579e2baa46cf2254b935420efc912b0b..f9517324fbc4495e8070c71da943b410573f9d97 100644
+--- a/components/download/internal/common/android/download_collection_bridge.h
++++ b/components/download/internal/common/android/download_collection_bridge.h
+@@ -5,13 +5,13 @@
+ #ifndef COMPONENTS_DOWNLOAD_INTERNAL_COMMON_ANDROID_DOWNLOAD_COLLECTION_BRIDGE_H_
+ #define COMPONENTS_DOWNLOAD_INTERNAL_COMMON_ANDROID_DOWNLOAD_COLLECTION_BRIDGE_H_
+ 
+-#include <memory>
+ #include <string>
+ 
+ #include "base/files/file.h"
+ #include "components/download/public/common/download_export.h"
+-#include "components/download/public/common/download_file.h"
+-#include "components/download/public/common/in_progress_download_manager.h"
++#include "components/download/public/common/download_interrupt_reasons.h"
++
++class GURL;
+ 
+ namespace download {
+ 
+diff --git a/components/download/internal/common/android/download_document_uri_bridge.cc b/components/download/internal/common/android/download_document_uri_bridge.cc
+index 499c3e08384bb85434da6a936740406856e6fc18..4faca427705bedbc0e82a38be07af2b14a76be42 100644
+--- a/components/download/internal/common/android/download_document_uri_bridge.cc
++++ b/components/download/internal/common/android/download_document_uri_bridge.cc
+@@ -16,7 +16,7 @@
+ #include "base/files/file_util.h"
+ #include "base/logging.h"
+ #include "base/strings/utf_string_conversions.h"
+-#include "components/download/internal/common/jni_headers/DownloadDocumentUriBridge_jni.h"
++#include "components/download/internal/common/android_storage_jni/DownloadDocumentUriBridge_jni.h"
+ #include "components/download/public/common/download_interrupt_reasons.h"
+ 
+ namespace download {
+diff --git a/components/download/internal/common/download_utils.cc b/components/download/internal/common/download_utils.cc
+index d44633b3def8ba711f0ec4896d6e8f88f8b5928d..d8458faee7bc8fcc56196cb1ae5151766ae12793 100644
+--- a/components/download/internal/common/download_utils.cc
++++ b/components/download/internal/common/download_utils.cc
+@@ -692,100 +692,6 @@ uint64_t GetUniqueDownloadId() {
+   return download_id;
+ }
+ 
+-ResumeMode GetDownloadResumeMode(const GURL& url,
+-                                 DownloadInterruptReason reason,
+-                                 bool restart_required,
+-                                 bool user_action_required) {
+-  // Only support resumption for HTTP(S).
+-  if (!url.SchemeIsHTTPOrHTTPS())
+-    return ResumeMode::INVALID;
+-
+-  switch (reason) {
+-    case DOWNLOAD_INTERRUPT_REASON_NETWORK_TIMEOUT:
+-#if BUILDFLAG(IS_ANDROID)
+-      // If resume mode is USER_CONTINUE, android can still resume
+-      // the download automatically if we didn't reach the auto resumption
+-      // limit and the interruption was due to network related reasons.
+-      user_action_required = true;
+-      break;
+-#endif
+-    case DOWNLOAD_INTERRUPT_REASON_FILE_TRANSIENT_ERROR:
+-    case DOWNLOAD_INTERRUPT_REASON_SERVER_CONTENT_LENGTH_MISMATCH:
+-      break;
+-
+-    case DOWNLOAD_INTERRUPT_REASON_SERVER_NO_RANGE:
+-      // The server disagreed with the file offset that we sent.
+-
+-    case DOWNLOAD_INTERRUPT_REASON_FILE_HASH_MISMATCH:
+-      // The file on disk was found to not match the expected hash. Discard and
+-      // start from beginning.
+-
+-    case DOWNLOAD_INTERRUPT_REASON_FILE_TOO_SHORT:
+-      // The [possibly persisted] file offset disagreed with the file on disk.
+-
+-      // The intermediate stub is not usable and the server is responding. Hence
+-      // retrying the request from the beginning is likely to work.
+-      restart_required = true;
+-      break;
+-
+-    case DOWNLOAD_INTERRUPT_REASON_NETWORK_FAILED:
+-    case DOWNLOAD_INTERRUPT_REASON_NETWORK_DISCONNECTED:
+-    case DOWNLOAD_INTERRUPT_REASON_NETWORK_SERVER_DOWN:
+-    case DOWNLOAD_INTERRUPT_REASON_SERVER_FAILED:
+-    case DOWNLOAD_INTERRUPT_REASON_SERVER_UNREACHABLE:
+-    case DOWNLOAD_INTERRUPT_REASON_CRASH:
+-      // It is not clear whether attempting a resumption is acceptable at this
+-      // time or whether it would work at all. Hence allow the user to retry the
+-      // download manually.
+-      user_action_required = true;
+-      break;
+-
+-    case DOWNLOAD_INTERRUPT_REASON_FILE_NO_SPACE:
+-      // There was no space. Require user interaction so that the user may, for
+-      // example, choose a different location to store the file. Or they may
+-      // free up some space on the targret device and retry. But try to reuse
+-      // the partial stub.
+-      user_action_required = true;
+-      break;
+-
+-    case DOWNLOAD_INTERRUPT_REASON_FILE_FAILED:
+-    case DOWNLOAD_INTERRUPT_REASON_FILE_ACCESS_DENIED:
+-    case DOWNLOAD_INTERRUPT_REASON_FILE_NAME_TOO_LONG:
+-    case DOWNLOAD_INTERRUPT_REASON_FILE_TOO_LARGE:
+-      // Assume the partial stub is unusable. Also it may not be possible to
+-      // restart immediately.
+-      user_action_required = true;
+-      restart_required = true;
+-      break;
+-
+-    case DOWNLOAD_INTERRUPT_REASON_NONE:
+-    case DOWNLOAD_INTERRUPT_REASON_NETWORK_INVALID_REQUEST:
+-    case DOWNLOAD_INTERRUPT_REASON_FILE_VIRUS_INFECTED:
+-    case DOWNLOAD_INTERRUPT_REASON_SERVER_BAD_CONTENT:
+-    case DOWNLOAD_INTERRUPT_REASON_USER_SHUTDOWN:
+-    case DOWNLOAD_INTERRUPT_REASON_USER_CANCELED:
+-    case DOWNLOAD_INTERRUPT_REASON_FILE_BLOCKED:
+-    case DOWNLOAD_INTERRUPT_REASON_FILE_SECURITY_CHECK_FAILED:
+-    case DOWNLOAD_INTERRUPT_REASON_SERVER_UNAUTHORIZED:
+-    case DOWNLOAD_INTERRUPT_REASON_SERVER_CERT_PROBLEM:
+-    case DOWNLOAD_INTERRUPT_REASON_SERVER_FORBIDDEN:
+-    case DOWNLOAD_INTERRUPT_REASON_SERVER_CROSS_ORIGIN_REDIRECT:
+-    case DOWNLOAD_INTERRUPT_REASON_FILE_SAME_AS_SOURCE:
+-    case DOWNLOAD_INTERRUPT_REASON_LOCAL_DOWNLOAD_BLOCKED:
+-      return ResumeMode::INVALID;
+-  }
+-  if (user_action_required && restart_required)
+-    return ResumeMode::USER_RESTART;
+-
+-  if (restart_required)
+-    return ResumeMode::IMMEDIATE_RESTART;
+-
+-  if (user_action_required)
+-    return ResumeMode::USER_CONTINUE;
+-
+-  return ResumeMode::IMMEDIATE_CONTINUE;
+-}
+-
+ bool IsDownloadDone(const GURL& url,
+                     DownloadItem::DownloadState state,
+                     DownloadInterruptReason reason) {
+diff --git a/components/download/network/BUILD.gn b/components/download/network/BUILD.gn
+index ff30b6859c46708c53ac9b8bb88cb2d59ed78c9e..e24583cdf8311a959aac6f91d20055b34aeed677 100644
+--- a/components/download/network/BUILD.gn
++++ b/components/download/network/BUILD.gn
+@@ -12,17 +12,27 @@ static_library("network") {
+   sources = [
+     "download_http_utils.cc",
+     "download_http_utils.h",
+-    "network_status_listener.cc",
+-    "network_status_listener.h",
+     "network_status_listener_impl.cc",
+     "network_status_listener_impl.h",
+   ]
+ 
++  public_deps = [ ":network_status_listener" ]
+   deps = [
+     "//base",
+     "//net",
+     "//services/network/public/cpp",
+   ]
++}
++
++source_set("network_status_listener") {
++  sources = [
++    "network_status_listener.cc",
++    "network_status_listener.h",
++  ]
++  public_deps = [
++    "//base",
++    "//net",
++  ]
+ 
+   if (is_android) {
+     sources += [
+@@ -30,7 +40,7 @@ static_library("network") {
+       "android/network_status_listener_android.h",
+     ]
+ 
+-    deps += [ ":jni_headers" ]
++    deps = [ ":jni_headers" ]
+   }
+ }
+ 
+diff --git a/components/download/public/common/BUILD.gn b/components/download/public/common/BUILD.gn
+index 51c53482e21f9bfbcefa08f397a57e42acce2754..6c09dd7492b9b9fe44b3bea034dc4279c26b09b1 100644
+--- a/components/download/public/common/BUILD.gn
++++ b/components/download/public/common/BUILD.gn
+@@ -14,6 +14,25 @@ config("components_download_implementation") {
+   defines = [ "COMPONENTS_DOWNLOAD_IMPLEMENTATION" ]
+ }
+ 
++source_set("interrupt_reasons") {
++  sources = [
++    "download_interrupt_reason_values.h",
++    "download_interrupt_reasons.h",
++  ]
++}
++
++source_set("resume_mode_headers") {
++  sources = [ "resume_mode.h" ]
++  public_deps = [ ":interrupt_reasons" ]
++}
++
++source_set("resume_mode") {
++  sources = [ "download_resume_mode.cc" ]
++  configs += [ ":components_download_implementation" ]
++  public_deps = [ ":resume_mode_headers" ]
++  deps = [ "//url" ]
++}
++
+ component("public") {
+   sources = [
+     "all_download_event_notifier.h",
+@@ -32,8 +51,6 @@ component("public") {
+     "download_file_impl.h",
+     "download_file_utils.cc",
+     "download_file_utils.h",
+-    "download_interrupt_reason_values.h",
+-    "download_interrupt_reasons.h",
+     "download_interrupt_reasons_utils.h",
+     "download_item.cc",
+     "download_item.h",
+@@ -66,7 +83,6 @@ component("public") {
+     "parallel_download_configs.h",
+     "quarantine_connection.h",
+     "rate_estimator.h",
+-    "resume_mode.h",
+     "simple_download_manager.h",
+     "simple_download_manager_coordinator.h",
+     "stream_handle_input_stream.h",
+@@ -79,6 +95,8 @@ component("public") {
+ 
+   public_deps = [
+     ":interfaces",
++    ":interrupt_reasons",
++    ":resume_mode_headers",
+     "//base",
+     "//components/download/network",
+     "//components/download/public/background_service:public",
+@@ -91,6 +109,7 @@ component("public") {
+   ]
+ 
+   deps = [
++    ":resume_mode",
+     "//build:android_buildflags",
+     "//components/download/database",
+     "//components/download/internal/common:internal",
+diff --git a/components/download/public/common/download_utils.h b/components/download/public/common/download_utils.h
+index 44c9aeeaa51ad8cf16730054b3ddfc3932df02b6..c14f20d9da1d3348a5d30192d017e96743916695 100644
+--- a/components/download/public/common/download_utils.h
++++ b/components/download/public/common/download_utils.h
+@@ -93,14 +93,6 @@ CreateDownloadEntryFromDownloadDBEntry(std::optional<DownloadDBEntry> entry);
+ 
+ COMPONENTS_DOWNLOAD_EXPORT uint64_t GetUniqueDownloadId();
+ 
+-// Given the interrupt reason, and whether restart and user action are required,
+-// determine the final ResomeMode.
+-COMPONENTS_DOWNLOAD_EXPORT ResumeMode
+-GetDownloadResumeMode(const GURL& url,
+-                      DownloadInterruptReason reason,
+-                      bool restart_required,
+-                      bool user_action_required);
+-
+ // Check if a download is in terminal state given its url, state and interrupt
+ // reason.
+ COMPONENTS_DOWNLOAD_EXPORT bool IsDownloadDone(
+diff --git a/components/download/public/common/resume_mode.h b/components/download/public/common/resume_mode.h
+index fe22dcde20b3e069fcb6a9b66abfe3c96580d363..e41c27400fbc05e8d82c63a82e5d7d5bfaa71493 100644
+--- a/components/download/public/common/resume_mode.h
++++ b/components/download/public/common/resume_mode.h
+@@ -5,6 +5,10 @@
+ #ifndef COMPONENTS_DOWNLOAD_PUBLIC_COMMON_RESUME_MODE_H_
+ #define COMPONENTS_DOWNLOAD_PUBLIC_COMMON_RESUME_MODE_H_
+ 
++#include "components/download/public/common/download_interrupt_reasons.h"
++
++class GURL;
++
+ // The means by which the download was resumed.
+ // Used by DownloadItemImpl and UKM metrics.
+ namespace download {
+@@ -19,6 +23,12 @@ enum class ResumeMode {
+   USER_RESTART
+ };
+ 
++COMPONENTS_DOWNLOAD_EXPORT ResumeMode
++GetDownloadResumeMode(const GURL& url,
++                      DownloadInterruptReason reason,
++                      bool restart_required,
++                      bool user_action_required);
++
+ }  // namespace download
+ 
+ #endif  // COMPONENTS_DOWNLOAD_PUBLIC_COMMON_RESUME_MODE_H_
+diff --git a/components/embedder_support/android/BUILD.gn b/components/embedder_support/android/BUILD.gn
+index 39ab831a9c693f8e269fa403c418e767de1364fb..63ddf0eb63e87fcfe3bec2eefcf2e6a45b9b4c7e 100644
+--- a/components/embedder_support/android/BUILD.gn
++++ b/components/embedder_support/android/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//printing/buildflags/buildflags.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ import("//tools/grit/grit_rule.gni")
+@@ -25,26 +26,53 @@ static_library("simple_factory_key") {
+ 
+ generate_jni("util_jni") {
+   sources = [
+-    "java/src/org/chromium/components/embedder_support/util/EmbedderSupportFeatures.java",
+     "java/src/org/chromium/components/embedder_support/util/InputStreamUtil.java",
+-    "java/src/org/chromium/components/embedder_support/util/UrlUtilities.java",
+     "java/src/org/chromium/components/embedder_support/util/WebResourceResponseInfo.java",
+   ]
+ }
+ 
+-static_library("util") {
++generate_jni("url_utilities_jni") {
++  sources = [
++    "java/src/org/chromium/components/embedder_support/util/UrlUtilities.java",
++  ]
++}
++
++source_set("url_utilities") {
++  sources = [ "util/url_utilities.cc" ]
++  deps = [
++    ":url_utilities_jni",
++    "//base",
++    "//components/google/core/common",
++    "//net",
++    "//url",
++  ]
++}
++
++generate_jni("util_features_jni") {
++  sources = [ "java/src/org/chromium/components/embedder_support/util/EmbedderSupportFeatures.java" ]
++}
++
++source_set("util_features") {
+   sources = [
+     "util/features.cc",
+     "util/features.h",
++  ]
++  deps = [ ":util_features_jni" ]
++  public_deps = [ "//base" ]
++}
++
++static_library("util") {
++  sources = [
+     "util/input_stream.cc",
+     "util/input_stream.h",
+     "util/input_stream_reader.cc",
+     "util/input_stream_reader.h",
+-    "util/url_utilities.cc",
+     "util/web_resource_response.cc",
+     "util/web_resource_response.h",
+   ]
++  public_deps = [ ":util_features" ]
+   deps = [
++    ":url_utilities",
+     ":util_jni",
+     "//base",
+     "//components/google/core/common",
+@@ -95,11 +123,13 @@ static_library("view") {
+ }
+ 
+ generate_jni("web_contents_delegate_jni") {
+-  sources = [
+-    "java/src/org/chromium/components/embedder_support/delegate/EyeDropperBridge.java",
+-    "java/src/org/chromium/components/embedder_support/delegate/HtmlColorPickerBridge.java",
+-    "java/src/org/chromium/components/embedder_support/delegate/WebContentsDelegateAndroid.java",
+-  ]
++  sources = [ "java/src/org/chromium/components/embedder_support/delegate/WebContentsDelegateAndroid.java" ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/components/embedder_support/delegate/EyeDropperBridge.java",
++      "java/src/org/chromium/components/embedder_support/delegate/HtmlColorPickerBridge.java",
++    ]
++  }
+ }
+ 
+ static_library("web_contents_delegate") {
+@@ -155,7 +185,10 @@ static_library("context_menu") {
+ if (current_toolchain == default_toolchain) {
+   android_library("simple_factory_key_java") {
+     sources = [ "java/src/org/chromium/components/embedder_support/simple_factory_key/SimpleFactoryKeyHandle.java" ]
+-    deps = [ "//third_party/jni_zero:jni_zero_java" ]
++    deps = [
++      "//build/android:build_java",
++      "//third_party/jni_zero:jni_zero_java",
++    ]
+   }
+ 
+   android_library("application_java") {
+@@ -166,22 +199,31 @@ if (current_toolchain == default_toolchain) {
+     sources = [ "java/src/org/chromium/components/embedder_support/application/ClassLoaderContextWrapperFactory.java" ]
+   }
+ 
++  android_library("origin_java") {
++    sources = [
++      "java/src/org/chromium/components/embedder_support/util/Origin.java",
++      "java/src/org/chromium/components/embedder_support/util/UrlConstants.java",
++    ]
++    deps = [ "//build/android:build_java" ]
++  }
++
+   android_library("util_java") {
++    public_deps = [ ":origin_java" ]
+     sources = [
+       "java/src/org/chromium/components/embedder_support/util/EmbedderSupportFeatures.java",
+       "java/src/org/chromium/components/embedder_support/util/ExtensionUrlUtil.java",
+       "java/src/org/chromium/components/embedder_support/util/InputStreamUtil.java",
+       "java/src/org/chromium/components/embedder_support/util/LegacyPasswordEchoSettingDelegateImpl.java",
+-      "java/src/org/chromium/components/embedder_support/util/Origin.java",
+       "java/src/org/chromium/components/embedder_support/util/PasswordEchoSettingDelegateImpl.java",
+       "java/src/org/chromium/components/embedder_support/util/PasswordEchoSettingObserver.java",
+       "java/src/org/chromium/components/embedder_support/util/PasswordEchoSettingState.java",
+-      "java/src/org/chromium/components/embedder_support/util/UrlConstants.java",
+       "java/src/org/chromium/components/embedder_support/util/UrlUtilities.java",
+       "java/src/org/chromium/components/embedder_support/util/WebResourceResponseInfo.java",
+     ]
+ 
+     deps = [
++      ":url_utilities_jni_java",
++      ":util_features_jni_java",
+       ":util_jni_java",
+       "//base:base_java",
+       "//base:flagged_apis_java",
+@@ -274,11 +316,11 @@ if (current_toolchain == default_toolchain) {
+     deps = [ ":web_contents_delegate_strings_grd" ]
+   }
+ 
+-  android_library("web_contents_delegate_java") {
++  vium_android_library("web_contents_delegate_java") {
+     deps = [
+       ":web_contents_delegate_java_resources",
+-      ":web_contents_delegate_jni_java",
+       "//base:base_java",
++      "//base:service_loader_java",
+       "//build/android:build_java",
+       "//content/public/android:content_java",
+       "//content/public/android:content_util_java",
+@@ -293,10 +335,8 @@ if (current_toolchain == default_toolchain) {
+     resources_package = "org.chromium.components.embedder_support.delegate"
+ 
+     sources = [
+-      "java/src/org/chromium/components/embedder_support/delegate/EyeDropperBridge.java",
+       "java/src/org/chromium/components/embedder_support/delegate/HtmlColorPickerAdvanced.java",
+       "java/src/org/chromium/components/embedder_support/delegate/HtmlColorPickerAdvancedComponent.java",
+-      "java/src/org/chromium/components/embedder_support/delegate/HtmlColorPickerBridge.java",
+       "java/src/org/chromium/components/embedder_support/delegate/HtmlColorPickerCoordinator.java",
+       "java/src/org/chromium/components/embedder_support/delegate/HtmlColorPickerDialogView.java",
+       "java/src/org/chromium/components/embedder_support/delegate/HtmlColorPickerProperties.java",
+@@ -307,6 +347,16 @@ if (current_toolchain == default_toolchain) {
+       "java/src/org/chromium/components/embedder_support/delegate/HtmlOnColorChangedListener.java",
+       "java/src/org/chromium/components/embedder_support/delegate/WebContentsDelegateAndroid.java",
+     ]
++    if (!vium_webview_apk) {
++      deps += [ ":web_contents_delegate_jni_java" ]
++      sources += [
++        "java/src/org/chromium/components/embedder_support/delegate/EyeDropperBridge.java",
++        "java/src/org/chromium/components/embedder_support/delegate/HtmlColorPickerBridge.java",
++      ]
++      chromium_bindings = [
++        "org.chromium.components.embedder_support.delegate.WebContentsDelegateAndroid",
++      ]
++    }
+   }
+ 
+   java_cpp_enum("context_menu_image_format_enum_javagen") {
+diff --git a/components/embedder_support/android/java/src/org/chromium/components/embedder_support/contextmenu/ContextMenuParams.java b/components/embedder_support/android/java/src/org/chromium/components/embedder_support/contextmenu/ContextMenuParams.java
+index 557185eb8767b6ead270e4839a252e81dd7a608d..e1a6d1377c9cd40601a3d89bcc2d62514efd285f 100644
+--- a/components/embedder_support/android/java/src/org/chromium/components/embedder_support/contextmenu/ContextMenuParams.java
++++ b/components/embedder_support/android/java/src/org/chromium/components/embedder_support/contextmenu/ContextMenuParams.java
+@@ -258,6 +258,30 @@ public class ContextMenuParams {
+         return mMenuModelBridge;
+     }
+ 
++    public static ContextMenuParams forLink(
++            GURL pageUrl, GURL linkUrl, String linkText, int xDp, int yDp, int sourceType) {
++        return new ContextMenuParams(
++                null,
++                MenuModelBridge.createEmpty(),
++                ContextMenuDataMediaType.NONE,
++                0,
++                pageUrl,
++                linkUrl,
++                linkText,
++                linkUrl,
++                GURL.emptyGURL(),
++                "",
++                null,
++                false,
++                xDp,
++                yDp,
++                sourceType,
++                false,
++                false,
++                null,
++                false);
++    }
++
+     /**
+      * Convenience constructor for tests that derives {@code hasImageContents} from {@code
+      * mediaType}. Production code always passes {@code hasImageContents} from native via {@link
+diff --git a/components/embedder_support/android/java/src/org/chromium/components/embedder_support/contextmenu/ContextMenuPopulatorFactory.java b/components/embedder_support/android/java/src/org/chromium/components/embedder_support/contextmenu/ContextMenuPopulatorFactory.java
+index bd840ba27cac73e44647fe4bab01317f9f2f6a43..0447c9fdd14eafe323d9b51a1ee26525ed6d32d6 100644
+--- a/components/embedder_support/android/java/src/org/chromium/components/embedder_support/contextmenu/ContextMenuPopulatorFactory.java
++++ b/components/embedder_support/android/java/src/org/chromium/components/embedder_support/contextmenu/ContextMenuPopulatorFactory.java
+@@ -22,7 +22,7 @@ public interface ContextMenuPopulatorFactory {
+      * @return The new {@link ContextMenuPopulator}.
+      */
+     ContextMenuPopulator createContextMenuPopulator(
+-            Context context, ContextMenuParams params, ContextMenuNativeDelegate nativeDelegate);
++            Context context, ContextMenuParams params, @Nullable ContextMenuNativeDelegate nativeDelegate);
+ 
+     /**
+      * Sets the {@link ContextMenuItemDelegate} for the context menu.
+diff --git a/components/embedder_support/android/java/src/org/chromium/components/embedder_support/contextmenu/ContextMenuUtils.java b/components/embedder_support/android/java/src/org/chromium/components/embedder_support/contextmenu/ContextMenuUtils.java
+index 745178d37a307364debd9f043a25105319ad49ae..82f69d242f188fac7eaca34b716601eebde1ce9a 100644
+--- a/components/embedder_support/android/java/src/org/chromium/components/embedder_support/contextmenu/ContextMenuUtils.java
++++ b/components/embedder_support/android/java/src/org/chromium/components/embedder_support/contextmenu/ContextMenuUtils.java
+@@ -288,7 +288,7 @@ public final class ContextMenuUtils {
+     public static Rect getContextMenuAnchorRect(
+             Context context,
+             Window window,
+-            WebContents webContents,
++            @Nullable WebContents webContents,
+             ContextMenuParams params,
+             int topContentOffsetPx,
+             boolean usePopupWindow,
+@@ -299,7 +299,7 @@ public final class ContextMenuUtils {
+ 
+         // If drag drop is enabled, the context menu needs to be anchored next to the drag shadow.
+         // Otherwise, the Rect used to display the context menu dialog can be a single point.
+-        if (isDragDropEnabled(context)) {
++        if (webContents != null && isDragDropEnabled(context)) {
+             return computeDragShadowRect(webContents, touchPoint.x, touchPoint.y);
+         } else {
+             return new Rect(touchPoint.x, touchPoint.y, touchPoint.x, touchPoint.y);
+diff --git a/components/embedder_support/android/java/src/org/chromium/components/embedder_support/delegate/WebContentsDelegateAndroid.java b/components/embedder_support/android/java/src/org/chromium/components/embedder_support/delegate/WebContentsDelegateAndroid.java
+index ecf6b592decc7b58de001c2bd8f1586c9e44aa6e..49b1b4b07c5c9c1ea33724ddbba3dae3137feecd 100644
+--- a/components/embedder_support/android/java/src/org/chromium/components/embedder_support/delegate/WebContentsDelegateAndroid.java
++++ b/components/embedder_support/android/java/src/org/chromium/components/embedder_support/delegate/WebContentsDelegateAndroid.java
+@@ -17,6 +17,7 @@ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.Callback;
+ import org.chromium.base.JniOnceCallback;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.blink.mojom.DisplayMode;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+@@ -36,11 +37,22 @@ import org.chromium.url.GURL;
+ import java.lang.ref.WeakReference;
+ import java.util.HashMap;
+ import java.util.Map;
++import java.util.Objects;
+ 
+ /** Java peer of the native class of the same name. */
+ @JNINamespace("web_contents_delegate_android")
+ @NullMarked
+ public class WebContentsDelegateAndroid {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     // Equivalent of WebCore::WebConsoleMessage::LevelTip.
+     public static final int LOG_LEVEL_TIP = 0;
+     // Equivalent of WebCore::WebConsoleMessage::LevelLog.
+@@ -180,7 +192,7 @@ public class WebContentsDelegateAndroid {
+                 @ImmersiveProjectionType int projectionType,
+                 boolean isRecommended) {
+             if (mCallbackId != 0) {
+-                WebContentsDelegateAndroidJni.get()
++                nativeBindings()
+                         .onImmersivePlaybackConfirmation(
+                                 mCallbackId, status, stereoMode, projectionType, isRecommended);
+                 mCallbackId = 0;
+diff --git a/components/embedder_support/android/java/src/org/chromium/components/embedder_support/simple_factory_key/SimpleFactoryKeyHandle.java b/components/embedder_support/android/java/src/org/chromium/components/embedder_support/simple_factory_key/SimpleFactoryKeyHandle.java
+index 9d1dd186dc47d00a2154de5d73767ec95c0f511b..de87bc5b2382f61e0d6c1e8e72cd4a8efb07d5a5 100644
+--- a/components/embedder_support/android/java/src/org/chromium/components/embedder_support/simple_factory_key/SimpleFactoryKeyHandle.java
++++ b/components/embedder_support/android/java/src/org/chromium/components/embedder_support/simple_factory_key/SimpleFactoryKeyHandle.java
+@@ -8,6 +8,7 @@ import org.jni_zero.CalledByNative;
+ import org.jni_zero.JNINamespace;
+ 
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ 
+ /** An interface that provides access to a native SimpleFactoryKey. */
+ @JNINamespace("simple_factory_key")
+@@ -18,4 +19,14 @@ public interface SimpleFactoryKeyHandle {
+      */
+     @CalledByNative
+     long getNativeSimpleFactoryKeyPointer();
++
++    @CalledByNative
++    default @Nullable String getLocalProfileDirectory() {
++        return null;
++    }
++
++    @CalledByNative
++    default boolean isOffTheRecord() {
++        return false;
++    }
+ }
+diff --git a/components/embedder_support/android/util/features.cc b/components/embedder_support/android/util/features.cc
+index d3244173a8e71ff93d27e3804afffe9184bd0f51..e5f48366474dfe260087b4ff90765c803e289b96 100644
+--- a/components/embedder_support/android/util/features.cc
++++ b/components/embedder_support/android/util/features.cc
+@@ -16,7 +16,7 @@
+ #include "base/notreached.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "components/embedder_support/android/util_jni/EmbedderSupportFeatures_jni.h"
++#include "components/embedder_support/android/util_features_jni/EmbedderSupportFeatures_jni.h"
+ 
+ namespace embedder_support::features {
+ 
+diff --git a/components/embedder_support/android/util/url_utilities.cc b/components/embedder_support/android/util/url_utilities.cc
+index 3c0686aade77398d98df10b53c4334dfe1a1c8e1..86b0b926f77d9bb5d85d85ee6ad5b2f1b4dc804a 100644
+--- a/components/embedder_support/android/util/url_utilities.cc
++++ b/components/embedder_support/android/util/url_utilities.cc
+@@ -17,7 +17,7 @@
+ #include "url/gurl.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "components/embedder_support/android/util_jni/UrlUtilities_jni.h"
++#include "components/embedder_support/android/url_utilities_jni/UrlUtilities_jni.h"
+ 
+ using base::android::JavaRef;
+ using base::android::ScopedJavaLocalRef;
+diff --git a/components/enterprise/browser/reporting/android/BUILD.gn b/components/enterprise/browser/reporting/android/BUILD.gn
+index af0cc2824dc3925a7cb709e607e03b437987a074..42fa628366a34c86967c156850373675295ccc94 100644
+--- a/components/enterprise/browser/reporting/android/BUILD.gn
++++ b/components/enterprise/browser/reporting/android/BUILD.gn
+@@ -4,15 +4,16 @@
+ 
+ import("//build/config/android/config.gni")
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+-android_library("enterprise_reporting_java") {
++vium_android_library("enterprise_reporting_java") {
+   sources = [
+     "java/src/org/chromium/components/enterprise/reporting/SignalsReportingBackgroundTask.java",
+     "java/src/org/chromium/components/enterprise/reporting/SignalsReportingSchedulerBridge.java",
+   ]
+ 
+-  srcjar_deps = [ ":jni_headers" ]
++  srcjar_deps = []
+ 
+   deps = [
+     "//base:base_java",
+@@ -22,6 +23,12 @@ android_library("enterprise_reporting_java") {
+     "//components/background_task_scheduler:public_java",
+     "//third_party/jni_zero:jni_zero_java",
+   ]
++  if (!vium_webview_apk) {
++    chromium_bindings = [
++      "org.chromium.components.enterprise.reporting.SignalsReportingSchedulerBridge",
++    ]
++    srcjar_deps += [ ":jni_headers" ]
++  }
+ }
+ 
+ generate_jni("jni_headers") {
+diff --git a/components/enterprise/browser/reporting/android/java/src/org/chromium/components/enterprise/reporting/SignalsReportingBackgroundTask.java b/components/enterprise/browser/reporting/android/java/src/org/chromium/components/enterprise/reporting/SignalsReportingBackgroundTask.java
+index 54a096b78dfa8d11f85f7bd3baf312916da0e955..d6b7169fc74a355091ec87f9256a229453c53635 100644
+--- a/components/enterprise/browser/reporting/android/java/src/org/chromium/components/enterprise/reporting/SignalsReportingBackgroundTask.java
++++ b/components/enterprise/browser/reporting/android/java/src/org/chromium/components/enterprise/reporting/SignalsReportingBackgroundTask.java
+@@ -17,7 +17,8 @@ public class SignalsReportingBackgroundTask extends NativeBackgroundTask {
+     @Override
+     protected int onStartTaskBeforeNativeLoaded(
+             Context context, TaskParameters taskParameters, TaskFinishedCallback callback) {
+-        return StartBeforeNativeResult.LOAD_NATIVE;
++        return SignalsReportingSchedulerBridge.isAvailable()
++                ? StartBeforeNativeResult.LOAD_NATIVE : StartBeforeNativeResult.DONE;
+     }
+ 
+     /**
+@@ -29,7 +30,7 @@ public class SignalsReportingBackgroundTask extends NativeBackgroundTask {
+     @Override
+     protected void onStartTaskWithNative(
+             Context context, TaskParameters taskParameters, TaskFinishedCallback callback) {
+-        SignalsReportingSchedulerBridgeJni.get().startReporting();
++        SignalsReportingSchedulerBridge.startReporting();
+         callback.taskFinished(false);
+     }
+ 
+diff --git a/components/enterprise/browser/reporting/android/java/src/org/chromium/components/enterprise/reporting/SignalsReportingSchedulerBridge.java b/components/enterprise/browser/reporting/android/java/src/org/chromium/components/enterprise/reporting/SignalsReportingSchedulerBridge.java
+index 047a66da081cc122f50ce10c021c92f8b17b20d3..e9e10cdc8b3887eec4d0b195610d400b18f099e3 100644
+--- a/components/enterprise/browser/reporting/android/java/src/org/chromium/components/enterprise/reporting/SignalsReportingSchedulerBridge.java
++++ b/components/enterprise/browser/reporting/android/java/src/org/chromium/components/enterprise/reporting/SignalsReportingSchedulerBridge.java
+@@ -9,15 +9,37 @@ import org.jni_zero.JNINamespace;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.ContextUtils;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.background_task_scheduler.BackgroundTaskSchedulerFactory;
+ import org.chromium.components.background_task_scheduler.TaskIds;
+ import org.chromium.components.background_task_scheduler.TaskInfo;
+ 
++import java.util.Objects;
++
+ /** Native bridge for scheduling C++ signals reporting with Java background task scheduler. */
+ @JNINamespace("enterprise_reporting")
+ @NullMarked
+ public final class SignalsReportingSchedulerBridge {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
++    static boolean isAvailable() {
++        return NativeBindings.INSTANCE != null;
++    }
++
++    static void startReporting() {
++        if (isAvailable()) nativeBindings().startReporting();
++    }
++
+     private SignalsReportingSchedulerBridge() {
+         // Util class, do not instantiate.
+     }
+diff --git a/components/enterprise/data_controls/core/browser/BUILD.gn b/components/enterprise/data_controls/core/browser/BUILD.gn
+index f1b6372988c8b97d0c12a466562fdeb695769e18..c23c5dc661c45555612d33b39957105830169617 100644
+--- a/components/enterprise/data_controls/core/browser/BUILD.gn
++++ b/components/enterprise/data_controls/core/browser/BUILD.gn
+@@ -18,13 +18,12 @@ source_set("features") {
+   configs += [ "//build/config/compiler:wglobal_constructors" ]
+ }
+ 
+-source_set("browser") {
++source_set("rules") {
+   configs += [ "//components/enterprise:extra_warnings" ]
+ 
+   sources = [
+     "action_context.cc",
+     "action_context.h",
+-    "clipboard_context.h",
+     "conditions/and_condition.cc",
+     "conditions/and_condition.h",
+     "conditions/attributes_condition.cc",
+@@ -34,13 +33,8 @@ source_set("browser") {
+     "conditions/not_condition.h",
+     "conditions/or_condition.cc",
+     "conditions/or_condition.h",
+-    "data_controls_dialog.cc",
+-    "data_controls_dialog.h",
+     "data_controls_policy_handler.cc",
+     "data_controls_policy_handler.h",
+-    "dlp_histogram_helper.cc",
+-    "dlp_histogram_helper.h",
+-    "dlp_rules_manager_base.h",
+     "prefs.cc",
+     "prefs.h",
+     "rule.cc",
+@@ -59,7 +53,6 @@ source_set("browser") {
+     ":features",
+     "//base",
+     "//components/enterprise/buildflags",
+-    "//components/enterprise/common/proto:connectors_proto",
+     "//components/keyed_service/core",
+     "//components/policy/core/browser",
+     "//components/policy/core/common:common_constants",
+@@ -67,8 +60,6 @@ source_set("browser") {
+     "//components/strings",
+     "//components/url_matcher",
+     "//third_party/re2",
+-    "//ui/base/clipboard",
+-    "//ui/base/clipboard:clipboard_types",
+   ]
+ 
+   if (is_chromeos) {
+@@ -78,6 +69,36 @@ source_set("browser") {
+     ]
+     deps += [ "//chromeos/dbus/dlp:dlp_proto" ]
+   }
++}
++
++source_set("browser") {
++  configs += [ "//components/enterprise:extra_warnings" ]
++
++  sources = [
++    "clipboard_context.h",
++    "data_controls_dialog.cc",
++    "data_controls_dialog.h",
++    "dlp_histogram_helper.cc",
++    "dlp_histogram_helper.h",
++    "dlp_rules_manager_base.h",
++  ]
++
++  public_deps = [ ":rules" ]
++  configs += [ "//build/config/compiler:wglobal_constructors" ]
++  deps = [
++    ":features",
++    "//base",
++    "//components/enterprise/buildflags",
++    "//components/enterprise/common/proto:connectors_proto",
++    "//components/policy/core/browser",
++    "//components/policy/core/common:common_constants",
++    "//components/prefs",
++    "//components/strings",
++    "//components/url_matcher",
++    "//third_party/re2",
++    "//ui/base/clipboard",
++    "//ui/base/clipboard:clipboard_types",
++  ]
+ 
+   if (use_blink) {
+     deps += [ "//content/public/browser/" ]
+diff --git a/components/external_intents/android/BUILD.gn b/components/external_intents/android/BUILD.gn
+index cef3dd1e0b0ea65af2596b53e8b3e7cbfbe59e36..00995f710dc3a64e3cb9df22d06ebc2a410c26b7 100644
+--- a/components/external_intents/android/BUILD.gn
++++ b/components/external_intents/android/BUILD.gn
+@@ -3,10 +3,10 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+ android_library("java") {
+-  srcjar_deps = [ ":jni_headers" ]
+   sources = [
+     "java/src/org/chromium/components/external_intents/ExternalIntentFilter.java",
+     "java/src/org/chromium/components/external_intents/ExternalIntentsFeatures.java",
+@@ -15,28 +15,36 @@ android_library("java") {
+     "java/src/org/chromium/components/external_intents/ExternalNavigationHandler.java",
+     "java/src/org/chromium/components/external_intents/ExternalNavigationHelper.java",
+     "java/src/org/chromium/components/external_intents/ExternalNavigationParams.java",
+-    "java/src/org/chromium/components/external_intents/InterceptNavigationDelegateClient.java",
+-    "java/src/org/chromium/components/external_intents/InterceptNavigationDelegateImpl.java",
+     "java/src/org/chromium/components/external_intents/RedirectHandler.java",
+   ]
+ 
+   deps = [
++    ":features_jni_java",
+     ":java_resources",
+     "//base:base_java",
+     "//build/android:build_java",
+     "//components/embedder_support/android:util_java",
+-    "//components/navigation_interception/android:navigation_interception_java",
+     "//components/strings:components_strings_grd",
+     "//components/url_formatter/android:url_formatter_java",
+     "//components/webapk/android/libs/client:java",
+     "//content/public/android:content_java",
+     "//third_party/androidx:androidx_annotation_annotation_java",
+     "//third_party/androidx:androidx_appcompat_appcompat_java",
+-    "//third_party/blink/public/mojom:web_feature_mojo_bindings_java",
+     "//third_party/jni_zero:jni_zero_java",
+     "//ui/android:ui_java",
+     "//url:gurl_java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/components/external_intents/InterceptNavigationDelegateClient.java",
++      "java/src/org/chromium/components/external_intents/InterceptNavigationDelegateImpl.java",
++    ]
++    deps += [
++      "//components/navigation_interception/android:navigation_interception_java",
++      "//third_party/blink/public/mojom:web_feature_mojo_bindings_java",
++    ]
++    srcjar_deps = [ ":jni_headers" ]
++  }
+   assert_no_deps = [ "//chrome/*" ]
+   resources_package = "org.chromium.components.external_intents"
+ }
+@@ -48,18 +56,27 @@ android_resources("java_resources") {
+ 
+ generate_jni("jni_headers") {
+   sources = [
+-    "java/src/org/chromium/components/external_intents/ExternalIntentsFeatures.java",
+     "java/src/org/chromium/components/external_intents/InterceptNavigationDelegateImpl.java",
+   ]
+ }
+ 
+-static_library("android") {
++generate_jni("features_jni") {
++  sources = [ "java/src/org/chromium/components/external_intents/ExternalIntentsFeatures.java" ]
++}
++
++source_set("features") {
+   sources = [
+     "external_intents_features.cc",
+     "external_intents_features.h",
+-    "intercept_navigation_delegate_impl.cc",
+   ]
++  deps = [ ":features_jni" ]
++  public_deps = [ "//base" ]
++}
++
++static_library("android") {
++  sources = [ "intercept_navigation_delegate_impl.cc" ]
+ 
++  public_deps = [ ":features" ]
+   deps = [
+     ":jni_headers",
+     "//base",
+diff --git a/components/external_intents/android/external_intents_features.cc b/components/external_intents/android/external_intents_features.cc
+index b7209ae80894769a9b197fbefaf07d6b2ad2b62c..aec50e68445f0874bf34e994f6db4aa8e003f42e 100644
+--- a/components/external_intents/android/external_intents_features.cc
++++ b/components/external_intents/android/external_intents_features.cc
+@@ -15,7 +15,7 @@
+ #include "base/notreached.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "components/external_intents/android/jni_headers/ExternalIntentsFeatures_jni.h"
++#include "components/external_intents/android/features_jni/ExternalIntentsFeatures_jni.h"
+ 
+ namespace external_intents {
+ 
+diff --git a/components/external_intents/android/java/src/org/chromium/components/external_intents/ExternalNavigationDelegate.java b/components/external_intents/android/java/src/org/chromium/components/external_intents/ExternalNavigationDelegate.java
+index 91a9790c0bb2bac5e9e03f2c1bba45ba26710fb0..f25c234b995abfd7806790d3580dd782e1943dbf 100644
+--- a/components/external_intents/android/java/src/org/chromium/components/external_intents/ExternalNavigationDelegate.java
++++ b/components/external_intents/android/java/src/org/chromium/components/external_intents/ExternalNavigationDelegate.java
+@@ -86,6 +86,13 @@ public interface ExternalNavigationDelegate {
+      */
+     @Nullable WebContents getWebContents();
+ 
++    default @Nullable GURL getLastCommittedUrl() {
++        var contents = getWebContents();
++        return contents == null ? null : contents.getLastCommittedUrl();
++    }
++
++    default void onNavigationStarted() {}
++
+     /**
+      * @return Whether this delegate has a valid tab available.
+      */
+diff --git a/components/external_intents/android/java/src/org/chromium/components/external_intents/ExternalNavigationHandler.java b/components/external_intents/android/java/src/org/chromium/components/external_intents/ExternalNavigationHandler.java
+index 448defa252a8e50c4145cd3b56f2858c5bdd869b..91f506703b17e059b85481fc55867d8bfcbf5494 100644
+--- a/components/external_intents/android/java/src/org/chromium/components/external_intents/ExternalNavigationHandler.java
++++ b/components/external_intents/android/java/src/org/chromium/components/external_intents/ExternalNavigationHandler.java
+@@ -3073,6 +3073,7 @@ public class ExternalNavigationHandler implements ExternalNavigationHelper {
+     }
+ 
+     public void onNavigationStarted(long navigationId) {
++        mDelegate.onNavigationStarted();
+         if (mIncognitoDialogDelegate != null && mIncognitoDialogDelegate.isShowing()) {
+             mIncognitoDialogDelegate.onNavigationStarted(navigationId);
+         }
+@@ -3103,8 +3104,7 @@ public class ExternalNavigationHandler implements ExternalNavigationHelper {
+     /** @return The last committed URL from the WebContents. */
+     @VisibleForTesting
+     protected @Nullable GURL getLastCommittedUrl() {
+-        if (mDelegate.getWebContents() == null) return null;
+-        return mDelegate.getWebContents().getLastCommittedUrl();
++        return mDelegate.getLastCommittedUrl();
+     }
+ 
+     /**
+diff --git a/components/externalauth/android/BUILD.gn b/components/externalauth/android/BUILD.gn
+index 6f562c97624a723c20d4682b94768311f4c5c128..62d111518dc65b546a5fce43e69a9215345fdb50 100644
+--- a/components/externalauth/android/BUILD.gn
++++ b/components/externalauth/android/BUILD.gn
+@@ -10,9 +10,10 @@ android_library("java") {
+     "$google_play_services_package:google_play_services_basement_java",
+     "//base:base_java",
+     "//base:service_loader_java",
+-    "//components/embedder_support/android:util_java",
+-    "//content/public/android:content_java",
++    "//build/android:build_java",
++    "//components/embedder_support/android:origin_java",
+     "//third_party/android_deps:chromium_play_services_availability_java",
++    "//third_party/androidx:androidx_activity_activity_java",
+     "//third_party/androidx:androidx_annotation_annotation_java",
+   ]
+   sources = [
+diff --git a/components/facilitated_payments/android/java/BUILD.gn b/components/facilitated_payments/android/java/BUILD.gn
+index a714ab55f5ee30b4250b8d47edd309235a06de25..2f15982ede24f6cec16ad956ca3aa5f3d71ee8c7 100644
+--- a/components/facilitated_payments/android/java/BUILD.gn
++++ b/components/facilitated_payments/android/java/BUILD.gn
+@@ -4,9 +4,10 @@
+ 
+ import("//build/config/android/config.gni")
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+-android_library("java") {
++vium_android_library("java") {
+   sources = [
+     "src/org/chromium/components/facilitated_payments/AccountLinkingResult.java",
+     "src/org/chromium/components/facilitated_payments/DeviceDelegate.java",
+@@ -28,14 +29,21 @@ android_library("java") {
+     "//url:url_java",
+   ]
+   srcjar_deps = [ ":jni_headers" ]
++  chromium_bindings = [
++    "org.chromium.components.facilitated_payments.FacilitatedPaymentsApiClientBridge",
++  ]
+ }
+ 
+ generate_jni("jni_headers") {
+   sources = [
+     "src/org/chromium/components/facilitated_payments/AccountLinkingResult.java",
+     "src/org/chromium/components/facilitated_payments/DeviceDelegate.java",
+-    "src/org/chromium/components/facilitated_payments/FacilitatedPaymentsApiClientBridge.java",
+     "src/org/chromium/components/facilitated_payments/SecureData.java",
+     "src/org/chromium/components/facilitated_payments/SecurePayload.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "src/org/chromium/components/facilitated_payments/FacilitatedPaymentsApiClientBridge.java",
++    ]
++  }
+ }
+diff --git a/components/facilitated_payments/android/java/src/org/chromium/components/facilitated_payments/FacilitatedPaymentsApiClientBridge.java b/components/facilitated_payments/android/java/src/org/chromium/components/facilitated_payments/FacilitatedPaymentsApiClientBridge.java
+index 461f45cde720c15ea537d515ec099b9b57998177..55bf888fdffed27f88116a9e280a52a179dd9eda 100644
+--- a/components/facilitated_payments/android/java/src/org/chromium/components/facilitated_payments/FacilitatedPaymentsApiClientBridge.java
++++ b/components/facilitated_payments/android/java/src/org/chromium/components/facilitated_payments/FacilitatedPaymentsApiClientBridge.java
+@@ -12,15 +12,28 @@ import org.jni_zero.JniType;
+ import org.jni_zero.JniTypeToken;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.signin.base.CoreAccountInfo;
+ import org.chromium.content_public.browser.RenderFrameHost;
+ 
++import java.util.Objects;
++
+ /** Native bridge for facilitated payment APIs, such as Pix. */
+ @JNINamespace("payments::facilitated")
+ @NullMarked
+ public class FacilitatedPaymentsApiClientBridge implements FacilitatedPaymentsApiClient.Delegate {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     @JniType("::payments::facilitated::FacilitatedPaymentsApiClientAndroid")
+     interface NativeFacilitatedPaymentsApiClientAndroid extends JniTypeToken {}
+ 
+@@ -116,7 +129,7 @@ public class FacilitatedPaymentsApiClientBridge implements FacilitatedPaymentsAp
+     @Override
+     public void onIsAvailable(boolean isAvailable) {
+         if (mNativeFacilitatedPaymentsApiClientAndroid == null) return;
+-        FacilitatedPaymentsApiClientBridgeJni.get()
++        nativeBindings()
+                 .onIsAvailable(mNativeFacilitatedPaymentsApiClientAndroid, isAvailable);
+     }
+ 
+@@ -124,7 +137,7 @@ public class FacilitatedPaymentsApiClientBridge implements FacilitatedPaymentsAp
+     @Override
+     public void onGetClientToken(byte @Nullable [] clientToken) {
+         if (mNativeFacilitatedPaymentsApiClientAndroid == null) return;
+-        FacilitatedPaymentsApiClientBridgeJni.get()
++        nativeBindings()
+                 .onGetClientToken(mNativeFacilitatedPaymentsApiClientAndroid, clientToken);
+     }
+ 
+@@ -132,7 +145,7 @@ public class FacilitatedPaymentsApiClientBridge implements FacilitatedPaymentsAp
+     @Override
+     public void onPurchaseActionResultEnum(@PurchaseActionResult int purchaseActionResult) {
+         if (mNativeFacilitatedPaymentsApiClientAndroid == null) return;
+-        FacilitatedPaymentsApiClientBridgeJni.get()
++        nativeBindings()
+                 .onPurchaseActionResultEnum(
+                         mNativeFacilitatedPaymentsApiClientAndroid, purchaseActionResult);
+     }
+@@ -141,7 +154,7 @@ public class FacilitatedPaymentsApiClientBridge implements FacilitatedPaymentsAp
+     @Override
+     public void onInvokeInstrumentManagerResult(AccountLinkingResult result) {
+         if (mNativeFacilitatedPaymentsApiClientAndroid == null) return;
+-        FacilitatedPaymentsApiClientBridgeJni.get()
++        nativeBindings()
+                 .onInvokeInstrumentManagerResult(
+                         mNativeFacilitatedPaymentsApiClientAndroid, result);
+     }
+diff --git a/components/favicon/android/BUILD.gn b/components/favicon/android/BUILD.gn
+index 024f88f06ac6aaafd362ce62c5f6927c53e265d5..21ecbe88c3a8f19936260d94ee89d04935e6d4e2 100644
+--- a/components/favicon/android/BUILD.gn
++++ b/components/favicon/android/BUILD.gn
+@@ -12,8 +12,7 @@ android_library("java") {
+     "//build/android:build_java",
+     "//components/browser_ui/util/android:java",
+     "//components/embedder_support/android:util_java",
+-    "//content/public/android:content_full_java",
+-    "//content/public/android:content_main_dex_java",
++    "//content/public/android:browser_context_handle_java",
+     "//net/android:net_java",
+     "//third_party/androidx:androidx_annotation_annotation_java",
+     "//third_party/jni_zero:jni_zero_java",
+@@ -30,7 +29,7 @@ generate_jni("jni_headers") {
+   sources = [ "java/src/org/chromium/components/favicon/LargeIconBridge.java" ]
+ }
+ 
+-source_set("android") {
++source_set("bridge_core") {
+   sources = [
+     "large_icon_bridge.cc",
+     "large_icon_bridge.h",
+@@ -39,12 +38,21 @@ source_set("android") {
+   deps = [
+     ":jni_headers",
+     "//base",
+-    "//components/favicon/content",
+     "//components/favicon/core",
+     "//components/favicon_base",
+-    "//content/public/browser",
++    "//net/traffic_annotation",
+     "//skia",
+     "//ui/gfx",
++    "//ui/gfx/codec",
+     "//url",
+   ]
+ }
++
++source_set("android") {
++  sources = [ "large_icon_bridge_chromium_context.cc" ]
++  public_deps = [ ":bridge_core" ]
++  deps = [
++    "//components/favicon/content",
++    "//content/public/browser",
++  ]
++}
+diff --git a/components/favicon/android/large_icon_bridge.cc b/components/favicon/android/large_icon_bridge.cc
+index 0c2479e5ba20c0d582ea4b5a3b88f17cd0a0a640..618679e9f6f5b3df234cee78e63e611103fc861c 100644
+--- a/components/favicon/android/large_icon_bridge.cc
++++ b/components/favicon/android/large_icon_bridge.cc
+@@ -9,12 +9,10 @@
+ #include "base/android/jni_android.h"
+ #include "base/android/scoped_java_ref.h"
+ #include "base/functional/bind.h"
+-#include "components/favicon/content/large_icon_service_getter.h"
+ #include "components/favicon/core/large_icon_service.h"
+ #include "components/favicon_base/fallback_icon_style.h"
+ #include "components/favicon_base/favicon_callback.h"
+ #include "components/favicon_base/favicon_types.h"
+-#include "content/public/browser/android/browser_context_handle.h"
+ #include "net/traffic_annotation/network_traffic_annotation.h"
+ #include "third_party/skia/include/core/SkBitmap.h"
+ #include "ui/gfx/android/java_bitmap.h"
+@@ -82,12 +80,8 @@ bool LargeIconBridge::GetLargeIconForURL(
+     int32_t min_source_size_px,
+     int32_t desired_source_size_px,
+     const JavaRef<jobject>& j_callback) {
+-  content::BrowserContext* browser_context =
+-      content::BrowserContextFromJavaHandle(j_browser_context);
+-  if (!browser_context)
+-    return false;
+-
+-  LargeIconService* large_icon_service = GetLargeIconService(browser_context);
++  LargeIconService* large_icon_service =
++      GetLargeIconServiceForJavaContext(j_browser_context);
+   if (!large_icon_service) {
+     return false;
+   }
+@@ -114,13 +108,8 @@ void LargeIconBridge::
+         bool should_trim_page_url_path,
+         int32_t j_network_annotation_hash_code,
+         const base::android::JavaRef<jobject>& j_callback) {
+-  content::BrowserContext* browser_context =
+-      content::BrowserContextFromJavaHandle(j_browser_context);
+-  if (!browser_context) {
+-    return;
+-  }
+-
+-  LargeIconService* large_icon_service = GetLargeIconService(browser_context);
++  LargeIconService* large_icon_service =
++      GetLargeIconServiceForJavaContext(j_browser_context);
+   if (!large_icon_service) {
+     return;
+   }
+@@ -142,13 +131,8 @@ void LargeIconBridge::TouchIconFromGoogleServer(
+     JNIEnv* env,
+     const base::android::JavaRef<jobject>& j_browser_context,
+     const base::android::JavaRef<jobject>& j_icon_url) {
+-  content::BrowserContext* browser_context =
+-      content::BrowserContextFromJavaHandle(j_browser_context);
+-  if (!browser_context) {
+-    return;
+-  }
+-
+-  LargeIconService* large_icon_service = GetLargeIconService(browser_context);
++  LargeIconService* large_icon_service =
++      GetLargeIconServiceForJavaContext(j_browser_context);
+   if (!large_icon_service) {
+     return;
+   }
+diff --git a/components/favicon/android/large_icon_bridge.h b/components/favicon/android/large_icon_bridge.h
+index 9ee44fcec508533ac78afcb5c695203562b01c17..ad4fd96329061039fdc19d7c7e322c91fa1786c1 100644
+--- a/components/favicon/android/large_icon_bridge.h
++++ b/components/favicon/android/large_icon_bridge.h
+@@ -15,6 +15,11 @@
+ 
+ namespace favicon {
+ 
++class LargeIconService;
++
++LargeIconService* GetLargeIconServiceForJavaContext(
++    const base::android::JavaRef<jobject>& java_context);
++
+ BASE_DECLARE_FEATURE(kDontCacheNullFavicons);
+ 
+ // The C++ counterpart to Java's LargeIconBridge. Together these classes expose
+diff --git a/components/find_in_page/android/BUILD.gn b/components/find_in_page/android/BUILD.gn
+index b2dd3b945d99bf5caa2bfd1231a114f19723bf31..a2763ec15f929526ee00f8a8e916e32186fe8c9d 100644
+--- a/components/find_in_page/android/BUILD.gn
++++ b/components/find_in_page/android/BUILD.gn
+@@ -5,24 +5,37 @@
+ import("//build/config/android/rules.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+-android_library("java") {
+-  srcjar_deps = [ ":jni_headers" ]
++android_library("api_java") {
+   sources = [
+-    "java/src/org/chromium/components/find_in_page/FindInPageBridge.java",
+     "java/src/org/chromium/components/find_in_page/FindMatchRectsDetails.java",
+     "java/src/org/chromium/components/find_in_page/FindNotificationDetails.java",
+-    "java/src/org/chromium/components/find_in_page/FindResultBar.java",
++    "api/java/src/org/chromium/components/find_in_page/FindSession.java",
+   ]
++  deps = [ "//build/android:build_java" ]
++}
+ 
++android_library("chromium_java") {
++  srcjar_deps = [ ":jni_headers" ]
++  sources =
++      [ "java/src/org/chromium/components/find_in_page/FindInPageBridge.java" ]
++  public_deps = [ ":api_java" ]
++  deps = [
++    "//build/android:build_java",
++    "//content/public/android:content_java",
++    "//third_party/jni_zero:jni_zero_java",
++  ]
++}
++
++android_library("java") {
++  sources =
++      [ "java/src/org/chromium/components/find_in_page/FindResultBar.java" ]
++  public_deps = [ ":api_java" ]
+   deps = [
+     ":java_resources",
+     "//base:base_java",
+     "//build/android:build_java",
+-    "//components/browser_ui/widget/android:java",
+     "//components/cached_flags:java",
+-    "//content/public/android:content_java",
+     "//third_party/androidx:androidx_interpolator_interpolator_java",
+-    "//third_party/jni_zero:jni_zero_java",
+     "//ui/android:ui_android_features_java",
+     "//ui/android:ui_java",
+   ]
+diff --git a/components/find_in_page/android/java/src/org/chromium/components/find_in_page/FindInPageBridge.java b/components/find_in_page/android/java/src/org/chromium/components/find_in_page/FindInPageBridge.java
+index 053fc9f4e4e064677be45fdc442dcbbc96b84005..4baec6daa01a7eb242352206ab72c455065027ce 100644
+--- a/components/find_in_page/android/java/src/org/chromium/components/find_in_page/FindInPageBridge.java
++++ b/components/find_in_page/android/java/src/org/chromium/components/find_in_page/FindInPageBridge.java
+@@ -17,7 +17,7 @@ import org.chromium.content_public.browser.WebContents;
+ /** Allows issuing find in page related requests for a given WebContents. */
+ @JNINamespace("find_in_page")
+ @NullMarked
+-public class FindInPageBridge {
++public class FindInPageBridge implements FindSession {
+     @JniType("::find_in_page::FindInPageBridge")
+     interface NativeFindInPageBridge extends JniTypeToken {}
+ 
+@@ -29,10 +29,16 @@ public class FindInPageBridge {
+     }
+ 
+     /** Destroys this instance so no further calls can be executed. */
++    @Override
+     public void destroy() {
+         mNativeFindInPageBridge.destroy();
+     }
+ 
++    @Override
++    public void startFinding(String searchString, boolean forwardDirection) {
++        startFinding(searchString, forwardDirection, false);
++    }
++
+     /**
+      * Starts the find operation by calling StartFinding on the ChromeTab.
+      * This function does not block while a search is in progress.
+@@ -48,6 +54,7 @@ public class FindInPageBridge {
+      * When the user commits to a search query or jumps from one result to the next, move
+      * accessibility focus to the next find result.
+      */
++    @Override
+     public void activateFindInPageResultForAccessibility() {
+         FindInPageBridgeJni.get().activateFindInPageResultForAccessibility(mNativeFindInPageBridge);
+     }
+@@ -57,16 +64,24 @@ public class FindInPageBridge {
+      *
+      * @param clearSelection Whether the selection on the page should be cleared.
+      */
++    @Override
+     public void stopFinding(boolean clearSelection) {
+         FindInPageBridgeJni.get().stopFinding(mNativeFindInPageBridge, clearSelection);
+     }
+ 
+     /** Returns the most recent find text before the current one. */
++    @Override
+     public String getPreviousFindText() {
+         return FindInPageBridgeJni.get().getPreviousFindText(mNativeFindInPageBridge);
+     }
+ 
++    @Override
++    public boolean supportsMatchRects() {
++        return true;
++    }
++
+     /** Asks the renderer to send the bounding boxes of current find matches. */
++    @Override
+     public void requestFindMatchRects(int currentVersion) {
+         FindInPageBridgeJni.get().requestFindMatchRects(mNativeFindInPageBridge, currentVersion);
+     }
+@@ -75,6 +90,7 @@ public class FindInPageBridge {
+      * Selects and zooms to the nearest find result to the point (x,y), where x and y are fractions
+      * of the content document's width and height.
+      */
++    @Override
+     public void activateNearestFindResult(float x, float y) {
+         FindInPageBridgeJni.get().activateNearestFindResult(mNativeFindInPageBridge, x, y);
+     }
+diff --git a/components/find_in_page/android/java/src/org/chromium/components/find_in_page/FindResultBar.java b/components/find_in_page/android/java/src/org/chromium/components/find_in_page/FindResultBar.java
+index d57ae6c17fe9fe854a4a523f41cd9188370c78f4..22c5ecd005015c277b170ce449ba5ee112e445d4 100644
+--- a/components/find_in_page/android/java/src/org/chromium/components/find_in_page/FindResultBar.java
++++ b/components/find_in_page/android/java/src/org/chromium/components/find_in_page/FindResultBar.java
+@@ -59,7 +59,7 @@ public class FindResultBar extends View {
+     private final int mMinGapBetweenStacks;
+     private final int mStackedResultHeight;
+ 
+-    private @Nullable FindInPageBridge mFindInPageBridge;
++    private @Nullable FindSession mFindInPageBridge;
+     private final WindowAndroid mWindowAndroid;
+ 
+     private int mRectsVersion = -1;
+@@ -99,7 +99,7 @@ public class FindResultBar extends View {
+             Context context,
+             FrameLayout parent,
+             WindowAndroid windowAndroid,
+-            FindInPageBridge findInPageBridge) {
++            FindSession findInPageBridge) {
+         super(context);
+ 
+         Resources res = context.getResources();
+diff --git a/components/fullscreen_control_strings.grdp b/components/fullscreen_control_strings.grdp
+index 246b2f128e890d0bba5000c30beda8ba16f89966..d82b17f6acc006a71365806eb2400381774f3920 100644
+--- a/components/fullscreen_control_strings.grdp
++++ b/components/fullscreen_control_strings.grdp
+@@ -44,7 +44,7 @@
+   <message name="IDS_FULLSCREEN_TOUCH_BASED_EXIT_FULLSCREEN_WITH_ORIGIN" desc="Text displayed in the bubble to tell users how to return from fullscreen mode (where the web page occupies the entire screen) to normal mode, with the optional origin of the URL that requests fullscreen.">
+     <ph name="ORIGIN">$1<ex>www.youtube.com</ex></ph> &#x2013; To exit full screen, drag from the top and touch the back button
+   </message>
+-  <message name="IDS_FULLSCREEN_TOUCH_BASED_EXIT_FULLSCREEN" desc="Text displayed in the bubble to tell users how to return from fullscreen mode (where the web page occupies the entire screen) to normal mode.">
++  <message name="IDS_FULLSCREEN_TOUCH_BASED_EXIT_FULLSCREEN" formatter_data="android_java" desc="Text displayed in the bubble to tell users how to return from fullscreen mode (where the web page occupies the entire screen) to normal mode.">
+     To exit full screen, drag from the top and touch the back button
+   </message>
+   <message name="IDS_TOUCH_BASED_EXIT_MOUSELOCK_WITH_ORIGIN" desc="Text displayed in the bubble to tell users how to return from pointer lock mode (where the mouse cursor is hidden) to normal mode, with the optional origin of the URL that requests pointer lock.">
+diff --git a/components/javascript_dialogs_strings.grdp b/components/javascript_dialogs_strings.grdp
+index 6e7a024cecb93103cea6fa3b46d32547738ef41e..3fd12de1ff52be430b9648a6809fed6aff3cf7d7 100644
+--- a/components/javascript_dialogs_strings.grdp
++++ b/components/javascript_dialogs_strings.grdp
+@@ -2,16 +2,16 @@
+ <grit-part>
+ 
+   <!-- JavaScript Dialog Box strings -->
+-  <message name="IDS_JAVASCRIPT_MESSAGEBOX_TITLE" desc="Title for JavaScript prompt and confirm originating from a webpage">
++  <message name="IDS_JAVASCRIPT_MESSAGEBOX_TITLE" desc="Title for JavaScript prompt and confirm originating from a webpage" formatter_data="android_java">
+     <ph name="SITE">$1<ex>http://www.google.com</ex></ph> says
+   </message>
+-  <message name="IDS_JAVASCRIPT_MESSAGEBOX_TITLE_IFRAME" desc="Title for JavaScript prompt and confirm originating from an iframe inside the webpage">
++  <message name="IDS_JAVASCRIPT_MESSAGEBOX_TITLE_IFRAME" desc="Title for JavaScript prompt and confirm originating from an iframe inside the webpage" formatter_data="android_java">
+     An embedded page at <ph name="SITE">$1<ex>http://www.google.com</ex></ph> says
+   </message>
+-  <message name="IDS_JAVASCRIPT_MESSAGEBOX_TITLE_NONSTANDARD_URL" desc="Title for JavaScript prompt and confirm originating from a webpage with a non-standard URL such as |data:|">
++  <message name="IDS_JAVASCRIPT_MESSAGEBOX_TITLE_NONSTANDARD_URL" desc="Title for JavaScript prompt and confirm originating from a webpage with a non-standard URL such as |data:|" formatter_data="android_java">
+     This page says
+   </message>
+-  <message name="IDS_JAVASCRIPT_MESSAGEBOX_TITLE_NONSTANDARD_URL_IFRAME" desc="Title for JavaScript prompt and confirm originating from an iframe inside the webpage with a non-standard URL such as |data:|">
++  <message name="IDS_JAVASCRIPT_MESSAGEBOX_TITLE_NONSTANDARD_URL_IFRAME" desc="Title for JavaScript prompt and confirm originating from an iframe inside the webpage with a non-standard URL such as |data:|" formatter_data="android_java">
+     An embedded page on this page says
+   </message>
+   <message name="IDS_JAVASCRIPT_MESSAGEBOX_TITLE_EXTENSION" desc="Title for JavaScript prompt and confirm originating from an extension page">
+@@ -23,7 +23,7 @@
+   </message>
+ 
+   <!-- "Before Unload" Dialog Box strings -->
+-  <message name="IDS_BEFOREUNLOAD_MESSAGEBOX_TITLE" desc="Title for the 'before unload' dialog.">
++  <message name="IDS_BEFOREUNLOAD_MESSAGEBOX_TITLE" desc="Title for the 'before unload' dialog." formatter_data="android_java">
+     Leave site?
+   </message>
+  <message name="IDS_BEFOREUNLOAD_APP_MESSAGEBOX_TITLE" desc="Title for the 'before unload' dialog for apps.">
+@@ -32,12 +32,12 @@
+   <message name="IDS_BEFOREUNLOAD_MESSAGEBOX_OK_BUTTON_LABEL" desc="The text on the button which navigates the user away from the page.">
+     Leave
+   </message>
+-  <message name="IDS_BEFOREUNLOAD_MESSAGEBOX_MESSAGE" desc="Body text in a dialog asking the user to confirm that they want to leave or reload a website.">
++  <message name="IDS_BEFOREUNLOAD_MESSAGEBOX_MESSAGE" desc="Body text in a dialog asking the user to confirm that they want to leave or reload a website." formatter_data="android_java">
+     Changes you made may not be saved.
+   </message>
+ 
+   <!-- "Before Reload" Dialog Box strings (same as "Before Unload" but when reloading rather than unloading the page -->
+-  <message name="IDS_BEFORERELOAD_MESSAGEBOX_TITLE" desc="Title for the 'before unload' dialog for reloads.">
++  <message name="IDS_BEFORERELOAD_MESSAGEBOX_TITLE" desc="Title for the 'before unload' dialog for reloads." formatter_data="android_java">
+     Reload site?
+   </message>
+   <message name="IDS_BEFORERELOAD_APP_MESSAGEBOX_TITLE" desc="Title for the 'before unload' dialog for reloads of apps.">
+diff --git a/components/login_dialog_strings.grdp b/components/login_dialog_strings.grdp
+index db851ccd99a0e8efd7c7512d2f234e1f7ec3e285..f77379fbac63bb0d8e30ffb77281539be19c2203 100644
+--- a/components/login_dialog_strings.grdp
++++ b/components/login_dialog_strings.grdp
+@@ -14,13 +14,13 @@
+       Sign in
+     </message>
+   </if>
+-  <message name="IDS_LOGIN_DIALOG_AUTHORITY" desc="String to be displayed in the login prompt dialog to explain that the user needs to log in, and the name of the web site">
++  <message name="IDS_LOGIN_DIALOG_AUTHORITY" desc="String to be displayed in the login prompt dialog to explain that the user needs to log in, and the name of the web site" formatter_data="android_java">
+     <ph name="DOMAIN">$1<ex>google.com</ex></ph> requires a username and password.
+   </message>
+   <message name="IDS_LOGIN_DIALOG_PROXY_AUTHORITY" desc="String to be displayed in the proxy login prompt dialog to explain that the user needs to log in, and the name of the proxy">
+     The proxy <ph name="DOMAIN">$1<ex>google.com</ex></ph> requires a username and password.
+   </message>
+-  <message name="IDS_LOGIN_DIALOG_NOT_PRIVATE" desc="A phrase displayed on login dialogs if the connection to the current website is not private.">
++  <message name="IDS_LOGIN_DIALOG_NOT_PRIVATE" desc="A phrase displayed on login dialogs if the connection to the current website is not private." formatter_data="android_java">
+     Your connection to this site is not private
+   </message>
+   <message name="IDS_LOGIN_DIALOG_USERNAME_FIELD" desc="The label of the username field in the login prompt dialog" formatter_data="android_java">
+diff --git a/components/page_info_strings.grdp b/components/page_info_strings.grdp
+index 3d28cece5c98fb02cf81726a38d55c5a38a16375..edb647f9a6f0a16ccde233147fc82439566bdeaf 100644
+--- a/components/page_info_strings.grdp
++++ b/components/page_info_strings.grdp
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <grit-part>
+   <!-- Security summary strings -->
+-  <message name="IDS_PAGE_INFO_SECURE_SUMMARY" desc="A short summary phrase at the top of the Page Info bubble (which shows when you click the lock icon) that indicates that the connection to the current website is secure.">
++  <message name="IDS_PAGE_INFO_SECURE_SUMMARY" desc="A short summary phrase at the top of the Page Info bubble (which shows when you click the lock icon) that indicates that the connection to the current website is secure." formatter_data="android_java">
+     Connection is secure
+   </message>
+   <message name="IDS_PAGE_INFO_MIXED_CONTENT_SUMMARY" desc="A one-line summary at the top of the Page Info bubble (which shows when you click the security indicator) if the connection to the current website is using mainly using a secure connection but has some insecure parts (like insecurely loaded images).">
+@@ -10,7 +10,7 @@
+   <message name="IDS_PAGE_INFO_MIXED_CONTENT_SUMMARY_SHORT" desc="A one-line summary at the top of the Page Info bubble (which shows when you click the security indicator) if the connection to the current website is using mainly using a secure connection but has some insecure parts (like insecurely loaded images).">
+     Connection is not fully secure
+   </message>
+-  <message name="IDS_PAGE_INFO_NOT_SECURE_SUMMARY" desc="A one-line summary at the top of the Page Info bubble (which shows when you click the security indicator) if the connection to the current website is not secure.">
++  <message name="IDS_PAGE_INFO_NOT_SECURE_SUMMARY" desc="A one-line summary at the top of the Page Info bubble (which shows when you click the security indicator) if the connection to the current website is not secure." formatter_data="android_java">
+     Your connection to this site is not secure
+   </message>
+   <message name="IDS_PAGE_INFO_NOT_SECURE_SUMMARY_SHORT" desc="A shorter one-line summary at the top of the Page Info bubble (which shows when you click the security indicator) if the connection to the current website is not secure.">
+@@ -65,18 +65,18 @@
+   </message>
+ 
+   <!-- Viewing file strings -->
+-  <message name="IDS_PAGE_INFO_FILE_PAGE" desc="Message to display in the page info bubble when the page the user has navigated to is a file:// page">
++  <message name="IDS_PAGE_INFO_FILE_PAGE" desc="Message to display in the page info bubble when the page the user has navigated to is a file:// page" formatter_data="android_java">
+     You're viewing a local or shared file
+   </message>
+ 
+   <!-- Detail strings -->
+-  <message name="IDS_PAGE_INFO_SECURE_DETAILS" desc="A short paragraph explaining a secure site to the user.">
++  <message name="IDS_PAGE_INFO_SECURE_DETAILS" desc="A short paragraph explaining a secure site to the user." formatter_data="android_java">
+     Your information (for example, passwords or credit card numbers) is private when it is sent to this site.
+   </message>
+   <message name="IDS_PAGE_INFO_MIXED_CONTENT_DETAILS" desc="A short paragraph explaining a partially insecure site to the user.">
+     Attackers might be able to see the images you’re looking at on this site and trick you by modifying them.
+   </message>
+-  <message name="IDS_PAGE_INFO_NOT_SECURE_DETAILS" desc="A short paragraph explaining a non-secure site to the user.">
++  <message name="IDS_PAGE_INFO_NOT_SECURE_DETAILS" desc="A short paragraph explaining a non-secure site to the user." formatter_data="android_java">
+     You should not enter any sensitive information on this site (for example, passwords or credit cards), because it could be stolen by attackers.
+   </message>
+   <message name="IDS_PAGE_INFO_MALWARE_DETAILS" desc="A short paragraph explaining to the user that the current website has been flagged as containing malware.">
+@@ -586,47 +586,47 @@
+   </message>
+ 
+   <!-- Certificate viewer dialog strings that are shared across all the platforms -->
+-  <message name="IDS_CERT_INFO_SUBJECT_GROUP" desc="The label of the Issued To group in the general page of the certificate info dialog">
++  <message name="IDS_CERT_INFO_SUBJECT_GROUP" desc="The label of the Issued To group in the general page of the certificate info dialog" formatter_data="android_java">
+     Issued To
+   </message>
+-  <message name="IDS_CERT_INFO_ISSUER_GROUP" desc="The label of the Issued By group in the general page of the certificate info dialog">
++  <message name="IDS_CERT_INFO_ISSUER_GROUP" desc="The label of the Issued By group in the general page of the certificate info dialog" formatter_data="android_java">
+     Issued By
+   </message>
+-  <message name="IDS_CERT_INFO_COMMON_NAME_LABEL" desc="The label of the Common Name field in the general page of the certificate info dialog.  (CN) is the name of this field in the standard">
++  <message name="IDS_CERT_INFO_COMMON_NAME_LABEL" desc="The label of the Common Name field in the general page of the certificate info dialog.  (CN) is the name of this field in the standard" formatter_data="android_java">
+     Common Name (CN)
+   </message>
+-  <message name="IDS_CERT_INFO_ORGANIZATION_LABEL" desc="The label of the Organization field in the general page of the certificate info dialog.  (O) is the name of this field in the standard">
++  <message name="IDS_CERT_INFO_ORGANIZATION_LABEL" desc="The label of the Organization field in the general page of the certificate info dialog.  (O) is the name of this field in the standard" formatter_data="android_java">
+     Organization (O)
+   </message>
+-  <message name="IDS_CERT_INFO_ORGANIZATIONAL_UNIT_LABEL" desc="The label of the Organizational Unit field in the general page of the certificate info dialog.  (OU) is the name of this field in the standard">
++  <message name="IDS_CERT_INFO_ORGANIZATIONAL_UNIT_LABEL" desc="The label of the Organizational Unit field in the general page of the certificate info dialog.  (OU) is the name of this field in the standard" formatter_data="android_java">
+     Organizational Unit (OU)
+   </message>
+-  <message name="IDS_CERT_INFO_SERIAL_NUMBER_LABEL" desc="The label of the Serial Number field in the general page of the certificate info dialog.">
++  <message name="IDS_CERT_INFO_SERIAL_NUMBER_LABEL" desc="The label of the Serial Number field in the general page of the certificate info dialog." formatter_data="android_java">
+     Serial Number
+   </message>
+-  <message name="IDS_CERT_INFO_VALIDITY_GROUP" desc="The label of the group showing the validity (issued and expired dates) in the general page of the certificate info dialog">
++  <message name="IDS_CERT_INFO_VALIDITY_GROUP" desc="The label of the group showing the validity (issued and expired dates) in the general page of the certificate info dialog" formatter_data="android_java">
+     Validity Period
+   </message>
+-  <message name="IDS_CERT_INFO_ISSUED_ON_LABEL" desc="The label of the Issued On field in the general page of the certificate info dialog">
++  <message name="IDS_CERT_INFO_ISSUED_ON_LABEL" desc="The label of the Issued On field in the general page of the certificate info dialog" formatter_data="android_java">
+     Issued On
+   </message>
+-  <message name="IDS_CERT_INFO_EXPIRES_ON_LABEL" desc="The label of the Issued On field in the general page of the certificate info dialog">
++  <message name="IDS_CERT_INFO_EXPIRES_ON_LABEL" desc="The label of the Issued On field in the general page of the certificate info dialog" formatter_data="android_java">
+     Expires On
+   </message>
+-  <message name="IDS_CERT_INFO_FINGERPRINTS_GROUP" desc="The label of the group showing the certificate fingerprints in the general page of the certificate info dialog">
++  <message name="IDS_CERT_INFO_FINGERPRINTS_GROUP" desc="The label of the group showing the certificate fingerprints in the general page of the certificate info dialog" formatter_data="android_java">
+     SHA-256 Fingerprints
+   </message>
+-  <message name="IDS_CERT_INFO_SHA256_FINGERPRINT_LABEL" desc="The label of the SHA-256 Certificate Fingerprint field in the general page of the certificate info dialog">
++  <message name="IDS_CERT_INFO_SHA256_FINGERPRINT_LABEL" desc="The label of the SHA-256 Certificate Fingerprint field in the general page of the certificate info dialog" formatter_data="android_java">
+     Certificate
+   </message>
+-  <message name="IDS_CERT_INFO_SHA256_SPKI_FINGERPRINT_LABEL" desc="The label of the SHA-256 SPKI Fingerprint field in the general page of the certificate info dialog">
++  <message name="IDS_CERT_INFO_SHA256_SPKI_FINGERPRINT_LABEL" desc="The label of the SHA-256 SPKI Fingerprint field in the general page of the certificate info dialog" formatter_data="android_java">
+     Public Key
+   </message>
+ 
+-  <message name="IDS_CERT_DETAILS_EXTENSIONS" desc="The label of the Extensions element in the details page of the certificate info dialog.">
++  <message name="IDS_CERT_DETAILS_EXTENSIONS" desc="The label of the Extensions element in the details page of the certificate info dialog." formatter_data="android_java">
+     Extensions
+   </message>
+-  <message name="IDS_CERT_X509_SUBJECT_ALT_NAME" desc="description of extension Certificate Subject Alternative Name">
++  <message name="IDS_CERT_X509_SUBJECT_ALT_NAME" desc="description of extension Certificate Subject Alternative Name" formatter_data="android_java">
+     Certificate Subject Alternative Name
+   </message>
+ 
+diff --git a/components/permissions_strings.grdp b/components/permissions_strings.grdp
+index 93453f29a364be80dda7221bbe15d8769b74b8ee..b3e651d6b2e72b6c597781a29bdd577ab89ec877 100644
+--- a/components/permissions_strings.grdp
++++ b/components/permissions_strings.grdp
+@@ -1,12 +1,12 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <grit-part>
+   <if expr="not is_android and not is_ios">
+-    <message name="IDS_GEOLOCATION_INFOBAR_TEXT" desc="Text requesting permission for a site to access the user's physical location">
++    <message name="IDS_GEOLOCATION_INFOBAR_TEXT" desc="Text requesting permission for a site to access the user's physical location" formatter_data="android_java">
+       <ph name="URL">$1<ex>maps.google.com</ex></ph> wants to use your computer's location
+     </message>
+   </if>
+   <if expr="is_android or is_ios">
+-    <message name="IDS_GEOLOCATION_INFOBAR_TEXT" desc="Mobile: Text requesting permission for a site to access the user's physical location">
++    <message name="IDS_GEOLOCATION_INFOBAR_TEXT" desc="Mobile: Text requesting permission for a site to access the user's physical location" formatter_data="android_java">
+       <ph name="URL">$1<ex>maps.google.com</ex></ph> wants to use your device's location
+     </message>
+     <message name="IDS_GEOLOCATION_APPROXIMATE_INFOBAR_TEXT" desc="Mobile: Text requesting permission for a site to access the user's approximate location">
+@@ -63,16 +63,16 @@
+     <message name="IDS_LOCATION_QUIET_PERMISSION_MESSAGE_UI_PREDICTION_SERVICE" desc="Text used as notification message when requesting permission for Geolocation. Used when the prediction service has decided that the user will be very unlikely to grant this permission.">
+       Chrome thinks you don't want to use your location on this site. So, requests are hidden to reduce interruptions.
+     </message>
+-    <message name="IDS_MEDIA_CAPTURE_AUDIO_ONLY_INFOBAR_TEXT" desc="Text requesting permission for a site to access the computer's microphone.">
++    <message name="IDS_MEDIA_CAPTURE_AUDIO_ONLY_INFOBAR_TEXT" desc="Text requesting permission for a site to access the computer's microphone." formatter_data="android_java">
+       <ph name="HOST">$1<ex>html5rocks.com</ex></ph> wants to use your microphone
+     </message>
+-    <message name="IDS_MEDIA_CAPTURE_VIDEO_ONLY_INFOBAR_TEXT" desc="Text requesting permission for a site to access the computer's camera.">
++    <message name="IDS_MEDIA_CAPTURE_VIDEO_ONLY_INFOBAR_TEXT" desc="Text requesting permission for a site to access the computer's camera." formatter_data="android_java">
+       <ph name="HOST">$1<ex>html5rocks.com</ex></ph> wants to use your camera
+     </message>
+     <message name="IDS_NOTIFICATIONS_INFOBAR_TEXT" desc="Text requesting permission for Web Notifications.">
+       <ph name="site">$1<ex>mail.google.com</ex></ph> wants to send you notifications
+     </message>
+-    <message name="IDS_MIDI_SYSEX_INFOBAR_TEXT" desc="Text requesting permission for a site to access MIDI devices with system exclusive messages.">
++    <message name="IDS_MIDI_SYSEX_INFOBAR_TEXT" desc="Text requesting permission for a site to access MIDI devices with system exclusive messages." formatter_data="android_java">
+       <ph name="URL">$1<ex>www.google.com</ex></ph> wants to control and reprogram your MIDI devices
+     </message>
+     <message name="IDS_STORAGE_ACCESS_INFOBAR_TEXT" desc="Permission request shown if the user is visiting a site needs access to its data while it is embedded into another site.">
+@@ -81,14 +81,14 @@
+     <message name="IDS_MESSAGE_UPDATE_PERMISSIONS_BUTTON_TEXT" desc="Button text shown when Chrome does not have the necessary permission required to complete the requested tasks (e.g. a website has request location information, but Chrome is missing that Android permission).">
+       Continue
+     </message>
+-    <message name="IDS_MEDIA_CAPTURE_AUDIO_AND_VIDEO_INFOBAR_TEXT" desc="Text requesting permission for a site to access the computer's microphone and camera.">
++    <message name="IDS_MEDIA_CAPTURE_AUDIO_AND_VIDEO_INFOBAR_TEXT" desc="Text requesting permission for a site to access the computer's microphone and camera." formatter_data="android_java">
+       <ph name="HOST">$1<ex>html5rocks.com</ex></ph> wants to use your camera and microphone
+     </message>
+       <message name="IDS_MULTI_DOWNLOAD_WARNING" desc="Warning invoked if multiple downloads are attempted without user interaction.">
+       <ph name="ORIGIN">$1<ex>https://backgroundfetch.com</ex></ph> wants to download multiple files
+     </message>
+ 
+-    <message name="IDS_MESSAGE_MISSING_CAMERA_PERMISSION_TITLE" desc="Title text shown in a prompt ui to ask whether user agrees to grant Android camera permission when a website has requested access to camera, but Chrome is missing the Android camera permission.">
++    <message name="IDS_MESSAGE_MISSING_CAMERA_PERMISSION_TITLE" desc="Title text shown in a prompt ui to ask whether user agrees to grant Android camera permission when a website has requested access to camera, but Chrome is missing the Android camera permission." formatter_data="android_java">
+       Allow camera?
+     </message>
+     <message name="IDS_MESSAGE_MISSING_XR_PERMISSION_TITLE" desc="Title text shown in a prompt ui to ask whether user agrees to grant Android scene understanding and hand tracking permission when a website has requested access to scene understanding and hand tracking, but Chrome is missing the Android scene understanding and hand tracking permission.">
+@@ -100,16 +100,16 @@
+     <message name="IDS_MESSAGE_MISSING_STORAGE_ACCESS_PERMISSION_TITLE" desc="Title text shown in a prompt ui to ask whether user agrees to grant Android storage access permission when a website has requested access to storage access, but Chrome is missing the Android storage access permission.">
+       Allow storage access?
+     </message>
+-    <message name="IDS_MESSAGE_MISSING_MICROPHONE_PERMISSION_TITLE" desc="Title text shown in a prompt ui to ask whether user agrees to grant Android microphone permission when a website has requested access to microphone, but Chrome is missing the Android microphone permission.">
++    <message name="IDS_MESSAGE_MISSING_MICROPHONE_PERMISSION_TITLE" desc="Title text shown in a prompt ui to ask whether user agrees to grant Android microphone permission when a website has requested access to microphone, but Chrome is missing the Android microphone permission." formatter_data="android_java">
+       Allow microphone?
+     </message>
+-    <message name="IDS_MESSAGE_MISSING_LOCATION_PERMISSION_TITLE" desc="Title text shown in a prompt ui to ask whether user agrees to grant Android location permission when a website has requested access to location, but Chrome is missing the Android location permission.">
++    <message name="IDS_MESSAGE_MISSING_LOCATION_PERMISSION_TITLE" desc="Title text shown in a prompt ui to ask whether user agrees to grant Android location permission when a website has requested access to location, but Chrome is missing the Android location permission." formatter_data="android_java">
+       Allow location?
+     </message>
+     <message name="IDS_MESSAGE_MISSING_LOCAL_NETWORK_PERMISSION_TITLE" desc="Title text shown in a prompt ui to ask whether user agrees to grant Android local network permission when a website has requested access to local network, but Chrome is missing the Android local network permission.">
+       Connect to nearby devices?
+     </message>
+-    <message name="IDS_MESSAGE_MISSING_MICROPHONE_CAMERA_PERMISSION_TITLE" desc="Title text shown in a prompt ui to ask whether user agrees to grant Android microphone and camera permission when a website has requested access to microphone and camera, but Chrome is missing the Android microphone and camera permission.">
++    <message name="IDS_MESSAGE_MISSING_MICROPHONE_CAMERA_PERMISSION_TITLE" desc="Title text shown in a prompt ui to ask whether user agrees to grant Android microphone and camera permission when a website has requested access to microphone and camera, but Chrome is missing the Android microphone and camera permission." formatter_data="android_java">
+       Allow 2 permissions?
+     </message>
+     <message name="IDS_MOTION_AND_LIGHT_SENSORS_INFOBAR_TEXT" desc="Text requesting permission for a site to access the device's sensors">
+@@ -129,7 +129,7 @@
+     <message name="IDS_PROTECTED_MEDIA_IDENTIFIER_PERMISSION_FRAGMENT" desc="Permission fragment shown in the permissions bubble when a web page requests access to the computer's protected media identifier.">
+       Know your unique device identifier
+     </message>
+-    <message name="IDS_PROTECTED_MEDIA_IDENTIFIER_PER_ORIGIN_PROVISIONING_INFOBAR_TEXT" desc="Text requesting permission for a site to access protected media identifier. It shows the origin of the URL.">
++    <message name="IDS_PROTECTED_MEDIA_IDENTIFIER_PER_ORIGIN_PROVISIONING_INFOBAR_TEXT" desc="Text requesting permission for a site to access protected media identifier. It shows the origin of the URL." formatter_data="android_java">
+       <ph name="URL">$1<ex>https://www.youtube.com</ex></ph> wants to play protected content. Your device’s identity will be verified by Google.
+     </message>
+   </if>
+@@ -231,10 +231,10 @@ This will otherwise be blocked by your privacy settings. This will allow the con
+   <message name="IDS_LOOPBACK_NETWORK_PERMISSION_FRAGMENT" desc="Permission fragment shown in the permissions bubble when a web page requests to access the user's current device.">
+     Access other apps and services on this device
+   </message>
+-  <message name="IDS_PERMISSION_ALLOW" desc="Label on button to allow a permissions request.">
++  <message name="IDS_PERMISSION_ALLOW" desc="Label on button to allow a permissions request." formatter_data="android_java">
+     Allow
+   </message>
+-  <message name="IDS_PERMISSION_DENY" desc="Label on button to deny a permissions request.">
++  <message name="IDS_PERMISSION_DENY" desc="Label on button to deny a permissions request." formatter_data="android_java">
+     Block
+   </message>
+   <message name="IDS_PERMISSION_ALLOW_THIS_TIME" desc="Label on button to one time grant in a one-time granting use case" formatter_data="android_java">
+diff --git a/components/site_settings_strings.grdp b/components/site_settings_strings.grdp
+index 9c66589c4dced18e7cf199212aa69527e0752fb1..74d8e891dcf79708ca9a6e1c065d91d049e6b902 100644
+--- a/components/site_settings_strings.grdp
++++ b/components/site_settings_strings.grdp
+@@ -52,10 +52,10 @@
+   <message name="IDS_SITE_SETTINGS_TYPE_BLUETOOTH_SCANNING_MID_SENTENCE" desc="The label used for the Bluetooth scanning site settings controls when used mid-sentence.">
+     bluetooth scanning
+   </message>
+-  <message name="IDS_SITE_SETTINGS_TYPE_CAMERA" desc="The label used for the camera site settings controls.">
++  <message name="IDS_SITE_SETTINGS_TYPE_CAMERA" desc="The label used for the camera site settings controls." formatter_data="android_java">
+     Camera
+   </message>
+-  <message name="IDS_SITE_SETTINGS_TYPE_CAMERA_MID_SENTENCE" desc="The label used for the camera site settings controls when used mid-sentence.">
++  <message name="IDS_SITE_SETTINGS_TYPE_CAMERA_MID_SENTENCE" desc="The label used for the camera site settings controls when used mid-sentence." formatter_data="android_java">
+     camera
+   </message>
+   <message name="IDS_SITE_SETTINGS_TYPE_CAMERA_WITH_COUNT" desc="The label used for the camera site settings controls, in addition to the number of real cameras.">
+@@ -124,16 +124,16 @@
+   <message name="IDS_SITE_SETTINGS_TYPE_JAVASCRIPT_OPTIMIZER" desc="The label for the JavaScript optimizer site settings controls.">
+     JavaScript optimization &amp; security
+   </message>
+-  <message name="IDS_SITE_SETTINGS_TYPE_LOCATION" desc="The label used for geolocation site settings controls." meaning="Geolocation">
++  <message name="IDS_SITE_SETTINGS_TYPE_LOCATION" desc="The label used for geolocation site settings controls." meaning="Geolocation" formatter_data="android_java">
+     Location
+   </message>
+-  <message name="IDS_SITE_SETTINGS_TYPE_LOCATION_MID_SENTENCE" desc="The label used for geolocation site settings controls when used mid-sentence." meaning="Geolocation">
++  <message name="IDS_SITE_SETTINGS_TYPE_LOCATION_MID_SENTENCE" desc="The label used for geolocation site settings controls when used mid-sentence." meaning="Geolocation" formatter_data="android_java">
+     location
+   </message>
+-  <message name="IDS_SITE_SETTINGS_TYPE_MIC" desc="The label used for the microphone site settings controls.">
++  <message name="IDS_SITE_SETTINGS_TYPE_MIC" desc="The label used for the microphone site settings controls." formatter_data="android_java">
+     Microphone
+   </message>
+-  <message name="IDS_SITE_SETTINGS_TYPE_MIC_MID_SENTENCE" desc="The label used for the microphone site settings controls when used mid-sentence.">
++  <message name="IDS_SITE_SETTINGS_TYPE_MIC_MID_SENTENCE" desc="The label used for the microphone site settings controls when used mid-sentence." formatter_data="android_java">
+     microphone
+   </message>
+   <message name="IDS_SITE_SETTINGS_TYPE_MIC_WITH_COUNT" desc="The label used for the microphone site settings controls, in addition to the number of real mics.">

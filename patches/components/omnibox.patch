@@ -1,0 +1,706 @@
+diff --git a/components/omnibox/browser/BUILD.gn b/components/omnibox/browser/BUILD.gn
+index 978ae44418de7624102b3ea2d5875ad6e5143ad0..154c19ce6372e5b1e8d7bf166c2e41d1d19408ba 100644
+--- a/components/omnibox/browser/BUILD.gn
++++ b/components/omnibox/browser/BUILD.gn
+@@ -15,6 +15,7 @@ import("//ui/webui/webui_features.gni")
+ 
+ if (is_android) {
+   import("//build/config/android/rules.gni")
++  import("//build/config/android/vium.gni")
+   import("//third_party/jni_zero/jni_zero.gni")
+ }
+ 
+@@ -154,6 +155,27 @@ proto_library("partner_location_descriptor_proto") {
+   sources = [ "proto/partner_location_descriptor.proto" ]
+ }
+ 
++source_set("icon_source") {
++  sources = [
++    "omnibox_icon_source.cc",
++    "omnibox_icon_source.h",
++  ]
++  public_deps = [
++    "//base",
++    "//skia",
++    "//third_party/omnibox_proto",
++  ]
++}
++
++source_set("input_text") {
++  public = [ "omnibox_input_text.h" ]
++  sources = [ "omnibox_text_util.cc" ]
++  deps = [
++    "//base",
++    "//url",
++  ]
++}
++
+ static_library("browser") {
+   _configs = configs
+   configs = []
+@@ -288,8 +310,6 @@ static_library("browser") {
+     "omnibox_event_global_tracker.h",
+     "omnibox_field_trial.cc",
+     "omnibox_field_trial.h",
+-    "omnibox_icon_source.cc",
+-    "omnibox_icon_source.h",
+     "omnibox_log.cc",
+     "omnibox_log.h",
+     "omnibox_logging_utils.cc",
+@@ -302,7 +322,7 @@ static_library("browser") {
+     "omnibox_popup_selection.h",
+     "omnibox_prefs.cc",
+     "omnibox_prefs.h",
+-    "omnibox_text_util.cc",
++    "omnibox_format_util.cc",
+     "omnibox_text_util.h",
+     "omnibox_triggered_feature_service.cc",
+     "omnibox_triggered_feature_service.h",
+@@ -385,8 +405,10 @@ static_library("browser") {
+   ]
+ 
+   public_deps = [
++    ":input_text",
+     ":aim_eligibility_service_features",
+     ":buildflags",
++    ":icon_source",
+     ":location_bar",
+     ":mojo_bindings",
+     ":partner_location_descriptor_proto",
+@@ -463,17 +485,17 @@ static_library("browser") {
+     sources += [
+       "actions/omnibox_action_factory_android.cc",
+       "actions/omnibox_action_factory_android.h",
+-      "android/omnibox_icon_bridge.cc",
+-      "android/omnibox_icon_bridge.h",
+       "autocomplete_match_android.cc",
+       "autocomplete_result_android.cc",
+     ]
+     deps += [
+       ":jni_headers",
++      ":match_jni",
+       "//components/browser_ui/util/android",
+       "//components/saved_tab_groups/public:conversion_utils",
+       "//url",
+     ]
++    public_deps += [ ":android_icon_bridge" ]
+   } else {
+     deps += [ "//components/keep_alive_registry" ]
+   }
+@@ -581,12 +603,11 @@ static_library("location_bar") {
+   deps = [
+     "//components/contextual_tasks/public:feature_list",
+     "//components/lens/proto/server:proto",
+-    "//components/safe_browsing/core/common",
+     "//components/search_engines",
+-    "//components/security_interstitials/core",
++    "//components/security_interstitials/core:features",
+     "//components/strings",
+     "//components/url_formatter",
+-    "//components/web_distiller/core",
++    "//components/web_distiller/core:url_utils",
+     "//net",
+     "//third_party/protobuf:protobuf_lite",
+     "//third_party/re2",
+@@ -681,6 +702,7 @@ if (is_android) {
+     sources = [
+       "android/java/src/org/chromium/components/omnibox/AutocompleteInput.java",
+       "android/java/src/org/chromium/components/omnibox/AutocompleteMatch.java",
++      "android/java/src/org/chromium/components/omnibox/AutocompleteModelBindings.java",
+       "android/java/src/org/chromium/components/omnibox/AutocompleteRequestType.java",
+       "android/java/src/org/chromium/components/omnibox/AutocompleteResult.java",
+       "android/java/src/org/chromium/components/omnibox/OmniboxFocusReason.java",
+@@ -697,6 +719,7 @@ if (is_android) {
+     deps = [
+       ":java_resources",
+       "//base:base_java",
++      "//base:service_loader_java",
+       "//build/android:build_java",
+       "//components/browser_ui/settings/android:java",
+       "//components/browser_ui/styles/android:java_resources",
+@@ -722,8 +745,13 @@ if (is_android) {
+ 
+     srcjar_deps = [
+       ":browser_java_enums_srcjar",
++      ":icon_jni",
+       ":jni_headers",
+     ]
++    if (!vium_webview_apk) {
++      sources += [ "android/java/src/org/chromium/components/omnibox/ChromiumAutocompleteModelBindings.java" ]
++      deps += [ ":match_jni_java" ]
++    }
+   }
+ 
+   robolectric_library("junit") {
+@@ -792,12 +820,34 @@ if (is_android) {
+   generate_jni("jni_headers") {
+     sources = [
+       "//chrome/browser/ui/android/omnibox/java/src/org/chromium/chrome/browser/omnibox/suggestions/action/OmniboxActionFactory.java",
++      "android/java/src/org/chromium/components/omnibox/action/OmniboxAction.java",
++    ]
++  }
++
++  generate_jni("match_jni") {
++    sources = [
+       "android/java/src/org/chromium/components/omnibox/AutocompleteMatch.java",
+       "android/java/src/org/chromium/components/omnibox/AutocompleteResult.java",
+-      "android/java/src/org/chromium/components/omnibox/OmniboxIconBridge.java",
+-      "android/java/src/org/chromium/components/omnibox/action/OmniboxAction.java",
+     ]
+   }
++
++  generate_jni("icon_jni") {
++    sources =
++        [ "android/java/src/org/chromium/components/omnibox/OmniboxIconBridge.java" ]
++  }
++
++  source_set("android_icon_bridge") {
++    sources = [
++      "android/omnibox_icon_bridge.cc",
++      "android/omnibox_icon_bridge.h",
++    ]
++    public_deps = [
++      ":icon_jni",
++      ":icon_source",
++      "//third_party/jni_zero",
++    ]
++    deps = [ "//ui/gfx" ]
++  }
+ }
+ 
+ static_library("test_support") {
+diff --git a/components/omnibox/browser/android/java/src/org/chromium/components/omnibox/AutocompleteMatch.java b/components/omnibox/browser/android/java/src/org/chromium/components/omnibox/AutocompleteMatch.java
+index 5c19b8a1e1b648da6246da379e519fee69cd7e55..845218e72d872e72f449123645715af384dc8ab6 100644
+--- a/components/omnibox/browser/android/java/src/org/chromium/components/omnibox/AutocompleteMatch.java
++++ b/components/omnibox/browser/android/java/src/org/chromium/components/omnibox/AutocompleteMatch.java
+@@ -18,6 +18,8 @@ import org.jni_zero.CalledByNative;
+ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.Callback;
++import org.chromium.base.ResettersForTesting;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.omnibox.MatchClassificationStyle;
+@@ -43,6 +45,8 @@ import java.util.Set;
+ public class AutocompleteMatch {
+     public static final int INVALID_GROUP = GroupId.GROUP_INVALID_VALUE;
+     public static final int INVALID_TYPE = -1;
++    private static @Nullable Natives sNativesForTesting;
++    private @Nullable Callback<Runnable> mClipboardContentLoader;
+ 
+     /**
+      * Specifies the style of portions of the suggestion text.
+@@ -337,7 +341,7 @@ public class AutocompleteMatch {
+      * @param clipboardImageData Clipboard image data content (if any).
+      */
+     @CalledByNative
+-    private void updateClipboardContent(
++    public void updateClipboardContent(
+             @JniType("std::u16string") String contents,
+             @JniType("GURL") GURL url,
+             @JniType("std::string") @Nullable String postContentType,
+@@ -655,12 +659,21 @@ public class AutocompleteMatch {
+      * @param callback The callback to run when update completes.
+      */
+     public void updateWithClipboardContent(Runnable callback) {
++        var loader = mClipboardContentLoader;
++        if (loader != null) {
++            loader.onResult(callback);
++            return;
++        }
+         if (mNativeMatch == 0) {
+             callback.run();
+             return;
+         }
+ 
+-        AutocompleteMatchJni.get().updateWithClipboardContent(mNativeMatch, callback);
++        getNativeBindings().updateWithClipboardContent(mNativeMatch, callback);
++    }
++
++    public void setClipboardContentLoader(Callback<Runnable> loader) {
++        mClipboardContentLoader = loader;
+     }
+ 
+     /**
+@@ -683,8 +696,21 @@ public class AutocompleteMatch {
+      */
+     public @Nullable Bitmap getVectorIconBitmap(boolean isBookmark, int sizeDip, float scale) {
+         if (mNativeMatch == 0) return null;
+-        return AutocompleteMatchJni.get()
+-                .getVectorIconBitmap(mNativeMatch, isBookmark, sizeDip, scale);
++        return getNativeBindings().getVectorIconBitmap(mNativeMatch, isBookmark, sizeDip, scale);
++    }
++
++    private static Natives getNativeBindings() {
++        var testBindings = sNativesForTesting;
++        return testBindings != null
++                ? testBindings
++                : AutocompleteModelBindings.require().getMatchBindings();
++    }
++
++    @VisibleForTesting
++    public static void setNativesForTesting(Natives natives) {
++        var previous = sNativesForTesting;
++        sNativesForTesting = natives;
++        ResettersForTesting.register(() -> sNativesForTesting = previous);
+     }
+ 
+     @Override
+diff --git a/components/omnibox/browser/android/java/src/org/chromium/components/omnibox/AutocompleteResult.java b/components/omnibox/browser/android/java/src/org/chromium/components/omnibox/AutocompleteResult.java
+index 78866e276bb73f1e6809fd543dd968e89a04c84e..8c6ec15d10a959900a0b514d92df01a7bd79830c 100644
+--- a/components/omnibox/browser/android/java/src/org/chromium/components/omnibox/AutocompleteResult.java
++++ b/components/omnibox/browser/android/java/src/org/chromium/components/omnibox/AutocompleteResult.java
+@@ -166,7 +166,7 @@ public class AutocompleteResult {
+         for (int index = 0; index < mSuggestions.size(); index++) {
+             nativeMatches[index] = mSuggestions.get(index).getNativeObjectRef();
+         }
+-        return AutocompleteResultJni.get()
++        return AutocompleteModelBindings.require().getResultBindings()
+                 .verifyCoherency(mNativeAutocompleteResult, nativeMatches, suggestionIndex, origin);
+     }
+ 
+diff --git a/components/omnibox/browser/android/java/src/org/chromium/components/omnibox/OmniboxUrlEmphasizer.java b/components/omnibox/browser/android/java/src/org/chromium/components/omnibox/OmniboxUrlEmphasizer.java
+index 620247057b8c1d6169d9b0f21a9e2a2c863286dd..eeed3ddf65b58dfb68175aa6a141f765a1f81cdf 100644
+--- a/components/omnibox/browser/android/java/src/org/chromium/components/omnibox/OmniboxUrlEmphasizer.java
++++ b/components/omnibox/browser/android/java/src/org/chromium/components/omnibox/OmniboxUrlEmphasizer.java
+@@ -152,6 +152,56 @@ public class OmniboxUrlEmphasizer {
+             int securityLevel,
+             boolean useDarkForegroundColors,
+             boolean emphasizeScheme) {
++        emphasizeUrl(
++                url,
++                context,
++                parseForEmphasizeComponents(url.toString(), autocompleteSchemeClassifier),
++                securityLevel,
++                useDarkForegroundColors,
++                emphasizeScheme);
++    }
++
++    public static int emphasizeHttpUrl(
++            Spannable url, Context context, int securityLevel, boolean useDarkForegroundColors) {
++        String spec = url.toString();
++        int schemeLength;
++        if (spec.startsWith("https://")) {
++            schemeLength = 5;
++        } else if (spec.startsWith("http://")) {
++            schemeLength = 4;
++        } else {
++            return url.length();
++        }
++        int hostStart = schemeLength + 3;
++        int authorityEnd = hostStart;
++        while (authorityEnd < spec.length() && "/?#".indexOf(spec.charAt(authorityEnd)) < 0) {
++            authorityEnd++;
++        }
++        int hostEnd = authorityEnd;
++        if (hostStart < authorityEnd && spec.charAt(hostStart) == '[') {
++            int closeBracket = spec.indexOf(']', hostStart + 1);
++            if (closeBracket >= 0 && closeBracket < authorityEnd) hostEnd = closeBracket + 1;
++        } else {
++            int portSeparator = spec.indexOf(':', hostStart);
++            if (portSeparator >= 0 && portSeparator < authorityEnd) hostEnd = portSeparator;
++        }
++        emphasizeUrl(
++                url,
++                context,
++                new EmphasizeComponentsResponse(0, schemeLength, hostStart, hostEnd - hostStart),
++                securityLevel,
++                useDarkForegroundColors,
++                true);
++        return authorityEnd;
++    }
++
++    private static void emphasizeUrl(
++            Spannable url,
++            Context context,
++            EmphasizeComponentsResponse components,
++            int securityLevel,
++            boolean useDarkForegroundColors,
++            boolean emphasizeScheme) {
+         final @ColorRes int nonEmphasizedColorId =
+                 useDarkForegroundColors
+                         ? R.color.url_emphasis_non_emphasized_text
+@@ -167,7 +217,7 @@ public class OmniboxUrlEmphasizer {
+ 
+         emphasizeUrl(
+                 url,
+-                autocompleteSchemeClassifier,
++                components,
+                 securityLevel,
+                 emphasizeScheme,
+                 context.getColor(nonEmphasizedColorId),
+@@ -199,10 +249,27 @@ public class OmniboxUrlEmphasizer {
+             @ColorInt int emphasizedColor,
+             @ColorInt int dangerColor,
+             @ColorInt int secureColor) {
+-        String urlString = url.toString();
+-        EmphasizeComponentsResponse emphasizeResponse =
+-                parseForEmphasizeComponents(urlString, autocompleteSchemeClassifier);
++        emphasizeUrl(
++                url,
++                parseForEmphasizeComponents(url.toString(), autocompleteSchemeClassifier),
++                securityLevel,
++                emphasizeScheme,
++                nonEmphasizedColor,
++                emphasizedColor,
++                dangerColor,
++                secureColor);
++    }
+ 
++    private static void emphasizeUrl(
++            Spannable url,
++            EmphasizeComponentsResponse emphasizeResponse,
++            int securityLevel,
++            boolean emphasizeScheme,
++            @ColorInt int nonEmphasizedColor,
++            @ColorInt int emphasizedColor,
++            @ColorInt int dangerColor,
++            @ColorInt int secureColor) {
++        String urlString = url.toString();
+         int startSchemeIndex = emphasizeResponse.schemeStart;
+         int endSchemeIndex = emphasizeResponse.schemeStart + emphasizeResponse.schemeLength;
+ 
+diff --git a/components/omnibox/browser/android/omnibox_icon_bridge.cc b/components/omnibox/browser/android/omnibox_icon_bridge.cc
+index a73b3eb435fe08e930d8becf465bf7e1f83cbdcc..be03a62ca5bf3705acdf64b5d3a5c41521b37726 100644
+--- a/components/omnibox/browser/android/omnibox_icon_bridge.cc
++++ b/components/omnibox/browser/android/omnibox_icon_bridge.cc
+@@ -13,7 +13,7 @@
+ #include "ui/gfx/android/java_bitmap.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "components/omnibox/browser/jni_headers/OmniboxIconBridge_jni.h"
++#include "components/omnibox/browser/icon_jni/OmniboxIconBridge_jni.h"
+ 
+ namespace omnibox {
+ 
+diff --git a/components/omnibox/browser/android/omnibox_icon_bridge.h b/components/omnibox/browser/android/omnibox_icon_bridge.h
+index c5140d52350059d6571151d5d8ecbd611848338e..a4a13a64b35796b9303a1aa12663ec3e7ecc7aaf 100644
+--- a/components/omnibox/browser/android/omnibox_icon_bridge.h
++++ b/components/omnibox/browser/android/omnibox_icon_bridge.h
+@@ -11,7 +11,7 @@
+ #include <optional>
+ 
+ #include "base/scoped_observation.h"
+-#include "components/omnibox/browser/jni_headers/OmniboxIconBridge_shared_jni.h"
++#include "components/omnibox/browser/icon_jni/OmniboxIconBridge_shared_jni.h"
+ #include "components/omnibox/browser/omnibox_icon_source.h"
+ #include "third_party/jni_zero/jni_zero.h"
+ #include "third_party/omnibox_proto/icon_resource_ids.pb.h"
+diff --git a/components/omnibox/browser/autocomplete_match_android.cc b/components/omnibox/browser/autocomplete_match_android.cc
+index 5bfc388c56f032690205e4c6463189404063346b..49de6881608f944b36a61cc4a233e0b92f165d25 100644
+--- a/components/omnibox/browser/autocomplete_match_android.cc
++++ b/components/omnibox/browser/autocomplete_match_android.cc
+@@ -32,7 +32,7 @@
+ #include "url/android/gurl_android.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "components/omnibox/browser/jni_headers/AutocompleteMatch_jni.h"
++#include "components/omnibox/browser/match_jni/AutocompleteMatch_jni.h"
+ 
+ using base::android::ConvertUTF16ToJavaString;
+ using base::android::ConvertUTF8ToJavaString;
+diff --git a/components/omnibox/browser/autocomplete_result_android.cc b/components/omnibox/browser/autocomplete_result_android.cc
+index 2b08a071429ae30e59d50869eaeae5ab65b4fd1e..2c8b5d8ddf0b017bd8b9e498395ad1efd000b4d3 100644
+--- a/components/omnibox/browser/autocomplete_result_android.cc
++++ b/components/omnibox/browser/autocomplete_result_android.cc
+@@ -20,7 +20,7 @@
+ #include "url/android/gurl_android.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "components/omnibox/browser/jni_headers/AutocompleteResult_jni.h"
++#include "components/omnibox/browser/match_jni/AutocompleteResult_jni.h"
+ 
+ using base::android::JavaRef;
+ using base::android::ScopedJavaLocalRef;
+diff --git a/components/omnibox/browser/location_bar_model_util.cc b/components/omnibox/browser/location_bar_model_util.cc
+index 1422a27cf5e225ab5b5dc1719fb7b4630c597897..e380e987279524cb45c0b0c9722cf281c8289d28 100644
+--- a/components/omnibox/browser/location_bar_model_util.cc
++++ b/components/omnibox/browser/location_bar_model_util.cc
+@@ -9,7 +9,6 @@
+ #include "build/build_config.h"
+ #include "components/contextual_tasks/public/features.h"
+ #include "components/omnibox/common/omnibox_features.h"
+-#include "components/safe_browsing/core/common/features.h"
+ #include "components/security_interstitials/core/features.h"
+ #include "components/security_state/core/security_state.h"
+ #include "ui/base/ui_base_features.h"
+diff --git a/components/omnibox/browser/omnibox_text_util.cc b/components/omnibox/browser/omnibox_text_util.cc
+index 8203a5a643ecfb0afc41ba04a6322ace6821b7af..0b08378590f85923198a3eaaf2d0731e9082c2e7 100644
+--- a/components/omnibox/browser/omnibox_text_util.cc
++++ b/components/omnibox/browser/omnibox_text_util.cc
+@@ -2,25 +2,10 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
+-#include "components/omnibox/browser/omnibox_text_util.h"
++#include "components/omnibox/browser/omnibox_input_text.h"
+ 
+-#include "base/i18n/rtl.h"
+ #include "base/strings/strcat.h"
+ #include "base/strings/string_util.h"
+-#include "base/strings/utf_string_conversions.h"
+-#include "build/build_config.h"
+-#include "components/contextual_tasks/public/features.h"
+-#include "components/omnibox/browser/autocomplete_classifier.h"
+-#include "components/omnibox/browser/autocomplete_match.h"
+-#include "components/omnibox/browser/location_bar_model_util.h"
+-#include "components/omnibox/browser/omnibox_client.h"
+-#include "components/strings/grit/components_strings.h"
+-#include "components/web_distiller/core/url_constants.h"
+-#include "components/web_distiller/core/url_utils.h"
+-#include "content/public/common/url_constants.h"
+-#include "third_party/metrics_proto/omnibox_event.pb.h"
+-#include "ui/base/l10n/l10n_util.h"
+-#include "url/gurl.h"
+ #include "url/url_constants.h"
+ 
+ namespace omnibox {
+@@ -138,149 +123,4 @@ std::u16string SanitizeTextForPaste(const std::u16string& text) {
+ }
+ // LINT.ThenChange(//ui/webui/resources/cr_components/searchbox/utils.ts:SanitizeTextForPaste)
+ 
+-std::u16string FormatAdditionalText(std::u16string_view text) {
+-  if (text.empty()) {
+-    return std::u16string();
+-  }
+-  std::u16string adjusted_text(text);
+-  base::i18n::AdjustStringForLocaleDirection(&adjusted_text);
+-  return l10n_util::GetStringFUTF16(IDS_OMNIBOX_ADDITIONAL_TEXT_DASH_TEMPLATE,
+-                                    std::u16string(), adjusted_text);
+-}
+-
+-GURL GetUrlForCopyOfUnmodifiedText(
+-    const GURL& navigation_entry_url,
+-    const GURL& contextual_tasks_inner_frame_url) {
+-  GURL url = navigation_entry_url;
+-
+-  // Don't let users copy Reader Mode page URLs.
+-  // We display the original article's URL in the omnibox, so users will
+-  // expect that to be what is copied to the clipboard.
+-  if (web_distiller::url_utils::IsDistilledPage(url)) {
+-    url = web_distiller::url_utils::GetOriginalUrlFromDistillerUrl(url);
+-  }
+-  // Don't let users copy Contextual Task URLs. We should let them copy the
+-  // inner frame URL instead.
+-  if (!contextual_tasks_inner_frame_url.is_empty()) {
+-    url = contextual_tasks_inner_frame_url;
+-  }
+-  return url;
+-}
+-
+-void AdjustTextForCopy(
+-    int sel_min,
+-    std::u16string* text,
+-    bool has_user_modified_text,
+-    bool is_keyword_selected,
+-    std::optional<AutocompleteMatch> current_popup_match,
+-    const GURL& navigation_entry_url,
+-    AutocompleteClassifier* autocomplete_classifier,
+-    ::metrics::OmniboxEventProto::PageClassification page_classification,
+-    const GURL& contextual_tasks_inner_frame_url,
+-    GURL* url_from_text,
+-    bool* write_url) {
+-  DCHECK(text);
+-
+-  DCHECK(url_from_text);
+-  DCHECK(write_url);
+-
+-  *write_url = false;
+-
+-  // Do not adjust if selection did not start at the beginning of the field.
+-  if (sel_min != 0) {
+-    return;
+-  }
+-
+-  // If the user has not modified the display text and is copying the whole URL
+-  // text (whether it's in the elided or unelided form), copy the omnibox
+-  // contents as a hyperlink to the current page.
+-  if (!has_user_modified_text) {
+-    *url_from_text = GetUrlForCopyOfUnmodifiedText(
+-        navigation_entry_url, contextual_tasks_inner_frame_url);
+-    *write_url = true;
+-    *text = base::UTF8ToUTF16(url_from_text->spec());
+-    return;
+-  }
+-
+-  // This code early exits if the copied text looks like a search query. It's
+-  // not at the very top of this method, as it would interpret the intranet URL
+-  // "printer/path" as a search query instead of a URL.
+-  //
+-  // We can't use CurrentTextIsURL() or GetDataForURLExport() because right now
+-  // the user is probably holding down control to cause the copy, which will
+-  // screw up our calculation of the desired_tld.
+-  AutocompleteMatch match_from_text;
+-  autocomplete_classifier->Classify(*text, is_keyword_selected, true,
+-                                    page_classification, &match_from_text,
+-                                    nullptr);
+-  if (AutocompleteMatch::IsSearchType(match_from_text.type)) {
+-    return;
+-  }
+-
+-  // Make our best GURL interpretation of |text|.
+-  *url_from_text = match_from_text.destination_url;
+-
+-  // Get the current page GURL (or the GURL of the currently selected match).
+-  GURL current_page_url = navigation_entry_url;
+-  if (current_popup_match) {
+-    AutocompleteMatch current_match = *current_popup_match;
+-    if (!AutocompleteMatch::IsSearchType(current_match.type) &&
+-        current_match.destination_url.is_valid()) {
+-      // If the popup is open and a valid match is selected, treat that as the
+-      // current page, since the URL in the Omnibox will be from that match.
+-      current_page_url = current_match.destination_url;
+-    }
+-  }
+-
+-  // If `url_from_text` looks like a "contextual tasks" display URL, then apply
+-  // "origin-swapping" logic to generate a valid shareable URL.
+-  GURL replacement_url = location_bar_model::AdjustContextualTasksURLForCopy(
+-      *url_from_text, contextual_tasks_inner_frame_url);
+-  if (replacement_url.is_valid()) {
+-    *url_from_text = replacement_url;
+-    *text = base::UTF8ToUTF16(url_from_text->spec());
+-    // In order for "origin-swapping" to work properly, we need to ensure that
+-    // callers interpret the copied text as "plain text" content.
+-    *write_url = false;
+-    return;
+-  }
+-
+-  // If the user has altered the host piece of the omnibox text, then we cannot
+-  // guess at user intent, so early exit and leave |text| as-is as plain text.
+-  if (!current_page_url.SchemeIsHTTPOrHTTPS() ||
+-      !url_from_text->SchemeIsHTTPOrHTTPS() ||
+-      current_page_url.host() != url_from_text->host()) {
+-    return;
+-  }
+-
+-  // Infer the correct scheme for the copied text, and prepend it if necessary.
+-  {
+-    const std::u16string http =
+-        base::StrCat({url::kHttpScheme16, url::kStandardSchemeSeparator16});
+-    const std::u16string https =
+-        base::StrCat({url::kHttpsScheme16, url::kStandardSchemeSeparator16});
+-
+-    const std::u16string& current_page_url_prefix =
+-        current_page_url.SchemeIs(url::kHttpScheme) ? http : https;
+-
+-    // Only prepend a scheme if the text doesn't already have a scheme.
+-    if (!base::StartsWith(*text, http, base::CompareCase::INSENSITIVE_ASCII) &&
+-        !base::StartsWith(*text, https, base::CompareCase::INSENSITIVE_ASCII)) {
+-      *text = current_page_url_prefix + *text;
+-
+-      // Amend the copied URL to match the prefixed string.
+-      GURL::Replacements replace_scheme;
+-      replace_scheme.SetSchemeStr(current_page_url.scheme());
+-      *url_from_text = url_from_text->ReplaceComponents(replace_scheme);
+-    }
+-  }
+-
+-  // If the URL derived from |text| is valid, mark |write_url| true, and modify
+-  // |text| to contain the canonical URL spec with non-ASCII characters escaped.
+-  if (url_from_text->is_valid()) {
+-    *write_url = true;
+-    *text = base::UTF8ToUTF16(url_from_text->spec());
+-  }
+ }
+-
+-}  // namespace omnibox
+diff --git a/components/omnibox/browser/omnibox_text_util.h b/components/omnibox/browser/omnibox_text_util.h
+index e8cc1c44cb27da50bbd6c9031b953d259f4fbfc2..f1f26990434719a8ecef3c39dd4dddc7e9c591c1 100644
+--- a/components/omnibox/browser/omnibox_text_util.h
++++ b/components/omnibox/browser/omnibox_text_util.h
+@@ -10,6 +10,7 @@
+ #include <string_view>
+ 
+ #include "build/build_config.h"
++#include "components/omnibox/browser/omnibox_input_text.h"
+ #include "third_party/metrics_proto/omnibox_event.pb.h"
+ 
+ struct AutocompleteMatch;
+@@ -18,27 +19,6 @@ class GURL;
+ 
+ namespace omnibox {
+ 
+-// Returns `text` with any leading javascript schemas stripped.
+-std::u16string StripJavascriptSchemas(const std::u16string& text);
+-
+-// Automatically collapses internal whitespace as follows:
+-// * Leading and trailing whitespace are often copied accidentally and rarely
+-//   affect behavior, so they are stripped. If this collapses the whole
+-//   string, returns a space, since pasting nothing feels broken.
+-// * Internal whitespace sequences not containing CR/LF may be integral to the
+-//   meaning of the string and are preserved exactly. The presence of any of
+-//   these also suggests the input is more likely a search than a navigation,
+-//   which affects the next bullet.
+-// * Internal whitespace sequences containing CR/LF have likely been split
+-//   across lines by terminals, email programs, etc., and are collapsed. If
+-//   there are any internal non-CR/LF whitespace sequences, the input is more
+-//   likely search data (e.g. street addresses), so collapse these to a single
+-//   space. If not, the input might be a navigation (e.g. a line-broken URL),
+-//   so collapse these away entirely.
+-//
+-// Finally, calls StripJavascriptSchemas() on the resulting string.
+-std::u16string SanitizeTextForPaste(const std::u16string& text);
+-
+ // Given a raw value of additional text from autocompletion (e.g.
+ // "example.com"), i.e. `AutocompleteMatch::additional_text`, combines it with
+ // the appropriate separator in the current locale for painting it after the
+diff --git a/components/omnibox/common/BUILD.gn b/components/omnibox/common/BUILD.gn
+index 277b6c1d4de6a95027739d663a8eb5df5e5cf18d..5aa63d1e3f6b95529bed6d37d4740b28a5349b0a 100644
+--- a/components/omnibox/common/BUILD.gn
++++ b/components/omnibox/common/BUILD.gn
+@@ -53,16 +53,25 @@ if (is_android) {
+     class_name = "org.chromium.components.omnibox.OmniboxFeatureList"
+   }
+ 
++  android_library("feature_map_java") {
++    sources = [
++      "android/java/src/org/chromium/components/omnibox/OmniboxFeatureMap.java",
++    ]
++    srcjar_deps = [ ":jni_headers" ]
++    deps = [
++      "//base:base_java",
++      "//build/android:build_java",
++      "//third_party/jni_zero:jni_zero_java",
++    ]
++  }
++
+   android_library("features_java") {
+     sources = [
+       "android/java/src/org/chromium/components/omnibox/OmniboxCapabilities.java",
+-      "android/java/src/org/chromium/components/omnibox/OmniboxFeatureMap.java",
+       "android/java/src/org/chromium/components/omnibox/OmniboxFeatures.java",
+     ]
+-    srcjar_deps = [
+-      ":java_features_srcjar",
+-      ":jni_headers",
+-    ]
++    srcjar_deps = [ ":java_features_srcjar" ]
++    public_deps = [ ":feature_map_java" ]
+     deps = [
+       "//base:base_java",
+       "//components/cached_flags:java",
+diff --git a/components/omnibox/common/omnibox_features.cc b/components/omnibox/common/omnibox_features.cc
+index fbde54f994b5eb095086b1f5dd81d9ab35ff3834..9fbe8caddaeaafafecf527cbcf9e5085579ecc8d 100644
+--- a/components/omnibox/common/omnibox_features.cc
++++ b/components/omnibox/common/omnibox_features.cc
+@@ -435,7 +435,8 @@ BASE_FEATURE(kUrlScoringModel, enable_if(!IS_ANDROID));
+ // |SearchPrefetchService|. |SearchPrefetchService| will then prefetch
+ // suggestion iff the SearchNavigationPrefetch feature and "touch_down" param
+ // are enabled.
+-BASE_FEATURE(kOmniboxTouchDownTriggerForPrefetch, enable_if(IS_ANDROID));
++BASE_FEATURE(kOmniboxTouchDownTriggerForPrefetch,
++             BUILDFLAG(IS_ANDROID) ? ENABLED : DISABLED);
+ 
+ // If enabled, sets up an off-main-thread (OMT) input receiver on Android to
+ // trigger prefetch requests immediately on touch down.
+@@ -457,7 +458,7 @@ BASE_FEATURE(kAndroidTabSearchCloseTabButton, DISABLED);
+ BASE_FEATURE(kOmniboxSiteSearch, DISABLED);
+ 
+ // Enables additional site search providers for the Site search Starter Pack.
+-BASE_FEATURE(kStarterPackExpansion, enable_if(!IS_IOS));
++BASE_FEATURE(kStarterPackExpansion, !BUILDFLAG(IS_IOS) ? ENABLED : DISABLED);
+ 
+ // Enables an informational IPH message at the bottom of the Omnibox directing
+ // users to certain starter pack engines.

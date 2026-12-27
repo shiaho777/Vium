@@ -1,0 +1,32 @@
+declare_args() {
+  vium_webview_apk = target_os == "android"
+}
+
+template("vium_android_library") {
+  import("//build/config/android/rules.gni")
+
+  _generate_providers = defined(invoker.chromium_bindings) && !vium_webview_apk
+  if (_generate_providers) {
+    _providers = target_name + "__chromium_bindings"
+    action(_providers) {
+      forward_variables_from(invoker, [ "testonly" ])
+      script = "//vium/tools/generate_bindings.py"
+      outputs = [ "$target_gen_dir/$target_name.srcjar" ]
+      args = [ rebase_path(outputs[0], root_build_dir) ] +
+             invoker.chromium_bindings
+    }
+  }
+
+  android_library(target_name) {
+    forward_variables_from(invoker, "*", [ "chromium_bindings" ])
+    if (filter_include(deps, [ "//base:service_loader_java" ]) == []) {
+      deps += [ "//base:service_loader_java" ]
+    }
+    if (_generate_providers) {
+      if (!defined(srcjar_deps)) {
+        srcjar_deps = []
+      }
+      srcjar_deps += [ ":$_providers" ]
+    }
+  }
+}

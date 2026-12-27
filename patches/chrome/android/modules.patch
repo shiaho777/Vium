@@ -1,0 +1,61 @@
+diff --git a/chrome/android/modules/readaloud/public/java/src/org/chromium/chrome/modules/readaloud/Playback.java b/chrome/android/modules/readaloud/public/java/src/org/chromium/chrome/modules/readaloud/Playback.java
+index 0cc6d1bfab1edea3a02ade93e91b9a72aec3eba6..c605fa7858265ed38c874b96d5eb6bc7b5500db7 100644
+--- a/chrome/android/modules/readaloud/public/java/src/org/chromium/chrome/modules/readaloud/Playback.java
++++ b/chrome/android/modules/readaloud/public/java/src/org/chromium/chrome/modules/readaloud/Playback.java
+@@ -36,6 +36,8 @@ public interface Playback {
+         default PlaybackArgs.PlaybackMode playbackMode() {
+             return PlaybackArgs.PlaybackMode.UNSPECIFIED;
+         }
++
++        default boolean hasTimepoints() { return false; }
+     }
+ 
+     /**
+diff --git a/chrome/android/modules/readaloud/public/java/src/org/chromium/chrome/modules/readaloud/ReadAloudPlaybackHooks.java b/chrome/android/modules/readaloud/public/java/src/org/chromium/chrome/modules/readaloud/ReadAloudPlaybackHooks.java
+index deeaf8d5dbacf31cb450aa15c25129add8a8dcf4..3f99c371c52d74c87135edf8f63f4c51405977a2 100644
+--- a/chrome/android/modules/readaloud/public/java/src/org/chromium/chrome/modules/readaloud/ReadAloudPlaybackHooks.java
++++ b/chrome/android/modules/readaloud/public/java/src/org/chromium/chrome/modules/readaloud/ReadAloudPlaybackHooks.java
+@@ -6,6 +6,7 @@ package org.chromium.chrome.modules.readaloud;
+ 
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.tab.Tab;
+ import org.chromium.chrome.modules.readaloud.PlaybackArgs.PlaybackVoice;
+ import org.chromium.chrome.modules.readaloud.contentjs.Extractor;
+ import org.chromium.chrome.modules.readaloud.contentjs.Highlighter;
+@@ -54,6 +55,13 @@ public interface ReadAloudPlaybackHooks {
+      */
+     default void createPlayback(PlaybackArgs playbackArgs, CreatePlaybackCallback callback) {}
+ 
++    default void createPlaybackForTab(
++            Tab tab, PlaybackArgs playbackArgs, CreatePlaybackCallback callback) {
++        createPlayback(playbackArgs, callback);
++    }
++
++    default void cancelPendingPlayback() {}
++
+     /**
+      * Create the player UI.
+      *
+diff --git a/chrome/android/modules/readaloud/public/java/src/org/chromium/chrome/modules/readaloud/contentjs/Highlighter.java b/chrome/android/modules/readaloud/public/java/src/org/chromium/chrome/modules/readaloud/contentjs/Highlighter.java
+index 3dc772f119105e26ce24b6338bcc9023c185df99..03c349a7e9a027d1252c5178cf366751df198152 100644
+--- a/chrome/android/modules/readaloud/public/java/src/org/chromium/chrome/modules/readaloud/contentjs/Highlighter.java
++++ b/chrome/android/modules/readaloud/public/java/src/org/chromium/chrome/modules/readaloud/contentjs/Highlighter.java
+@@ -91,6 +91,8 @@ public interface Highlighter {
+     default void highlightText(
+             GlobalRenderFrameHostId frameId, Tab tab, PhraseTiming phraseTiming) {}
+ 
++    default void highlightText(Tab tab, PhraseTiming phraseTiming) {}
++
+     /**
+      * Reloading tab may require cleaning internal state.
+      *
+@@ -104,6 +106,8 @@ public interface Highlighter {
+      */
+     default void clearHighlights(GlobalRenderFrameHostId frameId, Tab tab) {}
+ 
++    default void clearHighlights(Tab tab) {}
++
+     /** Whether or not this tab has highlighter initialized and ready. */
+     default boolean isInitialized(Tab tab) {
+         return false;

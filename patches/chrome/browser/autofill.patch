@@ -1,0 +1,2335 @@
+diff --git a/chrome/browser/autofill/BUILD.gn b/chrome/browser/autofill/BUILD.gn
+index 4351972d18c51389368b2521f839ca3090cd2d35..fade75bb910784bbdc05d6fd6751471b9d8198d1 100644
+--- a/chrome/browser/autofill/BUILD.gn
++++ b/chrome/browser/autofill/BUILD.gn
+@@ -155,7 +155,14 @@ static_library("autofill") {
+     deps += [
+       "//chrome/android:jni_headers",
+       "//chrome/browser/android:resource_mapper",
++      "//chrome/browser/autofill/android:autofill_profile_bridge_jni",
+       "//chrome/browser/autofill/android:jni_headers",
++      "//chrome/browser/autofill/android:address_rules_factory_jni",
++      "//chrome/browser/autofill/android:personal_data_manager_jni",
++      "//chrome/browser/autofill/android:entity_data_manager_jni",
++      "//components/autofill/android:entity_model_jni",
++      "//chrome/browser/autofill/android:autofill_image_fetcher_jni",
++      "//chrome/browser/autofill/android:phone_number_util_jni",
+       "//chrome/browser/consent_auditor",
+       "//chrome/browser/keyboard_accessory/android",
+       "//chrome/browser/metrics",
+@@ -163,8 +170,10 @@ static_library("autofill") {
+       "//chrome/browser/ui/autofill:autofill_ai_ui_utils_impl",
+       "//components/autofill/android:autofill_core_browser_java_enums",
+       "//components/autofill/android:main_autofill_jni_headers",
++      "//components/autofill/android:autofill_profile_jni_headers",
+       "//components/autofill/android:payments_autofill_cc",
+       "//components/autofill/android:payments_jni_headers",
++      "//components/autofill/core/browser:country_data",
+       "//components/autofill/core/common:credit_card_number_validation",
+       "//components/autofill/core/common/mojom:mojo_types",
+       "//components/consent_auditor",
+diff --git a/chrome/browser/autofill/address_normalizer_factory.cc b/chrome/browser/autofill/address_normalizer_factory.cc
+index faa7d10a349c0a79c37c5e3cc669578b151b4b9c..52baf6ab94bd27593e27d73a35364963591234f5 100644
+--- a/chrome/browser/autofill/address_normalizer_factory.cc
++++ b/chrome/browser/autofill/address_normalizer_factory.cc
+@@ -18,7 +18,7 @@
+ 
+ #if BUILDFLAG(IS_ANDROID)
+ #include "base/android/scoped_java_ref.h"
+-#include "chrome/browser/autofill/android/jni_headers/AddressNormalizerFactory_jni.h"
++#include "chrome/browser/autofill/android/address_rules_factory_jni/AddressNormalizerFactory_jni.h"
+ #endif  // BUILDFLAG(IS_ANDROID)
+ 
+ namespace autofill {
+diff --git a/chrome/browser/autofill/android/BUILD.gn b/chrome/browser/autofill/android/BUILD.gn
+index 82b948dcf068246c742212425121d153e5d75787..eb8a3b089bd21f3d3b0cc3e5b2179fe08ff3e6dc 100644
+--- a/chrome/browser/autofill/android/BUILD.gn
++++ b/chrome/browser/autofill/android/BUILD.gn
+@@ -3,7 +3,9 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
++import("//tools/grit/repack.gni")
+ 
+ java_cpp_enum("autofill_generated_enums") {
+   sources = [
+@@ -28,7 +30,7 @@ android_library("third_party_provider_java") {
+   ]
+ }
+ 
+-android_library("java") {
++vium_android_library("java") {
+   sources = [
+     "java/src/org/chromium/chrome/browser/autofill/AddressNormalizerFactory.java",
+     "java/src/org/chromium/chrome/browser/autofill/AutofillAddress.java",
+@@ -53,7 +55,6 @@ android_library("java") {
+     "java/src/org/chromium/chrome/browser/autofill/anchored_dialog/AnchoredDialogProperties.java",
+     "java/src/org/chromium/chrome/browser/autofill/anchored_dialog/AnchoredDialogView.java",
+     "java/src/org/chromium/chrome/browser/autofill/anchored_dialog/AnchoredDialogViewBinder.java",
+-    "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetBridge.java",
+     "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetCoordinator.java",
+     "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetMediator.java",
+     "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetProperties.java",
+@@ -103,7 +104,6 @@ android_library("java") {
+     "java/src/org/chromium/chrome/browser/autofill/editors/common/text_field/TextFieldView.java",
+     "java/src/org/chromium/chrome/browser/autofill/editors/common/text_field/TextFieldViewBinder.java",
+     "java/src/org/chromium/chrome/browser/autofill/helpers/FaviconHelper.java",
+-    "java/src/org/chromium/chrome/browser/autofill/payments_churned_users/AutofillPaymentsChurnedUsersBottomSheetBridge.java",
+     "java/src/org/chromium/chrome/browser/autofill/payments_churned_users/AutofillPaymentsChurnedUsersBottomSheetContent.java",
+     "java/src/org/chromium/chrome/browser/autofill/payments_churned_users/AutofillPaymentsChurnedUsersBottomSheetCoordinator.java",
+     "java/src/org/chromium/chrome/browser/autofill/payments_churned_users/AutofillPaymentsChurnedUsersBottomSheetMediator.java",
+@@ -139,6 +139,7 @@ android_library("java") {
+   deps = [
+     ":java_resources",
+     "//base:base_java",
++    "//base:service_loader_java",
+     "//chrome/android:chrome_app_java_resources",
+     "//chrome/browser/device_reauth/android:java",
+     "//chrome/browser/feedback/android:factory_java",
+@@ -205,10 +206,37 @@ android_library("java") {
+ 
+   public_deps = [ "//components/autofill/android:autofill_java" ]
+ 
++  deps += [
++    ":address_rules_factory_jni_java",
++    ":autofill_profile_bridge_jni_java",
++    ":autofill_image_fetcher_jni_java",
++    ":phone_number_util_jni_java",
++    ":personal_data_manager_jni_java",
++    ":entity_data_manager_jni_java",
++  ]
+   srcjar_deps = [
+     ":autofill_generated_enums",
+     ":jni_headers",
+   ]
++  if (vium_webview_apk) {
++    sources += [
++      "webview/java/src/org/chromium/chrome/browser/autofill/PersonalDataEncryptionKey.java",
++      "webview/java/src/org/chromium/chrome/browser/autofill/WebViewPersonalDataSettings.java",
++    ]
++    deps += [
++      ":personal_data_key_jni_java",
++      ":webview_personal_data_settings_jni_java",
++    ]
++  } else {
++    sources += [
++      "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetBridge.java",
++      "java/src/org/chromium/chrome/browser/autofill/payments_churned_users/AutofillPaymentsChurnedUsersBottomSheetBridge.java",
++    ]
++  }
++  chromium_bindings = [
++    "org.chromium.chrome.browser.autofill.SaveUpdateAddressProfilePromptController",
++    "org.chromium.chrome.browser.autofill.autofill_ai.AutofillAiSaveUpdateEntityPromptController",
++  ]
+ }
+ 
+ android_library("test_support_java") {
+@@ -224,24 +252,246 @@ android_library("test_support_java") {
+ 
+ generate_jni("jni_headers") {
+   sources = [
+-    "java/src/org/chromium/chrome/browser/autofill/AddressNormalizerFactory.java",
+     "java/src/org/chromium/chrome/browser/autofill/AutofillClientProviderUtils.java",
+-    "java/src/org/chromium/chrome/browser/autofill/AutofillImageFetcher.java",
+-    "java/src/org/chromium/chrome/browser/autofill/AutofillImageFetcherFactory.java",
+-    "java/src/org/chromium/chrome/browser/autofill/AutofillProfileBridge.java",
+-    "java/src/org/chromium/chrome/browser/autofill/PersonalDataManager.java",
+-    "java/src/org/chromium/chrome/browser/autofill/PhoneNumberUtil.java",
+     "java/src/org/chromium/chrome/browser/autofill/SaveUpdateAddressProfilePrompt.java",
+-    "java/src/org/chromium/chrome/browser/autofill/SaveUpdateAddressProfilePromptController.java",
+-    "java/src/org/chromium/chrome/browser/autofill/SubKeyRequesterFactory.java",
+-    "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetBridge.java",
+     "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiSaveUpdateEntityPrompt.java",
+-    "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiSaveUpdateEntityPromptController.java",
+     "java/src/org/chromium/chrome/browser/autofill/autofill_ai/EntityAttributeUpdateDetails.java",
+-    "java/src/org/chromium/chrome/browser/autofill/autofill_ai/EntityDataManager.java",
+-    "java/src/org/chromium/chrome/browser/autofill/payments_churned_users/AutofillPaymentsChurnedUsersBottomSheetBridge.java",
+     "java/src/org/chromium/chrome/browser/autofill/wallet_reminder_notice/AutofillWalletReminderNoticeBottomSheetBridge.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetBridge.java",
++      "java/src/org/chromium/chrome/browser/autofill/payments_churned_users/AutofillPaymentsChurnedUsersBottomSheetBridge.java",
++    ]
++  }
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/chrome/browser/autofill/SaveUpdateAddressProfilePromptController.java",
++      "java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiSaveUpdateEntityPromptController.java",
++    ]
++  }
++}
++
++generate_jni("entity_data_manager_jni") {
++  sources = [
++    "java/src/org/chromium/chrome/browser/autofill/autofill_ai/EntityDataManager.java",
++  ]
++}
++
++generate_jni("address_rules_factory_jni") {
++  sources = [
++    "java/src/org/chromium/chrome/browser/autofill/AddressNormalizerFactory.java",
++    "java/src/org/chromium/chrome/browser/autofill/SubKeyRequesterFactory.java",
++  ]
++}
++
++generate_jni("autofill_image_fetcher_jni") {
++  sources = [
++    "java/src/org/chromium/chrome/browser/autofill/AutofillImageFetcher.java",
++    "java/src/org/chromium/chrome/browser/autofill/AutofillImageFetcherFactory.java",
++  ]
++}
++
++generate_jni("personal_data_manager_jni") {
++  sources = [
++    "java/src/org/chromium/chrome/browser/autofill/PersonalDataManager.java",
++  ]
++}
++
++generate_jni("phone_number_util_jni") {
++  sources =
++      [ "java/src/org/chromium/chrome/browser/autofill/PhoneNumberUtil.java" ]
++}
++
++generate_jni("autofill_profile_bridge_jni") {
++  sources = [ "java/src/org/chromium/chrome/browser/autofill/AutofillProfileBridge.java" ]
++}
++
++if (vium_webview_apk) {
++  repack("local_autofill_model_pack") {
++    sources = [
++      "$root_gen_dir/components/autofill/core/browser/geo/autofill_address_rewriter_resources.pak",
++      "$root_gen_dir/components/autofill/core/browser/geo/autofill_alternative_state_name_map_resources.pak",
++    ]
++    output = "$target_gen_dir/vium_autofill_model.pak"
++    deps = [
++      "//components/autofill/core/browser:autofill_address_rewriter_resources",
++      "//components/autofill/core/browser:autofill_alternative_state_name_map_resources",
++    ]
++  }
++  android_assets("local_personal_data_assets") {
++    sources = [ "$target_gen_dir/vium_autofill_model.pak" ]
++    disable_compression = true
++    deps = [ ":local_autofill_model_pack" ]
++  }
++  generate_jni("personal_data_key_jni") {
++    sources = [ "webview/java/src/org/chromium/chrome/browser/autofill/PersonalDataEncryptionKey.java" ]
++  }
++  source_set("local_personal_data_crypto") {
++    sources = [
++      "vium_personal_data_crypto.cc",
++      "vium_personal_data_crypto.h",
++    ]
++    deps = [
++      ":personal_data_key_jni",
++      "//base",
++      "//components/os_crypt/async/browser",
++      "//components/os_crypt/async/common",
++      "//crypto",
++    ]
++  }
++  generate_jni("webview_personal_data_settings_jni") {
++    sources = [ "webview/java/src/org/chromium/chrome/browser/autofill/WebViewPersonalDataSettings.java" ]
++  }
++  source_set("local_address_rules") {
++    sources = [ "vium_address_rules.cc" ]
++    deps = [
++      ":address_rules_factory_jni",
++      "//base",
++      "//base:i18n",
++      "//chrome/browser/android/httpclient:public_asset_fetcher",
++      "//components/autofill/core/browser:local_address_rules",
++      "//components/prefs",
++      "//net",
++      "//third_party/jni_zero",
++      "//third_party/libaddressinput",
++      "//url",
++    ]
++  }
++  generate_jni("local_form_data_jni") {
++    sources = [
++      "webview/java/src/org/chromium/chrome/browser/autofill/ViumFormDataProvider.java",
++    ]
++  }
++
++  android_library("local_form_data_java") {
++    sources = [
++      "webview/java/src/org/chromium/chrome/browser/autofill/ViumFormDataProvider.java",
++    ]
++    srcjar_deps = [ ":local_form_data_jni" ]
++    deps = [
++      ":java",
++      "//base:base_java",
++      "//base:callback_java",
++      "//base:service_loader_java",
++      "//build/android:build_java",
++      "//chrome/browser/browsing_data/android:java",
++      "//chrome/browser/profiles/android:java",
++      "//third_party/jni_zero:jni_zero_java",
++    ]
++  }
++
++  source_set("local_personal_data_manager") {
++    sources = [
++      "attribute_instance_android.cc",
++      "attribute_instance_android.h",
++      "attribute_type_android.cc",
++      "attribute_type_android.h",
++      "autofill_image_fetcher_impl.cc",
++      "autofill_image_fetcher_impl.h",
++      "vium_autofill_image_fetcher_factory.cc",
++      "entity_data_manager_android.cc",
++      "entity_data_manager_android.h",
++      "entity_instance_android.cc",
++      "entity_instance_android.h",
++      "entity_instance_with_labels.cc",
++      "entity_instance_with_labels.h",
++      "entity_metadata_android.cc",
++      "entity_metadata_android.h",
++      "entity_type_android.cc",
++      "entity_type_android.h",
++      "personal_data_manager_android.cc",
++      "personal_data_manager_android.h",
++      "vium_form_data.cc",
++      "vium_personal_data_service.cc",
++      "vium_personal_data_service.h",
++      "//chrome/browser/ui/autofill/autofill_ai/autofill_ai_import_string_utils.cc",
++      "//chrome/browser/ui/autofill/autofill_ai/autofill_ai_import_string_utils.h",
++    ]
++    defines = [ "VIUM_WEBVIEW_APK" ]
++    deps = [
++      ":autofill_image_fetcher_jni",
++      ":local_personal_data_crypto",
++      ":local_form_data_jni",
++      ":personal_data_manager_jni",
++      ":entity_data_manager_jni",
++      "//base",
++      "//base:i18n",
++      "//chrome/browser/android:resource_mapper",
++      "//chrome/browser/history/android:local_history",
++      "//chrome/browser/profiles/android:local_profile_database",
++      "//chrome/browser/profiles/android:local_profile_preferences",
++      "//components/autofill/android:autofill_profile_jni_headers",
++      "//components/autofill/android:iban_android",
++      "//components/autofill/android:entity_model_jni",
++      "//components/autofill/android:payments_jni_headers",
++      "//components/autofill/core/browser:local_personal_data_manager",
++      "//components/autofill/core/browser:local_entity_manager",
++      "//components/autofill/core/browser:autofill_policy_rules",
++      "//components/autofill/core/common:credit_card_number_validation",
++      "//components/os_crypt/async/browser",
++      "//components/os_crypt/async/common",
++      "//components/optimization_guide/core:autofill_policy_prefs",
++      "//components/personal_context/core:eligibility_state",
++      "//components/personal_context/core:prefs",
++      "//components/personal_context/core:url_constants",
++      "//components/browsing_data/core:autofill_counter_data",
++      "//components/browsing_data/core:autofill_counter_text",
++      "//components/prefs",
++      "//components/strike_database",
++      "//components/strings",
++      "//components/wallet/core/common:features",
++      "//components/webdata/common",
++      "//sql",
++      "//third_party/jni_zero",
++      "//third_party/re2",
++      "//ui/base",
++      "//ui/gfx/range",
++      "//url",
++    ]
++  }
++  source_set("local_personal_data_settings") {
++    sources = [ "webview_personal_data_settings.cc" ]
++    deps = [
++      ":webview_personal_data_settings_jni",
++      "//base",
++      "//base:i18n",
++      "//chrome/browser/profiles/android:local_profile_preferences",
++      "//components/autofill/core/browser:address_metadata",
++      "//components/autofill/core/browser:autofill_policy_rules",
++      "//components/autofill/core/browser:iban_util",
++      "//components/autofill/core/browser:payment_request_data",
++      "//url",
++    ]
++  }
++  source_set("local_address_editor") {
++    sources = [
++      "autofill_profile_bridge.cc",
++      "autofill_profile_bridge.h",
++    ]
++    defines = [ "VIUM_WEBVIEW_APK" ]
++    deps = [
++      ":autofill_profile_bridge_jni",
++      "//base",
++      "//base:i18n",
++      "//components/autofill/core/browser:address_editor_android",
++      "//components/autofill/core/browser:address_metadata",
++      "//third_party/jni_zero",
++      "//third_party/libaddressinput:util",
++      "//ui/base",
++    ]
++  }
++  source_set("local_phone_number_util") {
++    sources = [ "phone_number_util_android.cc" ]
++    defines = [ "VIUM_WEBVIEW_APK" ]
++    deps = [
++      ":phone_number_util_jni",
++      "//base",
++      "//base:i18n",
++      "//components/autofill/core/browser:country_data",
++      "//third_party/libphonenumber",
++    ]
++  }
+ }
+ 
+ android_resources("java_resources") {
+diff --git a/chrome/browser/autofill/android/attribute_instance_android.cc b/chrome/browser/autofill/android/attribute_instance_android.cc
+index be57261f67705de27f123c969aba2511b604ea6c..ceff58296bf7954acc3a2cb726d05599d766daed 100644
+--- a/chrome/browser/autofill/android/attribute_instance_android.cc
++++ b/chrome/browser/autofill/android/attribute_instance_android.cc
+@@ -9,8 +9,8 @@
+ #include "base/android/jni_string.h"
+ #include "base/i18n/language_tag.h"
+ #include "base/strings/utf_string_conversions.h"
+-#include "components/autofill/android/main_autofill_jni_headers/AttributeInstance_jni.h"
+-#include "components/autofill/core/browser/autofill_field.h"
++#include "components/autofill/android/entity_model_jni/AttributeInstance_jni.h"
++#include "components/autofill/core/browser/autofill_format_string.h"
+ #include "components/autofill/core/browser/proto/server.pb.h"
+ 
+ namespace autofill {
+diff --git a/chrome/browser/autofill/android/attribute_type_android.cc b/chrome/browser/autofill/android/attribute_type_android.cc
+index 9d33fcb20b16e1d3b466446db7990030cddf6c80..a6d986569f34a18835b629dbb0184feddda2f5cc 100644
+--- a/chrome/browser/autofill/android/attribute_type_android.cc
++++ b/chrome/browser/autofill/android/attribute_type_android.cc
+@@ -11,7 +11,7 @@
+ #include "components/autofill/core/browser/field_types.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "components/autofill/android/main_autofill_jni_headers/AttributeType_jni.h"
++#include "components/autofill/android/entity_model_jni/AttributeType_jni.h"
+ 
+ namespace autofill {
+ 
+diff --git a/chrome/browser/autofill/android/autofill_image_fetcher_impl.cc b/chrome/browser/autofill/android/autofill_image_fetcher_impl.cc
+index 04008c1f3433ce6846ed1efc79a42d490a530afd..21323b30c2b3aacd73dd9d9c579bc67f37caf360 100644
+--- a/chrome/browser/autofill/android/autofill_image_fetcher_impl.cc
++++ b/chrome/browser/autofill/android/autofill_image_fetcher_impl.cc
+@@ -11,18 +11,36 @@
+ #include "base/containers/span.h"
+ #include "base/containers/to_vector.h"
+ #include "base/notimplemented.h"
++#if defined(VIUM_WEBVIEW_APK)
++#include "base/check.h"
++#else
++#include "chrome/browser/profiles/profile_key.h"
+ #include "chrome/browser/profiles/profile_key_android.h"
++#endif
+ #include "ui/gfx/image/image.h"
+ #include "url/android/gurl_android.h"
+ #include "url/gurl.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/browser/autofill/android/jni_headers/AutofillImageFetcher_jni.h"
++#include "chrome/browser/autofill/android/autofill_image_fetcher_jni/AutofillImageFetcher_jni.h"
+ 
+ namespace autofill {
+ 
++#if defined(VIUM_WEBVIEW_APK)
++AutofillImageFetcherImpl::AutofillImageFetcherImpl(
++    const base::android::JavaRef<jobject>& java_image_fetcher)
++    : java_image_fetcher_(java_image_fetcher) {
++  CHECK(java_image_fetcher_);
++}
++void AutofillImageFetcherImpl::SetLocalImageFetcher(
++    const base::android::JavaRef<jobject>& java_image_fetcher) {
++  CHECK(java_image_fetcher);
++  java_image_fetcher_.Reset(java_image_fetcher);
++}
++#else
+ AutofillImageFetcherImpl::AutofillImageFetcherImpl(ProfileKey* key)
+     : key_(key) {}
++#endif
+ 
+ AutofillImageFetcherImpl::~AutofillImageFetcherImpl() = default;
+ 
+@@ -74,11 +92,13 @@ const gfx::Image* AutofillImageFetcherImpl::GetCachedImageForUrl(
+ 
+ base::android::ScopedJavaLocalRef<jobject>
+ AutofillImageFetcherImpl::GetOrCreateJavaImageFetcher() {
++#if !defined(VIUM_WEBVIEW_APK)
+   if (!java_image_fetcher_) {
+     JNIEnv* env = base::android::AttachCurrentThread();
+     java_image_fetcher_ = Java_AutofillImageFetcher_create(
+         env, key_->GetProfileKeyAndroid()->GetJavaObject());
+   }
++#endif
+ 
+   return base::android::ScopedJavaLocalRef<jobject>(java_image_fetcher_);
+ }
+diff --git a/chrome/browser/autofill/android/autofill_image_fetcher_impl.h b/chrome/browser/autofill/android/autofill_image_fetcher_impl.h
+index 8e2ff897775aed3173b4f6d781b863fac88b32eb..e8edd5b3ca95e00262c1ff44ac6a335516687841 100644
+--- a/chrome/browser/autofill/android/autofill_image_fetcher_impl.h
++++ b/chrome/browser/autofill/android/autofill_image_fetcher_impl.h
+@@ -8,17 +8,25 @@
+ #include "base/android/scoped_java_ref.h"
+ #include "base/containers/span.h"
+ #include "base/memory/raw_ptr.h"
+-#include "chrome/browser/profiles/profile_key.h"
+ #include "components/autofill/core/browser/ui/autofill_image_fetcher_base.h"
+ #include "components/keyed_service/core/keyed_service.h"
+ 
++class ProfileKey;
++
+ namespace autofill {
+ 
+ // chrome/ implementation of AutofillImageFetcherBase for Android clients.
+ class AutofillImageFetcherImpl : public AutofillImageFetcherBase,
+                                  public KeyedService {
+  public:
++#if defined(VIUM_WEBVIEW_APK)
++  explicit AutofillImageFetcherImpl(
++      const base::android::JavaRef<jobject>& java_image_fetcher);
++  void SetLocalImageFetcher(
++      const base::android::JavaRef<jobject>& java_image_fetcher);
++#else
+   explicit AutofillImageFetcherImpl(ProfileKey* key);
++#endif
+   AutofillImageFetcherImpl(const AutofillImageFetcherImpl&) = delete;
+   AutofillImageFetcherImpl& operator=(const AutofillImageFetcherImpl&) = delete;
+   ~AutofillImageFetcherImpl() override;
+@@ -36,7 +44,9 @@ class AutofillImageFetcherImpl : public AutofillImageFetcherBase,
+       override;
+ 
+  private:
++#if !defined(VIUM_WEBVIEW_APK)
+   raw_ptr<ProfileKey> key_;
++#endif
+ 
+   base::android::ScopedJavaGlobalRef<jobject> java_image_fetcher_;
+ };
+diff --git a/chrome/browser/autofill/android/autofill_profile_bridge.cc b/chrome/browser/autofill/android/autofill_profile_bridge.cc
+index 39e1fccf851c6c9484b721e5fcab1f7cdc2bc887..0a4412a8b255ac72aed37ccbe5dfe188a6905fe5 100644
+--- a/chrome/browser/autofill/android/autofill_profile_bridge.cc
++++ b/chrome/browser/autofill/android/autofill_profile_bridge.cc
+@@ -14,16 +14,20 @@
+ #include "base/i18n/language_tag.h"
+ #include "base/no_destructor.h"
+ #include "base/strings/utf_string_conversions.h"
++#if defined(VIUM_WEBVIEW_APK)
++#include "base/i18n/icubridge/default_icu_locale.h"
++#else
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/global_features.h"
+ #include "components/application_locale_storage/application_locale_storage.h"
++#endif
+ #include "components/autofill/core/browser/geo/address_i18n.h"
+ #include "components/autofill/core/browser/geo/autofill_country.h"
+ #include "components/autofill/core/browser/ui/addresses/android/autofill_address_editor_ui_info_android.h"
+ #include "components/autofill/core/browser/ui/addresses/android/autofill_address_ui_component_android.h"
+ #include "components/autofill/core/browser/ui/addresses/android/dropdown_key_value_android.h"
+ #include "components/autofill/core/browser/ui/addresses/android/supported_countries_cache.h"
+-#include "components/autofill/core/browser/ui/addresses/autofill_address_util.h"
++#include "components/autofill/core/browser/ui/addresses/address_editor_metadata.h"
+ #include "third_party/jni_zero/default_conversions.h"
+ #include "third_party/libaddressinput/src/cpp/include/libaddressinput/address_field.h"
+ #include "third_party/libaddressinput/src/cpp/include/libaddressinput/address_metadata.h"
+@@ -33,7 +37,7 @@
+ #include "ui/base/l10n/l10n_util.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/browser/autofill/android/jni_headers/AutofillProfileBridge_jni.h"
++#include "chrome/browser/autofill/android/autofill_profile_bridge_jni/AutofillProfileBridge_jni.h"
+ 
+ namespace autofill {
+ 
+@@ -47,6 +51,14 @@ using ::i18n::addressinput::RECIPIENT;
+ 
+ namespace {
+ 
++base::i18n::LanguageTag GetApplicationLocale() {
++#if defined(VIUM_WEBVIEW_APK)
++  return base::i18n::GetDefaultIcuLocale();
++#else
++  return g_browser_process->GetFeatures()->application_locale_storage()->GetTag();
++#endif
++}
++
+ std::vector<DropdownKeyValueAndroid> BuildSupportedCountries(
+     const base::i18n::LanguageTag& display_locale) {
+   std::vector<std::string> country_codes = GetRegionCodes();
+@@ -67,16 +79,14 @@ std::vector<DropdownKeyValueAndroid> BuildSupportedCountries(
+ }  // namespace
+ 
+ static std::string JNI_AutofillProfileBridge_GetDefaultCountryCode() {
+-  return AutofillCountry::CountryCodeForLocale(
+-      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
++  return AutofillCountry::CountryCodeForLocale(GetApplicationLocale());
+ }
+ 
+ static std::vector<DropdownKeyValueAndroid>
+ JNI_AutofillProfileBridge_GetSupportedCountries() {
+   static base::NoDestructor<SupportedCountriesCache> cache(
+       base::BindRepeating(&BuildSupportedCountries));
+-  return cache->GetForLocale(
+-      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
++  return cache->GetForLocale(GetApplicationLocale());
+ }
+ 
+ static std::vector<int32_t> JNI_AutofillProfileBridge_GetRequiredFields(
+@@ -107,10 +117,7 @@ JNI_AutofillProfileBridge_GetAddressEditorUiInfo(
+ 
+   std::string language_code_new = language_code;
+   if (language_code_new.empty()) {
+-    language_code_new = std::string(g_browser_process->GetFeatures()
+-                                        ->application_locale_storage()
+-                                        ->GetTag()
+-                                        .tag_string());
++    language_code_new = std::string(GetApplicationLocale().tag_string());
+   }
+ 
+   AutofillCountry country(country_code);
+diff --git a/chrome/browser/autofill/android/details_for_upsert_pass_android.cc b/chrome/browser/autofill/android/details_for_upsert_pass_android.cc
+index 497e1ebe4d4d8ed1f4c1b2b1279b60265edd25a5..3d2fe51ad49282e08c09bcb176218322f9519f0f 100644
+--- a/chrome/browser/autofill/android/details_for_upsert_pass_android.cc
++++ b/chrome/browser/autofill/android/details_for_upsert_pass_android.cc
+@@ -8,7 +8,7 @@
+ #include "components/autofill/android/payments/legal_message_line_android.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "components/autofill/android/main_autofill_jni_headers/DetailsForUpsertPass_jni.h"
++#include "components/autofill/android/entity_model_jni/DetailsForUpsertPass_jni.h"
+ 
+ namespace jni_zero {
+ 
+diff --git a/chrome/browser/autofill/android/entity_data_manager_android.cc b/chrome/browser/autofill/android/entity_data_manager_android.cc
+index a352fec1914ba665d653394930504d2d650672c8..844428a53fb0285807c9390d2540e9ec54dfabcd 100644
+--- a/chrome/browser/autofill/android/entity_data_manager_android.cc
++++ b/chrome/browser/autofill/android/entity_data_manager_android.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ #include <cstdint>
++#include <map>
+ #include <optional>
+ #include <ranges>
+ #include <string>
+@@ -20,13 +21,20 @@
+ #include "base/check_deref.h"
+ #include "base/containers/span.h"
+ #include "base/containers/to_vector.h"
++#include "base/feature_list.h"
++#include "base/functional/bind.h"
+ #include "base/i18n/language_tag.h"
++#include "base/strings/string_util.h"
+ #include "base/strings/utf_string_conversions.h"
++#if defined(VIUM_WEBVIEW_APK)
++#include "base/files/file_path.h"
++#include "base/i18n/icubridge/default_icu_locale.h"
++#include "chrome/browser/autofill/android/vium_personal_data_service.h"
++#include "chrome/browser/profiles/android/vium_profile_preferences.h"
++#include "chrome/browser/profiles/android/vium_profile_preferences_bridge.h"
++#else
+ #include "chrome/browser/account_settings/account_setting_service_factory.h"
+ #include "chrome/browser/autofill/android/details_for_upsert_pass_android.h"
+-#include "chrome/browser/autofill/android/entity_instance_android.h"
+-#include "chrome/browser/autofill/android/entity_instance_with_labels.h"
+-#include "chrome/browser/autofill/android/entity_type_android.h"
+ #include "chrome/browser/autofill/autofill_entity_data_manager_factory.h"
+ #include "chrome/browser/autofill/wallet_pass_access_manager_factory.h"
+ #include "chrome/browser/browser_process.h"
+@@ -38,40 +46,57 @@
+ #include "chrome/browser/signin/identity_manager_factory.h"
+ #include "chrome/browser/subscription_eligibility/subscription_eligibility_service_factory.h"
+ #include "chrome/browser/sync/sync_service_factory.h"
+-#include "chrome/browser/ui/autofill/autofill_ai/autofill_ai_import_string_utils.h"
+ #include "components/account_settings/account_setting_service.h"
+ #include "components/application_locale_storage/application_locale_storage.h"
+ #include "components/autofill/core/browser/autofill_field.h"
++#include "components/autofill/core/browser/integrators/autofill_ai/autofill_ai_import_util.h"
++#include "components/autofill/core/browser/integrators/autofill_ai/autofill_ai_wallet_util.h"
++#include "components/autofill/core/browser/integrators/personal_context/personal_context_autofill_util.h"
++#include "components/autofill/core/browser/network/autofill_ai/wallet_pass_access_manager.h"
++#include "components/consent_auditor/consent_auditor.h"
++#include "components/personal_context/core/personal_context_eligibility_service.h"
++#include "components/wallet/core/common/wallet_features.h"
++#endif
++#include "chrome/browser/autofill/android/entity_instance_android.h"
++#include "chrome/browser/autofill/android/entity_instance_with_labels.h"
++#include "chrome/browser/autofill/android/entity_type_android.h"
++#include "chrome/browser/ui/autofill/autofill_ai/autofill_ai_import_string_utils.h"
+ #include "components/autofill/core/browser/data_manager/autofill_ai/entity_data_manager.h"
+ #include "components/autofill/core/browser/data_model/autofill_ai/entity_instance.h"
+ #include "components/autofill/core/browser/data_model/autofill_ai/entity_type.h"
+ #include "components/autofill/core/browser/data_model/autofill_ai/entity_type_names.h"
+-#include "components/autofill/core/browser/integrators/autofill_ai/autofill_ai_import_util.h"
+ #include "components/autofill/core/browser/integrators/autofill_ai/autofill_ai_labels.h"
+-#include "components/autofill/core/browser/integrators/autofill_ai/autofill_ai_wallet_util.h"
+ #include "components/autofill/core/browser/integrators/autofill_ai/management_util.h"
+-#include "components/autofill/core/browser/integrators/autofill_ai/metrics/autofill_ai_metrics.h"
+-#include "components/autofill/core/browser/integrators/personal_context/personal_context_autofill_util.h"
+-#include "components/autofill/core/browser/network/autofill_ai/wallet_pass_access_manager.h"
++#include "components/autofill/core/browser/integrators/autofill_ai/metrics/entity_storage_metrics.h"
+ #include "components/autofill/core/browser/permissions/autofill_ai/autofill_ai_permission_util.h"
+-#include "components/autofill/core/browser/permissions/autofill_policy_service.h"
++#include "components/autofill/core/browser/permissions/autofill_policy_rules.h"
+ #include "components/autofill/core/common/autofill_features.h"
+ #include "components/autofill/core/common/autofill_prefs.h"
+-#include "components/consent_auditor/consent_auditor.h"
+-#include "components/optimization_guide/core/feature_registry/enterprise_policy_registry.h"
+-#include "components/optimization_guide/core/feature_registry/feature_registration.h"
+-#include "components/personal_context/core/personal_context_eligibility_service.h"
++#include "components/optimization_guide/core/feature_registry/enterprise_policy_value.h"
++#include "components/optimization_guide/core/feature_registry/autofill_policy_prefs.h"
+ #include "components/personal_context/core/personal_context_prefs.h"
+-#include "components/personal_context/core/personal_context_types.h"
++#include "components/personal_context/core/personal_context_eligibility_state.h"
+ #include "components/personal_context/core/url_constants.h"
+-#include "components/wallet/core/common/wallet_features.h"
++#include "components/prefs/pref_service.h"
++#include "url/gurl.h"
+ #include "third_party/jni_zero/jni_zero.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/browser/autofill/android/jni_headers/EntityDataManager_jni.h"
+-#include "components/autofill/android/main_autofill_jni_headers/EntityInstance_jni.h"
++#include "chrome/browser/autofill/android/entity_data_manager_jni/EntityDataManager_jni.h"
++#include "components/autofill/android/entity_model_jni/EntityInstance_jni.h"
+ 
+ namespace autofill {
++namespace {
++
++base::i18n::LanguageTag GetApplicationLocale() {
++#if defined(VIUM_WEBVIEW_APK)
++  return base::i18n::GetDefaultIcuLocale();
++#else
++  return g_browser_process->GetFeatures()->application_locale_storage()->GetTag();
++#endif
++}
++
++}
+ 
+ EntityDataManagerAndroid::EntityDataManagerAndroid(
+     JNIEnv* env,
+@@ -108,19 +133,30 @@ EntityDataManagerAndroid::EntityDataManagerAndroid(
+ EntityDataManagerAndroid::~EntityDataManagerAndroid() = default;
+ 
+ bool EntityDataManagerAndroid::IsPersonalContextPreferenceVisible(JNIEnv* env) {
++#if defined(VIUM_WEBVIEW_APK)
++  return personal_context_eligibility_service_ != nullptr;
++#else
+   return autofill::ShouldShowPersonalContextAutofillSetting(
+       google_groups_manager_, prefs_, &entity_data_manager(), identity_manager_,
+       sync_service_, IsWalletPublicPassStorageEnabledHelper(),
+       is_off_the_record_, entity_data_manager_->GetVariationCountryCode(),
+       personal_context_eligibility_service_, subscription_eligibility_service_);
++#endif
+ }
+ 
+ bool EntityDataManagerAndroid::IsPersonalContextEnabled(JNIEnv* env) {
++#if defined(VIUM_WEBVIEW_APK)
++  return personal_context_eligibility_service_ != nullptr &&
++         !IsPersonalContextDisabledByEnterprisePolicy(env) &&
++         prefs_->GetBoolean(
++             personal_context::prefs::kPersonalContextInAutofillSettingsToggleStatus);
++#else
+   if (IsPersonalContextDisabledByEnterprisePolicy(env)) {
+     return false;
+   }
+   return prefs_->GetBoolean(
+       personal_context::prefs::kPersonalContextInAutofillSettingsToggleStatus);
++#endif
+ }
+ 
+ bool EntityDataManagerAndroid::IsPersonalContextDisabledByEnterprisePolicy(
+@@ -137,12 +173,21 @@ bool EntityDataManagerAndroid::IsPersonalContextDisabledByEnterprisePolicy(
+ 
+ void EntityDataManagerAndroid::SetPersonalContextEnabled(JNIEnv* env,
+                                                          bool enabled) {
++#if defined(VIUM_WEBVIEW_APK)
++  if (personal_context_eligibility_service_ != nullptr &&
++      !IsPersonalContextDisabledByEnterprisePolicy(env)) {
++    prefs_->SetBoolean(
++        personal_context::prefs::kPersonalContextInAutofillSettingsToggleStatus,
++        enabled);
++  }
++#else
+   if (IsPersonalContextDisabledByEnterprisePolicy(env)) {
+     return;
+   }
+   prefs_->SetBoolean(
+       personal_context::prefs::kPersonalContextInAutofillSettingsToggleStatus,
+       enabled);
++#endif
+ }
+ 
+ static std::string
+@@ -163,9 +208,24 @@ JNI_EntityDataManager_GetWalletSaveEntityNotice(
+                                              notice.string_ids);
+ }
+ 
+-static int64_t JNI_EntityDataManager_Init(JNIEnv* env,
+-                                          const jni_zero::JavaRef<jobject>& obj,
+-                                          Profile* profile) {
++static int64_t JNI_EntityDataManager_Init(
++    JNIEnv* env,
++    const jni_zero::JavaRef<jobject>& obj,
++    const jni_zero::JavaRef<jobject>& jprofile) {
++#if defined(VIUM_WEBVIEW_APK)
++  const base::FilePath directory = vium::GetLocalProfileDirectory(env, jprofile);
++  EntityDataManager& manager = vium::GetLocalEntityDataManager(
++      directory, Java_EntityDataManager_getLocalImageFetcher(env, jprofile));
++  manager.SetReauthAvailability(
++      Java_EntityDataManager_isLocalDeviceReauthAvailable(env));
++  auto* entity_data_manager_android = new EntityDataManagerAndroid(
++      env, obj, nullptr, &vium::GetLocalProfilePreferences(directory), nullptr,
++      nullptr, nullptr, nullptr, nullptr, nullptr,
++      Java_EntityDataManager_isLocalOffTheRecord(env, jprofile), nullptr,
++      &manager);
++  return reinterpret_cast<intptr_t>(entity_data_manager_android);
++#else
++  Profile* profile = Profile::FromJavaObject(jprofile);
+   CHECK(profile);
+   EntityDataManager* entity_data_manager =
+       AutofillEntityDataManagerFactory::GetForProfile(profile);
+@@ -187,12 +247,17 @@ static int64_t JNI_EntityDataManager_Init(JNIEnv* env,
+           WalletPassAccessManagerFactory::GetForProfile(profile),
+           entity_data_manager);
+   return reinterpret_cast<intptr_t>(entity_data_manager_android);
++#endif
+ }
+ 
+ void EntityDataManagerAndroid::Destroy(JNIEnv* env) {
+   delete this;
+ }
+ 
++bool EntityDataManagerAndroid::IsDataLoaded() const {
++  return entity_data_manager().IsDatabaseLoaded();
++}
++
+ bool EntityDataManagerAndroid::IsEligibleToAutofillAi(JNIEnv* env) {
+   return RunMayPerformAutofillAiAction(AutofillAiAction::kOptIn,
+                                        /*entity_type=*/std::nullopt);
+@@ -211,6 +276,13 @@ bool EntityDataManagerAndroid::GetAutofillAiOptInStatus(JNIEnv* env) {
+ bool EntityDataManagerAndroid::SetAutofillAiOptInStatus(
+     JNIEnv* env,
+     AutofillAiOptInStatus opt_in_status) {
++#if defined(VIUM_WEBVIEW_APK)
++  return autofill::SetAutofillAiOptInStatus(
++      nullptr, prefs_, &entity_data_manager(), nullptr, nullptr, false,
++      is_off_the_record_, entity_data_manager_->GetVariationCountryCode(),
++      personal_context::PersonalContextEligibilityState::kDisabledNotEligible,
++      opt_in_status);
++#else
+   const bool is_wallet_public_pass_storage_enabled =
+       account_setting_service_ &&
+       account_setting_service_
+@@ -229,6 +301,7 @@ bool EntityDataManagerAndroid::SetAutofillAiOptInStatus(
+       sync_service_, is_wallet_public_pass_storage_enabled, is_off_the_record_,
+       entity_data_manager_->GetVariationCountryCode(),
+       personal_context_eligibility_state, opt_in_status);
++#endif
+ }
+ 
+ std::optional<EntityInstanceAndroid>
+@@ -257,6 +330,11 @@ EntityDataManagerAndroid::GetEntityInstance(JNIEnv* env,
+ 
+ void EntityDataManagerAndroid::RemoveEntityInstance(JNIEnv* env,
+                                                     const std::string& guid) {
++#if defined(VIUM_WEBVIEW_APK)
++  if (!IsDataLoaded()) {
++    return;
++  }
++#endif
+   const EntityInstance::EntityId entity_id(guid);
+   if (base::optional_ref<const EntityInstance> entity =
+           entity_data_manager().GetEntityInstance(entity_id)) {
+@@ -272,6 +350,11 @@ void EntityDataManagerAndroid::AddOrUpdateEntityInstance(
+     int32_t accept_button_string_id,
+     const jni_zero::JavaRef<jbyteArray>& j_legal_message_token,
+     base::OnceClosure on_local_save_fallback) {
++#if defined(VIUM_WEBVIEW_APK)
++  if (!IsDataLoaded()) {
++    return;
++  }
++#endif
+   EntityInstanceAndroid entity_android =
+       EntityInstanceAndroid::FromJavaEntityInstance(env, jEntity);
+ 
+@@ -299,6 +382,9 @@ void EntityDataManagerAndroid::AddOrUpdateEntityInstance(
+ 
+ void EntityDataManagerAndroid::PreloadDetailsForUpsertPass(JNIEnv* env,
+                                                            int entity_type) {
++#if defined(VIUM_WEBVIEW_APK)
++  CHECK(!wallet_pass_access_manager_);
++#else
+   std::optional<EntityTypeName> type_name = ToSafeEntityTypeName(entity_type);
+   if (!type_name || !wallet_pass_access_manager_ ||
+       !IsEntityTypeEligibleForUpsertPass(EntityType(*type_name))) {
+@@ -306,24 +392,30 @@ void EntityDataManagerAndroid::PreloadDetailsForUpsertPass(JNIEnv* env,
+   }
+   wallet_pass_access_manager_->PreloadDetailsForUpsertPass(
+       EntityType(*type_name));
++#endif
+ }
+ 
+-std::optional<WalletPassAccessManager::GetDetailsForUpsertPassResponse>
++jni_zero::ScopedJavaLocalRef<jobject>
+ EntityDataManagerAndroid::ExtractPreloadedDetailsForUpsertPass(
+     JNIEnv* env,
+     int entity_type) {
++#if defined(VIUM_WEBVIEW_APK)
++  CHECK(!wallet_pass_access_manager_);
++  return nullptr;
++#else
+   std::optional<EntityTypeName> type_name = ToSafeEntityTypeName(entity_type);
+   if (!type_name || !wallet_pass_access_manager_ ||
+       !IsEntityTypeEligibleForUpsertPass(EntityType(*type_name))) {
+-    return std::nullopt;
++    return nullptr;
+   }
+   std::optional<WalletPassAccessManager::GetDetailsForUpsertPassResponse>
+       response =
+           wallet_pass_access_manager_->ExtractPreloadedDetailsForUpsertPass(
+               EntityType(*type_name));
+   return response.has_value() && IsValidUpsertPassDetailsResponse(*response)
+-             ? response
+-             : std::nullopt;
++             ? jni_zero::ToJniType(env, *response)
++             : nullptr;
++#endif
+ }
+ 
+ void EntityDataManagerAndroid::AddOrUpdateEntityInstance(
+@@ -343,6 +435,13 @@ void EntityDataManagerAndroid::AddOrUpdateEntityInstance(
+                                  entity_instance.record_type());
+   }
+ 
++#if defined(VIUM_WEBVIEW_APK)
++  if (targeted_record_type == EntityInstance::RecordType::kServerWallet &&
++      on_local_save_fallback) {
++    std::move(on_local_save_fallback).Run();
++  }
++  entity_data_manager().AddOrUpdateEntityInstance(std::move(entity_instance));
++#else
+   if (targeted_record_type == EntityInstance::RecordType::kServerWallet &&
+       base::FeatureList::IsEnabled(features::kAutofillAiWalletPrivatePasses)) {
+     // Wallet passes are strictly read-only from the client's perspective in
+@@ -380,6 +479,7 @@ void EntityDataManagerAndroid::AddOrUpdateEntityInstance(
+     entity_data_manager().AddOrUpdateEntityInstance(
+         std::move(entity_instance), std::move(legal_message_token));
+   }
++#endif
+ }
+ 
+ std::vector<EntityInstanceWithLabels>
+@@ -403,9 +503,7 @@ EntityDataManagerAndroid::GetEntitiesWithLabels(JNIEnv* env) {
+                              {},
+                              /*only_disambiguating_types=*/
+                              false, /*obfuscate_sensitive_types=*/true,
+-                             g_browser_process->GetFeatures()
+-                                 ->application_locale_storage()
+-                                 ->GetTag());
++                             GetApplicationLocale());
+     CHECK_EQ(entities_of_type.size(), labels.size());
+ 
+     for (const auto [entity, label] :
+@@ -498,20 +596,20 @@ bool EntityDataManagerAndroid::
+     case EntityTypeName::kNationalIdCard:
+     case EntityTypeName::kPassport:
+     case EntityTypeName::kDriversLicense:
+-      return AutofillPolicyService::IsAutofillTypeDisabledByEnterprisePolicy(
++      return policy_rules::IsAutofillTypeDisabledByEnterprisePolicy(
+           *prefs_, GURL(),
+-          AutofillClient::AutofillPolicyDataCategory::kIdentityDocs);
++          AutofillPolicyDataCategory::kIdentityDocs);
+     case EntityTypeName::kVehicle:
+     case EntityTypeName::kFlightReservation:
+     case EntityTypeName::kRedressNumber:
+     case EntityTypeName::kKnownTravelerNumber:
+-      return AutofillPolicyService::IsAutofillTypeDisabledByEnterprisePolicy(
+-          *prefs_, GURL(), AutofillClient::AutofillPolicyDataCategory::kTravel);
++      return policy_rules::IsAutofillTypeDisabledByEnterprisePolicy(
++          *prefs_, GURL(), AutofillPolicyDataCategory::kTravel);
+     case EntityTypeName::kOrder:
+     case EntityTypeName::kShipment:
+-      return AutofillPolicyService::IsAutofillTypeDisabledByEnterprisePolicy(
++      return policy_rules::IsAutofillTypeDisabledByEnterprisePolicy(
+           *prefs_, GURL(),
+-          AutofillClient::AutofillPolicyDataCategory::kShopping);
++          AutofillPolicyDataCategory::kShopping);
+   }
+   return false;
+ }
+@@ -547,10 +645,15 @@ bool EntityDataManagerAndroid::CanShowWalletDataSharingPromotion(JNIEnv* env) {
+ }
+ 
+ bool EntityDataManagerAndroid::IsWalletPublicPassStorageEnabledHelper() const {
++#if defined(VIUM_WEBVIEW_APK)
++  CHECK(!account_setting_service_);
++  return false;
++#else
+   return account_setting_service_ &&
+          account_setting_service_
+              ->GetBoolean(account_settings::kWalletPrivacyContextualSurfacing)
+              .value_or(false);
++#endif
+ }
+ 
+ bool EntityDataManagerAndroid::IsWalletPublicPassStorageEnabled(JNIEnv* env) {
+@@ -561,6 +664,11 @@ bool EntityDataManagerAndroid::IsEligibleForWalletNotice(
+     JNIEnv* env,
+     int entity_type,
+     int record_type) const {
++#if defined(VIUM_WEBVIEW_APK)
++  std::optional<EntityTypeName> type_name = ToSafeEntityTypeName(entity_type);
++  return wallet_pass_access_manager_ != nullptr && type_name &&
++         IsEligibleForWalletStorage(EntityType(*type_name));
++#else
+   std::optional<EntityTypeName> type_name = ToSafeEntityTypeName(entity_type);
+   if (!type_name) {
+     return false;
+@@ -568,20 +676,41 @@ bool EntityDataManagerAndroid::IsEligibleForWalletNotice(
+   return autofill::IsEligibleForWalletNotice(
+       EntityType(*type_name),
+       static_cast<EntityInstance::RecordType>(record_type));
++#endif
+ }
+ 
+ bool EntityDataManagerAndroid::MustShowEquallyWeightedButtons(
+     JNIEnv* env,
+     int entity_type) const {
++#if defined(VIUM_WEBVIEW_APK)
++  CHECK(!wallet_pass_access_manager_);
++  return false;
++#else
+   std::optional<EntityTypeName> type_name = ToSafeEntityTypeName(entity_type);
+   CHECK(type_name);
+   return autofill::MustShowEquallyWeightedButtons(identity_manager_,
+                                                   EntityType(*type_name));
++#endif
+ }
+ 
+ bool EntityDataManagerAndroid::RunMayPerformAutofillAiAction(
+     AutofillAiAction action,
+     std::optional<EntityType> entity_type) const {
++#if defined(VIUM_WEBVIEW_APK)
++  if (action == AutofillAiAction::kAddLocalEntityInstanceInSettings ||
++      action == AutofillAiAction::kEditAndDeleteEntityInstanceInSettings ||
++      action == AutofillAiAction::kListEntityInstancesInSettings ||
++      action == AutofillAiAction::kEnableOrDisable) {
++    return MayPerformLocalAutofillAiSettingsAction(
++        prefs_, &entity_data_manager(), is_off_the_record_,
++        entity_data_manager_->GetVariationCountryCode(), action, entity_type);
++  }
++  return MayPerformAutofillAiAction(
++      nullptr, prefs_, &entity_data_manager(), nullptr, nullptr, false,
++      is_off_the_record_, entity_data_manager_->GetVariationCountryCode(),
++      personal_context::PersonalContextEligibilityState::kDisabledNotEligible,
++      action, entity_type);
++#else
+   const personal_context::PersonalContextEligibilityState
+       personal_context_eligibility_state =
+           personal_context_eligibility_service_
+@@ -594,6 +723,7 @@ bool EntityDataManagerAndroid::RunMayPerformAutofillAiAction(
+       sync_service_, IsWalletPublicPassStorageEnabledHelper(),
+       is_off_the_record_, entity_data_manager_->GetVariationCountryCode(),
+       personal_context_eligibility_state, action, entity_type);
++#endif
+ }
+ 
+ // Returns true if the `entity_type` supports wallet storage.
+@@ -605,9 +735,13 @@ bool EntityDataManagerAndroid::IsEligibleForWalletStorage(
+ 
+ bool EntityDataManagerAndroid::IsEntityTypeEligibleForUpsertPass(
+     EntityType entity_type) const {
++#if defined(VIUM_WEBVIEW_APK)
++  return IsEligibleForWalletStorage(entity_type);
++#else
+   return IsEligibleForWalletStorage(entity_type) &&
+          autofill::IsEligibleForWalletNotice(
+              entity_type, EntityInstance::RecordType::kServerWallet);
++#endif
+ }
+ 
+ void EntityDataManagerAndroid::OnSavePrivatePassToWalletFinished(
+diff --git a/chrome/browser/autofill/android/entity_data_manager_android.h b/chrome/browser/autofill/android/entity_data_manager_android.h
+index 50db6168631191d0f2a7fafa40782f98eccd2a88..7ffde59535fe924e8b248b3cbb1b746a82fbff06 100644
+--- a/chrome/browser/autofill/android/entity_data_manager_android.h
++++ b/chrome/browser/autofill/android/entity_data_manager_android.h
+@@ -20,7 +20,6 @@
+ #include "chrome/browser/autofill/android/entity_type_android.h"
+ #include "components/autofill/core/browser/data_manager/autofill_ai/entity_data_manager.h"
+ #include "components/autofill/core/browser/data_model/autofill_ai/entity_instance.h"
+-#include "components/autofill/core/browser/network/autofill_ai/wallet_pass_access_manager.h"
+ #include "components/autofill/core/browser/permissions/autofill_ai/autofill_ai_permission_util.h"
+ #include "third_party/jni_zero/jni_zero.h"
+ 
+@@ -58,6 +57,8 @@ class PersonalContextEligibilityService;
+ 
+ namespace autofill {
+ 
++class WalletPassAccessManager;
++
+ // Android wrapper of the EntityDataManager which provides access from the
+ // Java layer.
+ class EntityDataManagerAndroid : public EntityDataManager::Observer {
+@@ -84,6 +85,7 @@ class EntityDataManagerAndroid : public EntityDataManager::Observer {
+ 
+   // Trigger the destruction of the C++ object from Java.
+   void Destroy(JNIEnv* env);
++  bool IsDataLoaded() const;
+ 
+   // Returns whether the user is eligible for Autofill AI.
+   bool IsEligibleToAutofillAi(JNIEnv* env);
+@@ -137,7 +139,7 @@ class EntityDataManagerAndroid : public EntityDataManager::Observer {
+   // legal disclosure notice, or `std::nullopt` if saving must fall back to
+   // local storage (e.g. nothing is cached or required details for an eligible
+   // user are missing).
+-  std::optional<WalletPassAccessManager::GetDetailsForUpsertPassResponse>
++  jni_zero::ScopedJavaLocalRef<jobject>
+   ExtractPreloadedDetailsForUpsertPass(JNIEnv* env, int entity_type);
+ 
+   // Gets information about all entities to be displayed in the management
+diff --git a/chrome/browser/autofill/android/entity_instance_android.cc b/chrome/browser/autofill/android/entity_instance_android.cc
+index 897f812a1fdc52092820c292e68ed76932a96554..f1cc191df96b05105b2237ac9eed29dfc47934db 100644
+--- a/chrome/browser/autofill/android/entity_instance_android.cc
++++ b/chrome/browser/autofill/android/entity_instance_android.cc
+@@ -10,9 +10,8 @@
+ #include "base/android/jni_array.h"
+ #include "base/android/jni_string.h"
+ #include "base/notreached.h"
+-#include "components/autofill/android/main_autofill_jni_headers/EntityInstance_jni.h"
++#include "components/autofill/android/entity_model_jni/EntityInstance_jni.h"
+ #include "components/autofill/core/browser/data_model/autofill_ai/entity_instance.h"
+-#include "components/autofill/core/browser/permissions/autofill_ai/autofill_ai_permission_util.h"
+ 
+ namespace autofill {
+ 
+diff --git a/chrome/browser/autofill/android/entity_instance_with_labels.cc b/chrome/browser/autofill/android/entity_instance_with_labels.cc
+index 9687d7ce172c3b9d46de799e50313a1e45a77a71..fc74d921310e5b1f5ccf3f8771a8d67b1773a266 100644
+--- a/chrome/browser/autofill/android/entity_instance_with_labels.cc
++++ b/chrome/browser/autofill/android/entity_instance_with_labels.cc
+@@ -8,7 +8,7 @@
+ #include "chrome/browser/autofill/android/entity_type_android.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "components/autofill/android/main_autofill_jni_headers/EntityInstanceWithLabels_jni.h"
++#include "components/autofill/android/entity_model_jni/EntityInstanceWithLabels_jni.h"
+ 
+ namespace autofill {
+ 
+diff --git a/chrome/browser/autofill/android/entity_metadata_android.cc b/chrome/browser/autofill/android/entity_metadata_android.cc
+index 5f7254bd243269222f64347534b5bc30ed1aa1e2..e8a884c374e0a3d82020c609d25fdc8e82d4c15d 100644
+--- a/chrome/browser/autofill/android/entity_metadata_android.cc
++++ b/chrome/browser/autofill/android/entity_metadata_android.cc
+@@ -5,7 +5,7 @@
+ #include "chrome/browser/autofill/android/entity_metadata_android.h"
+ 
+ #include "base/android/jni_string.h"
+-#include "components/autofill/android/main_autofill_jni_headers/EntityMetadata_jni.h"
++#include "components/autofill/android/entity_model_jni/EntityMetadata_jni.h"
+ 
+ namespace autofill {
+ 
+diff --git a/chrome/browser/autofill/android/entity_type_android.cc b/chrome/browser/autofill/android/entity_type_android.cc
+index d5167775728469150ffa39cd1f92172f8dab13a5..249f318f66acb7eee6f93e48fde18e6204140e5e 100644
+--- a/chrome/browser/autofill/android/entity_type_android.cc
++++ b/chrome/browser/autofill/android/entity_type_android.cc
+@@ -10,9 +10,9 @@
+ #include "base/check_op.h"
+ #include "base/containers/to_vector.h"
+ #include "base/strings/utf_string_conversions.h"
+-#include "components/autofill/android/main_autofill_jni_headers/EntityType_jni.h"
++#include "components/autofill/android/entity_model_jni/EntityType_jni.h"
+ #include "components/autofill/core/browser/integrators/autofill_ai/management_util.h"
+-#include "components/autofill/core/browser/integrators/autofill_ai/metrics/autofill_ai_metrics.h"
++#include "components/autofill/core/browser/integrators/autofill_ai/metrics/entity_storage_metrics.h"
+ #include "components/autofill/core/common/dense_set.h"
+ 
+ namespace autofill {
+diff --git a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/AutofillImageFetcher.java b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/AutofillImageFetcher.java
+index 05c30c83ff58e058ac37c48b2a2fb0f18491efbe..b9397226ed4c521044825e3b14a1de1eeee2ff4f 100644
+--- a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/AutofillImageFetcher.java
++++ b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/AutofillImageFetcher.java
+@@ -97,7 +97,7 @@ public class AutofillImageFetcher {
+     private final ObserverList<Observer> mObservers = new ObserverList<>();
+ 
+     @CalledByNative
+-    private static AutofillImageFetcher create(SimpleFactoryKeyHandle key) {
++    static AutofillImageFetcher create(SimpleFactoryKeyHandle key) {
+         return new AutofillImageFetcher(
+                 ImageFetcherFactory.createImageFetcher(ImageFetcherConfig.DISK_CACHE_ONLY, key));
+     }
+@@ -106,6 +106,12 @@ public class AutofillImageFetcher {
+         mImageFetcher = imageFetcher;
+     }
+ 
++    void destroy() {
++        mImageFetcher.destroy();
++        mImagesCache.clear();
++        mFetchAttemptCounter.clear();
++    }
++
+     /**
+      * Adds an observer to be notified of image fetching events.
+      *
+diff --git a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/AutofillImageFetcherFactory.java b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/AutofillImageFetcherFactory.java
+index b8cae3d8959038d9053f0345abaf733a7953d056..a82771ccaa13ac8db91da4138185b17beacb5529 100644
+--- a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/AutofillImageFetcherFactory.java
++++ b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/AutofillImageFetcherFactory.java
+@@ -4,8 +4,8 @@
+ 
+ package org.chromium.chrome.browser.autofill;
+ 
++import org.jni_zero.CalledByNative;
+ import org.jni_zero.JNINamespace;
+-import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.ResettersForTesting;
+@@ -13,12 +13,17 @@ import org.chromium.base.ThreadUtils;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.profiles.Profile;
++import org.chromium.chrome.browser.profiles.ProfileKeyedMap;
+ 
+ /** Provides access to {@link AutofillImageFetcher} singleton associated with a {@link Profile}. */
+ @NullMarked
+ @JNINamespace("autofill")
+ public class AutofillImageFetcherFactory {
+     private @Nullable static AutofillImageFetcher sAutofillImageFetcherForTesting;
++    private static final ProfileKeyedMap<AutofillImageFetcher> sLocalFetchers =
++            new ProfileKeyedMap<>(
++                    ProfileKeyedMap.ProfileSelection.REDIRECTED_TO_ORIGINAL,
++                    AutofillImageFetcher::destroy);
+ 
+     private AutofillImageFetcherFactory() {}
+ 
+@@ -40,10 +45,16 @@ public class AutofillImageFetcherFactory {
+                     "Attempting to access AutofillImageFetcher with a null profile");
+         }
+         // Throw an exception if the native pointer isn't initialized yet.
+-        profile.ensureNativeInitialized();
++        if (!profile.isLocalProfile()) profile.ensureNativeInitialized();
+         return AutofillImageFetcherFactoryJni.get().getForProfile(profile);
+     }
+ 
++    @CalledByNative
++    private static AutofillImageFetcher getForLocalProfile(Profile profile) {
++        return sLocalFetchers.getForProfile(
++                profile, localProfile -> AutofillImageFetcher.create(localProfile.getProfileKey()));
++    }
++
+     /** Overrides the initialization for tests. */
+     public static void setInstanceForTesting(AutofillImageFetcher autofillImageFetcher) {
+         sAutofillImageFetcherForTesting = autofillImageFetcher;
+@@ -52,6 +63,6 @@ public class AutofillImageFetcherFactory {
+ 
+     @NativeMethods
+     interface Natives {
+-        AutofillImageFetcher getForProfile(@JniType("Profile*") Profile profile);
++        AutofillImageFetcher getForProfile(Profile profile);
+     }
+ }
+diff --git a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/PersonalDataManager.java b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/PersonalDataManager.java
+index 3f50f37f16692dd2de701aa437c1f67a9e90510c..4c116f71bca1d91fd08214ca1939a0b04b811c24 100644
+--- a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/PersonalDataManager.java
++++ b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/PersonalDataManager.java
+@@ -15,6 +15,8 @@ import org.jni_zero.JNINamespace;
+ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ContextUtils;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.base.lifetime.Destroyable;
+ import org.chromium.base.metrics.RecordHistogram;
+@@ -22,8 +24,10 @@ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.preferences.Pref;
+ import org.chromium.chrome.browser.profiles.Profile;
++import org.chromium.chrome.browser.profiles.ProfileManager;
+ import org.chromium.components.autofill.AutofillPolicyDataCategory;
+ import org.chromium.components.autofill.AutofillProfile;
++import org.chromium.components.autofill.FieldType;
+ import org.chromium.components.autofill.IbanRecordType;
+ import org.chromium.components.autofill.VirtualCardEnrollmentState;
+ import org.chromium.components.autofill.payments.BankAccount;
+@@ -32,6 +36,7 @@ import org.chromium.components.autofill.payments.Ewallet;
+ import org.chromium.components.autofill.payments.Iban;
+ import org.chromium.components.prefs.PrefService;
+ import org.chromium.components.user_prefs.UserPrefs;
++import org.chromium.ui.widget.Toast;
+ import org.chromium.url.GURL;
+ 
+ import java.lang.annotation.Retention;
+@@ -53,6 +58,24 @@ import java.util.List;
+ public class PersonalDataManager implements Destroyable {
+     private static final String TAG = "PersonalDataManager";
+ 
++    public interface SettingsBackend {
++        String getBasicCardIssuerNetwork(String cardNumber, boolean emptyIfInvalid);
++
++        String getDefaultCountryCodeForNewAddress();
++
++        boolean isAutofillTypeDisabledByEnterprisePolicy(
++                Profile profile, @AutofillPolicyDataCategory int category);
++
++        boolean isValidIban(String ibanValue);
++
++        boolean shouldShowAddIbanButtonOnSettingsPage(Profile profile);
++    }
++
++    private static final class SettingsBackendHolder {
++        private static final @Nullable SettingsBackend INSTANCE =
++                ServiceLoaderUtil.maybeCreate(SettingsBackend.class);
++    }
++
+     @VisibleForTesting
+     static final String AUTOFILL_ADDRESS_OPT_IN_CHANGE_HISTOGRAM_NAME =
+             "Autofill.Address.IsEnabled.Change";
+@@ -482,15 +505,22 @@ public class PersonalDataManager implements Destroyable {
+     }
+ 
+     private final PrefService mPrefService;
++    private final Profile mProfile;
+     private final List<PersonalDataManagerObserver> mDataObservers = new ArrayList<>();
+ 
+     private long mPersonalDataManagerAndroid;
+ 
+     PersonalDataManager(Profile profile) {
+         mPersonalDataManagerAndroid = PersonalDataManagerJni.get().init(this, profile);
++        mProfile = profile;
+         mPrefService = UserPrefs.get(profile);
+     }
+ 
++    @CalledByNative
++    private static AutofillImageFetcher getLocalImageFetcher(Profile profile) {
++        return AutofillImageFetcherFactory.getForProfile(profile);
++    }
++
+     @Override
+     public void destroy() {
+         PersonalDataManagerJni.get().destroy(mPersonalDataManagerAndroid);
+@@ -506,6 +536,24 @@ public class PersonalDataManager implements Destroyable {
+         }
+     }
+ 
++    public boolean isDataLoaded() {
++        ThreadUtils.assertOnUiThread();
++        return PersonalDataManagerJni.get().isDataLoaded(mPersonalDataManagerAndroid);
++    }
++
++    public boolean ensurePersonalDataReady() {
++        ThreadUtils.assertOnUiThread();
++        if (!ProfileManager.isUsingLocalProfiles() || isDataLoaded()) {
++            return true;
++        }
++        Toast.makeText(
++                        ContextUtils.getApplicationContext(),
++                        R.string.autofill_personal_data_unavailable,
++                        Toast.LENGTH_LONG)
++                .show();
++        return false;
++    }
++
+     /** Registers a PersonalDataManagerObserver on the native side. */
+     public boolean registerDataObserver(PersonalDataManagerObserver observer) {
+         ThreadUtils.assertOnUiThread();
+@@ -539,6 +587,11 @@ public class PersonalDataManager implements Destroyable {
+                 .getProfileDescriptionForEditor(mPersonalDataManagerAndroid, guid);
+     }
+ 
++    public String getProfileValueForAutofill(String guid, @FieldType int fieldType, boolean raw) {
++        return PersonalDataManagerJni.get().getProfileValueForAutofill(mPersonalDataManagerAndroid,
++                guid, fieldType, raw);
++    }
++
+     /**
+      * Gets the profiles to suggest when filling a form or completing a transaction. The profiles
+      * will have been processed to be more relevant to the user.
+@@ -558,17 +611,20 @@ public class PersonalDataManager implements Destroyable {
+ 
+     public void deleteProfile(String guid) {
+         ThreadUtils.assertOnUiThread();
++        if (!ensurePersonalDataReady()) return;
+         PersonalDataManagerJni.get().removeProfile(mPersonalDataManagerAndroid, guid);
+     }
+ 
+     public String setProfile(AutofillProfile profile) {
+         ThreadUtils.assertOnUiThread();
++        if (!ensurePersonalDataReady()) return "";
+         return PersonalDataManagerJni.get()
+                 .setProfile(mPersonalDataManagerAndroid, profile, profile.getGUID());
+     }
+ 
+     public String setProfileToLocal(AutofillProfile profile) {
+         ThreadUtils.assertOnUiThread();
++        if (!ensurePersonalDataReady()) return "";
+         return PersonalDataManagerJni.get()
+                 .setProfileToLocal(mPersonalDataManagerAndroid, profile, profile.getGUID());
+     }
+@@ -604,29 +660,35 @@ public class PersonalDataManager implements Destroyable {
+ 
+     public String setCreditCard(CreditCard card) {
+         ThreadUtils.assertOnUiThread();
++        if (!ensurePersonalDataReady()) return "";
+         assert card.getIsLocal();
+         return PersonalDataManagerJni.get().setCreditCard(mPersonalDataManagerAndroid, card);
+     }
+ 
+     public void updateServerCardBillingAddress(CreditCard card) {
+         ThreadUtils.assertOnUiThread();
++        if (!ensurePersonalDataReady()) return;
+         PersonalDataManagerJni.get()
+                 .updateServerCardBillingAddress(mPersonalDataManagerAndroid, card);
+     }
+ 
+     public static String getBasicCardIssuerNetwork(String cardNumber, boolean emptyIfInvalid) {
+         ThreadUtils.assertOnUiThread();
++        var backend = SettingsBackendHolder.INSTANCE;
++        if (backend != null) return backend.getBasicCardIssuerNetwork(cardNumber, emptyIfInvalid);
+         return PersonalDataManagerJni.get().getBasicCardIssuerNetwork(cardNumber, emptyIfInvalid);
+     }
+ 
+     public void deleteCreditCard(String guid) {
+         ThreadUtils.assertOnUiThread();
++        if (!ensurePersonalDataReady()) return;
+         PersonalDataManagerJni.get().removeByGUID(mPersonalDataManagerAndroid, guid);
+     }
+ 
+     /** Deletes all local credit cards. */
+     public void deleteAllLocalCreditCards() {
+         ThreadUtils.assertOnUiThread();
++        if (!ensurePersonalDataReady()) return;
+         PersonalDataManagerJni.get().deleteAllLocalCreditCards(mPersonalDataManagerAndroid);
+     }
+ 
+@@ -667,6 +729,7 @@ public class PersonalDataManager implements Destroyable {
+ 
+     public String addOrUpdateLocalIban(Iban iban) {
+         ThreadUtils.assertOnUiThread();
++        if (!ensurePersonalDataReady()) return "";
+         assert iban.getRecordType() == IbanRecordType.UNKNOWN
+                         || iban.getRecordType() == IbanRecordType.LOCAL_IBAN
+                 : "Add or update local IBANs only.";
+@@ -675,16 +738,21 @@ public class PersonalDataManager implements Destroyable {
+ 
+     public void deleteIban(String guid) {
+         ThreadUtils.assertOnUiThread();
++        if (!ensurePersonalDataReady()) return;
+         PersonalDataManagerJni.get().removeByGUID(mPersonalDataManagerAndroid, guid);
+     }
+ 
+     public boolean isValidIban(String ibanValue) {
+         ThreadUtils.assertOnUiThread();
++        var backend = SettingsBackendHolder.INSTANCE;
++        if (backend != null) return backend.isValidIban(ibanValue);
+         return PersonalDataManagerJni.get().isValidIban(mPersonalDataManagerAndroid, ibanValue);
+     }
+ 
+     public boolean shouldShowAddIbanButtonOnSettingsPage() {
+         ThreadUtils.assertOnUiThread();
++        var backend = SettingsBackendHolder.INSTANCE;
++        if (backend != null) return backend.shouldShowAddIbanButtonOnSettingsPage(mProfile);
+         return PersonalDataManagerJni.get()
+                 .shouldShowAddIbanButtonOnSettingsPage(mPersonalDataManagerAndroid);
+     }
+@@ -699,6 +767,11 @@ public class PersonalDataManager implements Destroyable {
+         return PersonalDataManagerJni.get().getEwallets(mPersonalDataManagerAndroid);
+     }
+ 
++    public void clearLocalCvcs() {
++        if (!ensurePersonalDataReady()) return;
++        PersonalDataManagerJni.get().clearLocalCvcs(mPersonalDataManagerAndroid);
++    }
++
+     /**
+      * Records the use of the profile associated with the specified {@code guid}. Effectively
+      * increments the use count of the profile and sets its use date to the current time. Also logs
+@@ -734,6 +807,8 @@ public class PersonalDataManager implements Destroyable {
+ 
+     /** Determines the country code for a newly created address profile. */
+     public String getDefaultCountryCodeForNewAddress() {
++        var backend = SettingsBackendHolder.INSTANCE;
++        if (backend != null) return backend.getDefaultCountryCodeForNewAddress();
+         return PersonalDataManagerJni.get()
+                 .getDefaultCountryCodeForNewAddress(mPersonalDataManagerAndroid);
+     }
+@@ -899,6 +974,11 @@ public class PersonalDataManager implements Destroyable {
+      * @return Whether the Autofill feature for Profiles (addresses) is managed.
+      */
+     public boolean isAutofillProfileManaged() {
++        if (SettingsBackendHolder.INSTANCE != null) {
++            return mPrefService.isManagedPreference(Pref.AUTOFILL_PROFILE_ENABLED)
++                    || isAutofillTypeDisabledByEnterprisePolicy(
++                            AutofillPolicyDataCategory.CONTACT_INFO);
++        }
+         return PersonalDataManagerJni.get().isAutofillProfileManaged(mPersonalDataManagerAndroid);
+     }
+ 
+@@ -909,6 +989,10 @@ public class PersonalDataManager implements Destroyable {
+      */
+     public boolean isAutofillTypeDisabledByEnterprisePolicy(
+             @AutofillPolicyDataCategory int category) {
++        var backend = SettingsBackendHolder.INSTANCE;
++        if (backend != null) {
++            return backend.isAutofillTypeDisabledByEnterprisePolicy(mProfile, category);
++        }
+         return PersonalDataManagerJni.get()
+                 .isAutofillTypeDisabledByEnterprisePolicy(mPersonalDataManagerAndroid, category);
+     }
+@@ -917,6 +1001,11 @@ public class PersonalDataManager implements Destroyable {
+      * @return Whether the Autofill feature for Credit Cards is managed.
+      */
+     public boolean isAutofillCreditCardManaged() {
++        if (SettingsBackendHolder.INSTANCE != null) {
++            return mPrefService.isManagedPreference(Pref.AUTOFILL_CREDIT_CARD_ENABLED)
++                    || isAutofillTypeDisabledByEnterprisePolicy(
++                            AutofillPolicyDataCategory.PAYMENTS);
++        }
+         return PersonalDataManagerJni.get()
+                 .isAutofillCreditCardManaged(mPersonalDataManagerAndroid);
+     }
+@@ -999,7 +1088,7 @@ public class PersonalDataManager implements Destroyable {
+     @NativeMethods
+     @VisibleForTesting(otherwise = VisibleForTesting.PACKAGE_PRIVATE)
+     public interface Natives {
+-        long init(PersonalDataManager self, @JniType("Profile*") Profile profile);
++        long init(PersonalDataManager self, Profile profile);
+ 
+         void destroy(long nativePersonalDataManagerAndroid);
+ 
+@@ -1061,6 +1150,11 @@ public class PersonalDataManager implements Destroyable {
+ 
+         void deleteAllLocalCreditCards(long nativePersonalDataManagerAndroid);
+ 
++        void clearLocalCvcs(long nativePersonalDataManagerAndroid);
++
++        @JniType("std::u16string") String getProfileValueForAutofill(long nativePersonalDataManagerAndroid,
++                @JniType("std::string") String guid, int fieldType, boolean raw);
++
+         @JniType("std::string")
+         String setCreditCard(long nativePersonalDataManagerAndroid, CreditCard card);
+ 
+diff --git a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/SaveUpdateAddressProfilePromptController.java b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/SaveUpdateAddressProfilePromptController.java
+index 7c7432c0b6a79dab4808415acb67ddc44a3541c2..43b37ded66400dbd1c04a07bcfa801766436fa42 100644
+--- a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/SaveUpdateAddressProfilePromptController.java
++++ b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/SaveUpdateAddressProfilePromptController.java
+@@ -14,14 +14,27 @@ import org.jni_zero.JniType;
+ import org.jni_zero.JniTypeToken;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.autofill.AutofillProfile;
+ 
++import java.util.Objects;
++
+ /** JNI wrapper for C++ SaveUpdateAddressProfilePromptController. */
+ @JNINamespace("autofill")
+ @NullMarked
+ final class SaveUpdateAddressProfilePromptController {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     @JniType("::autofill::SaveUpdateAddressProfilePromptController")
+     interface NativeSaveUpdateAddressProfilePromptController extends JniTypeToken {}
+ 
+@@ -55,28 +68,28 @@ final class SaveUpdateAddressProfilePromptController {
+ 
+     public void onPromptDismissed() {
+         if (mNativeSaveUpdateAddressProfilePromptController != null) {
+-            SaveUpdateAddressProfilePromptControllerJni.get()
++            nativeBindings()
+                     .onPromptDismissed(mNativeSaveUpdateAddressProfilePromptController);
+         }
+     }
+ 
+     public void onUserAccepted() {
+         if (mNativeSaveUpdateAddressProfilePromptController != null) {
+-            SaveUpdateAddressProfilePromptControllerJni.get()
++            nativeBindings()
+                     .onUserAccepted(mNativeSaveUpdateAddressProfilePromptController);
+         }
+     }
+ 
+     public void onUserDeclined() {
+         if (mNativeSaveUpdateAddressProfilePromptController != null) {
+-            SaveUpdateAddressProfilePromptControllerJni.get()
++            nativeBindings()
+                     .onUserDeclined(mNativeSaveUpdateAddressProfilePromptController);
+         }
+     }
+ 
+     public void onUserEdited(AutofillProfile profile) {
+         if (mNativeSaveUpdateAddressProfilePromptController != null) {
+-            SaveUpdateAddressProfilePromptControllerJni.get()
++            nativeBindings()
+                     .onUserEdited(mNativeSaveUpdateAddressProfilePromptController, profile);
+         }
+     }
+diff --git a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiSaveUpdateEntityPromptController.java b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiSaveUpdateEntityPromptController.java
+index 69ab74dc36658bb9f376bb79dea596c9beb6f8e5..6a2bc3d3777ebea62f15287f9139284d5a29a966 100644
+--- a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiSaveUpdateEntityPromptController.java
++++ b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiSaveUpdateEntityPromptController.java
+@@ -14,13 +14,26 @@ import org.jni_zero.JniType;
+ import org.jni_zero.JniTypeToken;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ 
++import java.util.Objects;
++
+ /** JNI wrapper for C++ AutofillAiSaveUpdateEntityPromptController. */
+ @JNINamespace("autofill")
+ @NullMarked
+ final class AutofillAiSaveUpdateEntityPromptController {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     @JniType("::autofill::AutofillAiSaveUpdateEntityPromptController")
+     interface NativeAutofillAiSaveUpdateEntityPromptController extends JniTypeToken {}
+ 
+@@ -54,35 +67,35 @@ final class AutofillAiSaveUpdateEntityPromptController {
+ 
+     public void onWalletLinkClicked() {
+         if (mNativeAutofillAiSaveUpdateEntityPromptController != null) {
+-            AutofillAiSaveUpdateEntityPromptControllerJni.get()
++            nativeBindings()
+                     .onWalletLinkClicked(mNativeAutofillAiSaveUpdateEntityPromptController);
+         }
+     }
+ 
+     public void onPrivacyPolicyLinkClicked() {
+         if (mNativeAutofillAiSaveUpdateEntityPromptController != null) {
+-            AutofillAiSaveUpdateEntityPromptControllerJni.get()
++            nativeBindings()
+                     .onPrivacyPolicyLinkClicked(mNativeAutofillAiSaveUpdateEntityPromptController);
+         }
+     }
+ 
+     public void onPromptDismissed() {
+         if (mNativeAutofillAiSaveUpdateEntityPromptController != null) {
+-            AutofillAiSaveUpdateEntityPromptControllerJni.get()
++            nativeBindings()
+                     .onPromptDismissed(mNativeAutofillAiSaveUpdateEntityPromptController);
+         }
+     }
+ 
+     public void onUserAccepted() {
+         if (mNativeAutofillAiSaveUpdateEntityPromptController != null) {
+-            AutofillAiSaveUpdateEntityPromptControllerJni.get()
++            nativeBindings()
+                     .onUserAccepted(mNativeAutofillAiSaveUpdateEntityPromptController);
+         }
+     }
+ 
+     public void onUserDeclined() {
+         if (mNativeAutofillAiSaveUpdateEntityPromptController != null) {
+-            AutofillAiSaveUpdateEntityPromptControllerJni.get()
++            nativeBindings()
+                     .onUserDeclined(mNativeAutofillAiSaveUpdateEntityPromptController);
+         }
+     }
+diff --git a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/autofill_ai/EntityDataManager.java b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/autofill_ai/EntityDataManager.java
+index 8737028ad7cf6c65ef35df9a6b43f9d64233e16d..80e2eeb673c643f65bd9f2dc0f58fe4aace9dce6 100644
+--- a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/autofill_ai/EntityDataManager.java
++++ b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/autofill_ai/EntityDataManager.java
+@@ -4,6 +4,8 @@
+ 
+ package org.chromium.chrome.browser.autofill.autofill_ai;
+ 
++import android.app.KeyguardManager;
++
+ import androidx.annotation.VisibleForTesting;
+ 
+ import org.jni_zero.CalledByNative;
+@@ -11,10 +13,16 @@ import org.jni_zero.JNINamespace;
+ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
++
++import org.chromium.base.ContextUtils;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.base.lifetime.Destroyable;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.autofill.AutofillImageFetcher;
++import org.chromium.chrome.browser.autofill.AutofillImageFetcherFactory;
++import org.chromium.chrome.browser.autofill.PersonalDataManagerFactory;
++import org.chromium.chrome.browser.autofill.R;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.components.autofill.autofill_ai.AutofillAiOptInStatus;
+ import org.chromium.components.autofill.autofill_ai.DetailsForUpsertPass;
+@@ -23,6 +31,7 @@ import org.chromium.components.autofill.autofill_ai.EntityInstanceWithLabels;
+ import org.chromium.components.autofill.autofill_ai.EntityType;
+ import org.chromium.components.autofill.autofill_ai.EntityTypeName;
+ import org.chromium.components.autofill.autofill_ai.RecordType;
++import org.chromium.ui.widget.Toast;
+ 
+ import java.text.Collator;
+ import java.util.ArrayList;
+@@ -62,19 +71,55 @@ public class EntityDataManager implements Destroyable {
+         }
+     }
+ 
++    private final Profile mProfile;
+     private final List<EntityDataManagerObserver> mDataObservers = new ArrayList<>();
+     private long mNativeEntityDataManagerAndroid;
+ 
+     EntityDataManager(Profile profile) {
++        mProfile = profile;
+         mNativeEntityDataManagerAndroid = EntityDataManagerJni.get().init(this, profile);
+     }
+ 
++    @CalledByNative
++    private static AutofillImageFetcher getLocalImageFetcher(Profile profile) {
++        return AutofillImageFetcherFactory.getForProfile(profile);
++    }
++
++    @CalledByNative
++    private static boolean isLocalOffTheRecord(Profile profile) {
++        return profile.isOffTheRecord();
++    }
++
++    @CalledByNative
++    private static boolean isLocalDeviceReauthAvailable() {
++        KeyguardManager keyguardManager =
++                ContextUtils.getApplicationContext().getSystemService(KeyguardManager.class);
++        return keyguardManager != null && keyguardManager.isDeviceSecure();
++    }
++
+     @Override
+     public void destroy() {
+         EntityDataManagerJni.get().destroy(mNativeEntityDataManagerAndroid);
+         mNativeEntityDataManagerAndroid = 0;
+     }
+ 
++    public boolean ensureDataReady() {
++        ThreadUtils.assertOnUiThread();
++        if (!mProfile.isLocalProfile()) return true;
++        if (!PersonalDataManagerFactory.getForProfile(mProfile).ensurePersonalDataReady()) {
++            return false;
++        }
++        if (EntityDataManagerJni.get().isDataLoaded(mNativeEntityDataManagerAndroid)) {
++            return true;
++        }
++        Toast.makeText(
++                        ContextUtils.getApplicationContext(),
++                        R.string.autofill_personal_data_unavailable,
++                        Toast.LENGTH_LONG)
++                .show();
++        return false;
++    }
++
+     /** Registers an EntityDataManagerObserver. */
+     public void registerDataObserver(EntityDataManagerObserver observer) {
+         ThreadUtils.assertOnUiThread();
+@@ -96,6 +141,7 @@ public class EntityDataManager implements Destroyable {
+      */
+     public void removeEntityInstance(String guid) {
+         ThreadUtils.assertOnUiThread();
++        if (!ensureDataReady()) return;
+         EntityDataManagerJni.get().removeEntityInstance(mNativeEntityDataManagerAndroid, guid);
+     }
+ 
+@@ -118,6 +164,7 @@ public class EntityDataManager implements Destroyable {
+             byte @Nullable [] legalMessageToken,
+             Runnable onLocalSaveFallback) {
+         ThreadUtils.assertOnUiThread();
++        if (!ensureDataReady()) return;
+         EntityDataManagerJni.get()
+                 .addOrUpdateEntityInstance(
+                         mNativeEntityDataManagerAndroid,
+@@ -392,10 +439,12 @@ public class EntityDataManager implements Destroyable {
+     @NativeMethods
+     @VisibleForTesting(otherwise = VisibleForTesting.PACKAGE_PRIVATE)
+     public interface Natives {
+-        long init(EntityDataManager self, @JniType("Profile*") Profile profile);
++        long init(EntityDataManager self, Profile profile);
+ 
+         void destroy(long nativeEntityDataManagerAndroid);
+ 
++        boolean isDataLoaded(long nativeEntityDataManagerAndroid);
++
+         boolean isEligibleToAutofillAi(long nativeEntityDataManagerAndroid);
+ 
+         boolean canEnableOrDisableAutofillAi(long nativeEntityDataManagerAndroid);
+@@ -467,7 +516,6 @@ public class EntityDataManager implements Destroyable {
+                 long nativeEntityDataManagerAndroid, @EntityTypeName int entityType);
+ 
+         @Nullable
+-        @JniType("std::optional<WalletPassAccessManager::GetDetailsForUpsertPassResponse>")
+         DetailsForUpsertPass extractPreloadedDetailsForUpsertPass(
+                 long nativeEntityDataManagerAndroid, @EntityTypeName int entityType);
+ 
+diff --git a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/editors/address/AddressEditorMediator.java b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/editors/address/AddressEditorMediator.java
+index 7ae63d69aadb25332671cfbabfb15b6ee84996ad..7d6e953dace87f5832df196d6ddc9a8135177641 100644
+--- a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/editors/address/AddressEditorMediator.java
++++ b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/editors/address/AddressEditorMediator.java
+@@ -72,6 +72,7 @@ import org.chromium.chrome.browser.autofill.editors.common.EditorComponentsPrope
+ import org.chromium.chrome.browser.autofill.editors.common.field.EditorFieldValidator;
+ import org.chromium.chrome.browser.feedback.HelpAndFeedbackLauncherFactory;
+ import org.chromium.chrome.browser.profiles.Profile;
++import org.chromium.chrome.browser.profiles.ProfileManager;
+ import org.chromium.components.autofill.AutofillAddressEditorUiInfo;
+ import org.chromium.components.autofill.AutofillAddressUiComponent;
+ import org.chromium.components.autofill.AutofillProfile;
+@@ -457,6 +458,11 @@ public class AddressEditorMediator {
+             scrollToFieldWithErrorMessage(mEditorModel.get(EDITOR_FIELDS));
+             return;
+         }
++        if (mSaveToDisk
++                && ProfileManager.isUsingLocalProfiles()
++                && !mPersonalDataManager.ensurePersonalDataReady()) {
++            return;
++        }
+         mEditorModel.set(VISIBLE, false);
+ 
+         commitChanges(mProfileToEdit);
+diff --git a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/editors/autofill_ai/EntityEditorMediator.java b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/editors/autofill_ai/EntityEditorMediator.java
+index 4289216a966d6a63ea9b8b42732888261b6faa7e..810f0b4a408a8f2eb80b19f774886b0119e934fd 100644
+--- a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/editors/autofill_ai/EntityEditorMediator.java
++++ b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/editors/autofill_ai/EntityEditorMediator.java
+@@ -66,6 +66,7 @@ import org.chromium.chrome.browser.autofill.editors.common.EditorComponentsPrope
+ import org.chromium.chrome.browser.autofill.editors.common.date_field.DateFieldValidator;
+ import org.chromium.chrome.browser.feedback.HelpAndFeedbackLauncherFactory;
+ import org.chromium.chrome.browser.profiles.Profile;
++import org.chromium.chrome.browser.profiles.ProfileManager;
+ import org.chromium.components.autofill.VerificationStatus;
+ import org.chromium.components.autofill.autofill_ai.AttributeInstance;
+ import org.chromium.components.autofill.autofill_ai.AttributeType;
+@@ -205,6 +206,9 @@ class EntityEditorMediator {
+             scrollToFieldWithErrorMessage(mEditorModel.get(EDITOR_FIELDS));
+             return;
+         }
++        if (ProfileManager.isUsingLocalProfiles() && !mEntityDataManager.ensureDataReady()) {
++            return;
++        }
+         if (hasLegalMessage()) {
+             RecordHistogram.recordEnumeratedHistogram(
+                     WALLET_NOTICE_SETTINGS_FUNNEL_HISTOGRAM,
+diff --git a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/options/AutofillOptionsMediator.java b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/options/AutofillOptionsMediator.java
+index d8480028aaca7e91ff2d223ecea19c8d778c10ca..bcd2f25089d94d1dba7af89183892d4f05486db4 100644
+--- a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/options/AutofillOptionsMediator.java
++++ b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/options/AutofillOptionsMediator.java
+@@ -41,7 +41,6 @@ import org.chromium.chrome.browser.device_reauth.ReauthenticatorBridge;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.preferences.Pref;
+ import org.chromium.chrome.browser.profiles.Profile;
+-import org.chromium.chrome.browser.profiles.ProfileManagerUtils;
+ import org.chromium.components.autofill.autofill_ai.AutofillAiOptInStatus;
+ import org.chromium.components.prefs.PrefService;
+ import org.chromium.components.user_prefs.UserPrefs;
+@@ -350,7 +349,6 @@ public class AutofillOptionsMediator implements ModalDialogProperties.Controller
+                 prefs(), mModel.get(THIRD_PARTY_AUTOFILL_ENABLED));
+         RecordHistogram.recordBooleanHistogram(
+                 HISTOGRAM_USE_THIRD_PARTY_FILLING, mModel.get(THIRD_PARTY_AUTOFILL_ENABLED));
+-        ProfileManagerUtils.flushPersistentDataForAllProfiles();
+         mRestartRunnable.run();
+     }
+ 
+diff --git a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/personal_context/AutofillPersonalContextFragment.java b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/personal_context/AutofillPersonalContextFragment.java
+index 43fd3d5862372f1d53d51c8557b18eeddf12aa2b..c55612107348ac8770da05633a58adb58065d81f 100644
+--- a/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/personal_context/AutofillPersonalContextFragment.java
++++ b/chrome/browser/autofill/android/java/src/org/chromium/chrome/browser/autofill/settings/personal_context/AutofillPersonalContextFragment.java
+@@ -86,7 +86,8 @@ public class AutofillPersonalContextFragment extends ChromeBaseSettingsFragment
+     }
+ 
+     public static boolean shouldShowPersonalContext(Profile profile) {
+-        if (!ChromeFeatureList.isEnabled(ChromeFeatureList.AUTOFILL_AI_WITH_DATA_SCHEMA)) {
++        if (profile.isLocalProfile()
++                || !ChromeFeatureList.isEnabled(ChromeFeatureList.AUTOFILL_AI_WITH_DATA_SCHEMA)) {
+             return false;
+         }
+         EntityDataManager manager = EntityDataManagerFactory.getForProfile(profile);
+diff --git a/chrome/browser/autofill/android/junit/src/org/chromium/chrome/browser/autofill/settings/options/AutofillOptionsTest.java b/chrome/browser/autofill/android/junit/src/org/chromium/chrome/browser/autofill/settings/options/AutofillOptionsTest.java
+index c5c90e261dce0d9e0f2644920816b686decfc0b2..2a013c8d7f1b97d20c7b17a346ac3188d9283e29 100644
+--- a/chrome/browser/autofill/android/junit/src/org/chromium/chrome/browser/autofill/settings/options/AutofillOptionsTest.java
++++ b/chrome/browser/autofill/android/junit/src/org/chromium/chrome/browser/autofill/settings/options/AutofillOptionsTest.java
+@@ -82,8 +82,6 @@ import org.chromium.chrome.browser.feedback.HelpAndFeedbackLauncherFactory;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.preferences.Pref;
+ import org.chromium.chrome.browser.profiles.Profile;
+-import org.chromium.chrome.browser.profiles.ProfileManagerUtils;
+-import org.chromium.chrome.browser.profiles.ProfileManagerUtilsJni;
+ import org.chromium.components.autofill.autofill_ai.AutofillAiOptInStatus;
+ import org.chromium.components.browser_ui.settings.TextMessagePreference;
+ import org.chromium.components.browser_ui.settings.search.SettingsIndexData;
+@@ -126,7 +124,6 @@ public class AutofillOptionsTest {
+     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
+ 
+     @Mock private UserPrefsJni mMockUserPrefsJni;
+-    @Mock private ProfileManagerUtils.Natives mProfileManagerUtilsJniMock;
+     @Mock private PrefService mPrefs;
+     @Mock private Profile mProfile;
+     @Mock private HelpAndFeedbackLauncher mHelpAndFeedbackLauncher;
+@@ -149,7 +146,6 @@ public class AutofillOptionsTest {
+         ReauthenticatorBridge.setInstanceForTesting(mMockReauthenticatorBridge);
+         EntityDataManagerFactory.setInstanceForTesting(mMockEntityDataManager);
+         PersonalDataManagerFactory.setInstanceForTesting(mMockPersonalDataManager);
+-        ProfileManagerUtilsJni.setInstanceForTesting(mProfileManagerUtilsJniMock);
+         UserPrefsJni.setInstanceForTesting(mMockUserPrefsJni);
+         doReturn(mPrefs).when(mMockUserPrefsJni).get(mProfile);
+         doReturn(mProfile).when(mProfile).getOriginalProfile();
+@@ -333,9 +329,8 @@ public class AutofillOptionsTest {
+ 
+         verifyAndDismissDialogManager(ButtonType.POSITIVE);
+ 
+-        InOrder inOrder = inOrder(mPrefs, mProfileManagerUtilsJniMock, mRestartRunnable);
++        InOrder inOrder = inOrder(mPrefs, mRestartRunnable);
+         inOrder.verify(mPrefs).setBoolean(eq(Pref.AUTOFILL_USING_PLATFORM_AUTOFILL), eq(true));
+-        inOrder.verify(mProfileManagerUtilsJniMock).flushPersistentDataForAllProfiles();
+         inOrder.verify(mRestartRunnable).run();
+         assertTrue(model.get(THIRD_PARTY_AUTOFILL_ENABLED));
+         verifyOptionReflectedInView(USE_3P);
+@@ -356,7 +351,6 @@ public class AutofillOptionsTest {
+ 
+         verify(mPrefs, times(0))
+                 .setBoolean(eq(Pref.AUTOFILL_USING_PLATFORM_AUTOFILL), anyBoolean());
+-        verify(mProfileManagerUtilsJniMock, times(0)).flushPersistentDataForAllProfiles();
+         assertFalse(model.get(THIRD_PARTY_AUTOFILL_ENABLED));
+         verifyOptionReflectedInView(DEFAULT);
+         verify(mRestartRunnable, times(0)).run();
+@@ -377,7 +371,6 @@ public class AutofillOptionsTest {
+ 
+         verify(mPrefs, times(0))
+                 .setBoolean(eq(Pref.AUTOFILL_USING_PLATFORM_AUTOFILL), anyBoolean());
+-        verify(mProfileManagerUtilsJniMock, times(0)).flushPersistentDataForAllProfiles();
+         assertFalse(model.get(THIRD_PARTY_AUTOFILL_ENABLED));
+         verifyOptionReflectedInView(DEFAULT);
+         verify(mRestartRunnable, times(0)).run();
+@@ -426,12 +419,11 @@ public class AutofillOptionsTest {
+ 
+         verifyAndDismissDialogManager(ButtonType.POSITIVE);
+ 
+-        InOrder inOrder = inOrder(mPrefs, mProfileManagerUtilsJniMock, mRestartRunnable);
++        InOrder inOrder = inOrder(mPrefs, mRestartRunnable);
+         inOrder.verify(mPrefs).setBoolean(eq(Pref.AUTOFILL_USING_PLATFORM_AUTOFILL), eq(false));
+         inOrder.verify(mPrefs)
+                 .setString(
+                         eq(Pref.AUTOFILL_THIRD_PARTY_PACKAGE_USED_FOR_PLATFORM_AUTOFILL), eq(""));
+-        inOrder.verify(mProfileManagerUtilsJniMock).flushPersistentDataForAllProfiles();
+         inOrder.verify(mRestartRunnable).run();
+         assertFalse(model.get(THIRD_PARTY_AUTOFILL_ENABLED));
+     }
+@@ -563,13 +555,12 @@ public class AutofillOptionsTest {
+         getRadioButtonComponent().getOptInButton().performClick();
+         verifyAndDismissDialogManager(ButtonType.POSITIVE);
+ 
+-        InOrder inOrder = inOrder(mPrefs, mProfileManagerUtilsJniMock, mRestartRunnable);
++        InOrder inOrder = inOrder(mPrefs, mRestartRunnable);
+         inOrder.verify(mPrefs).setBoolean(eq(Pref.AUTOFILL_USING_PLATFORM_AUTOFILL), eq(true));
+         inOrder.verify(mPrefs)
+                 .setString(
+                         eq(Pref.AUTOFILL_THIRD_PARTY_PACKAGE_USED_FOR_PLATFORM_AUTOFILL),
+                         eq(EXAMPLE_SERVICE_PACKAGE.getPackageName()));
+-        inOrder.verify(mProfileManagerUtilsJniMock).flushPersistentDataForAllProfiles();
+         inOrder.verify(mRestartRunnable).run();
+         assertTrue(model.get(THIRD_PARTY_AUTOFILL_ENABLED));
+     }
+@@ -587,12 +578,11 @@ public class AutofillOptionsTest {
+         getRadioButtonComponent().getDefaultButton().performClick();
+         verifyAndDismissDialogManager(ButtonType.POSITIVE);
+ 
+-        InOrder inOrder = inOrder(mPrefs, mProfileManagerUtilsJniMock, mRestartRunnable);
++        InOrder inOrder = inOrder(mPrefs, mRestartRunnable);
+         inOrder.verify(mPrefs).setBoolean(eq(Pref.AUTOFILL_USING_PLATFORM_AUTOFILL), eq(false));
+         inOrder.verify(mPrefs)
+                 .setString(
+                         eq(Pref.AUTOFILL_THIRD_PARTY_PACKAGE_USED_FOR_PLATFORM_AUTOFILL), eq(""));
+-        inOrder.verify(mProfileManagerUtilsJniMock).flushPersistentDataForAllProfiles();
+         inOrder.verify(mRestartRunnable).run();
+         assertFalse(model.get(THIRD_PARTY_AUTOFILL_ENABLED));
+     }
+diff --git a/chrome/browser/autofill/android/personal_data_manager_android.cc b/chrome/browser/autofill/android/personal_data_manager_android.cc
+index 30e818ae84dc5e08c7aceec9f170005ef06aaf29..97d6ae38888f4eb481da278c59b6bfdeb19933dc 100644
+--- a/chrome/browser/autofill/android/personal_data_manager_android.cc
++++ b/chrome/browser/autofill/android/personal_data_manager_android.cc
+@@ -25,12 +25,19 @@
+ #include "base/time/time.h"
+ #include "base/values.h"
+ #include "chrome/browser/android/resource_mapper.h"
++#if defined(VIUM_WEBVIEW_APK)
++#include "base/files/file_path.h"
++#include "base/i18n/icubridge/default_icu_locale.h"
++#include "chrome/browser/autofill/android/vium_personal_data_service.h"
++#include "chrome/browser/profiles/android/vium_profile_preferences.h"
++#include "chrome/browser/profiles/android/vium_profile_preferences_bridge.h"
++#else
+ #include "chrome/browser/autofill/personal_data_manager_factory.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/global_features.h"
+ #include "chrome/browser/profiles/profile.h"
+-#include "chrome/common/pref_names.h"
+ #include "components/application_locale_storage/application_locale_storage.h"
++#endif
+ #include "components/autofill/android/payments/iban_android.h"
+ #include "components/autofill/core/browser/autofill_type.h"
+ #include "components/autofill/core/browser/data_manager/addresses/address_data_manager.h"
+@@ -42,15 +49,15 @@
+ #include "components/autofill/core/browser/data_model/payments/bnpl_issuer.h"
+ #include "components/autofill/core/browser/data_model/payments/ewallet.h"
+ #include "components/autofill/core/browser/data_model/payments/payment_instrument.h"
+-#include "components/autofill/core/browser/data_quality/autofill_data_util.h"
++#include "components/autofill/core/browser/data_quality/payment_request_data.h"
+ #include "components/autofill/core/browser/data_quality/validation.h"
+ #include "components/autofill/core/browser/field_types.h"
+ #include "components/autofill/core/browser/geo/address_i18n.h"
+ #include "components/autofill/core/browser/geo/autofill_country.h"
+ #include "components/autofill/core/browser/geo/country_names.h"
+-#include "components/autofill/core/browser/permissions/autofill_policy_service.h"
+-#include "components/autofill/core/browser/studies/autofill_experiments.h"
+-#include "components/autofill/core/browser/suggestions/payments/payments_suggestion_generator_util.h"
++#include "components/autofill/core/browser/permissions/autofill_policy_rules.h"
++#include "components/autofill/core/browser/data_model/payments/iban_util.h"
++#include "components/autofill/core/browser/suggestions/payments/credit_card_suggestion_data.h"
+ #include "components/autofill/core/browser/ui/addresses/autofill_address_util.h"
+ #include "components/autofill/core/browser/ui/autofill_resource_util.h"
+ #include "components/autofill/core/common/autofill_clock.h"
+@@ -67,8 +74,8 @@
+ #include "url/android/gurl_android.h"
+ 
+ // Must come after headers that provide symbols used by @JniType.
+-#include "chrome/browser/autofill/android/jni_headers/PersonalDataManager_jni.h"
+-#include "components/autofill/android/main_autofill_jni_headers/AutofillProfile_jni.h"
++#include "chrome/browser/autofill/android/personal_data_manager_jni/PersonalDataManager_jni.h"
++#include "components/autofill/android/autofill_profile_jni_headers/AutofillProfile_jni.h"
+ #include "components/autofill/android/payments_jni_headers/BankAccount_jni.h"
+ #include "components/autofill/android/payments_jni_headers/BnplIssuerForSettings_jni.h"
+ #include "components/autofill/android/payments_jni_headers/Iban_jni.h"
+@@ -80,12 +87,20 @@ namespace {
+ using jni_zero::JavaRef;
+ using jni_zero::ScopedJavaLocalRef;
+ 
++base::i18n::LanguageTag GetApplicationLocale() {
++#if defined(VIUM_WEBVIEW_APK)
++  return base::i18n::GetDefaultIcuLocale();
++#else
++  return g_browser_process->GetFeatures()->application_locale_storage()->GetTag();
++#endif
++}
++
+ // Logs whether the alternative name in a new profile contains a separator.
+ void RecordAlternativeNameSeparatorUsage(
+     const AutofillProfile& profile,
+     const AutofillProfile* existing_profile) {
+   const base::i18n::LanguageTag& app_locale =
+-      g_browser_process->GetFeatures()->application_locale_storage()->GetTag();
++      GetApplicationLocale();
+   const std::u16string existing_alternative_name =
+       existing_profile
+           ? existing_profile->GetInfo(ALTERNATIVE_FULL_NAME, app_locale)
+@@ -236,7 +251,7 @@ std::string PersonalDataManagerAndroid::SetProfile(
+     const std::string& guid) {
+   AutofillProfile profile = AutofillProfile::CreateFromJavaObject(
+       jprofile, address_data_manager().GetProfileByGUID(guid),
+-      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
++      GetApplicationLocale());
+ 
+   const bool use_existing_profile = !guid.empty();
+   const AutofillProfile* existing_profile = nullptr;
+@@ -262,7 +277,7 @@ std::string PersonalDataManagerAndroid::SetProfileToLocal(
+       address_data_manager().GetProfileByGUID(guid);
+   AutofillProfile profile = AutofillProfile::CreateFromJavaObject(
+       jprofile, target_profile,
+-      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
++      GetApplicationLocale());
+ 
+   if (target_profile != nullptr) {
+     address_data_manager().UpdateProfile(profile);
+@@ -278,9 +293,7 @@ std::u16string PersonalDataManagerAndroid::GetProfileDescriptionForEditor(
+   const AutofillProfile* profile =
+       address_data_manager().GetProfileByGUID(guid);
+   return profile ? GetProfileDescription(*profile,
+-                                         g_browser_process->GetFeatures()
+-                                             ->application_locale_storage()
+-                                             ->GetTag(),
++                                         GetApplicationLocale(),
+                                          /*include_address_and_contacts=*/true)
+                  : std::u16string();
+ }
+@@ -303,11 +316,11 @@ PersonalDataManagerAndroid::GetShippingAddressLabelForPaymentRequest(
+ 
+   AutofillProfile profile = AutofillProfile::CreateFromJavaObject(
+       jprofile, address_data_manager().GetProfileByGUID(guid),
+-      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
++      GetApplicationLocale());
+ 
+   return profile.ConstructInferredLabel(
+       label_fields, /*num_fields_to_use=*/label_fields.size(),
+-      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
++      GetApplicationLocale());
+ }
+ 
+ std::vector<ScopedJavaLocalRef<jobject>>
+@@ -374,6 +387,19 @@ void PersonalDataManagerAndroid::RemoveProfile(const std::string& guid) {
+   address_data_manager().RemoveProfile(guid);
+ }
+ 
++std::u16string PersonalDataManagerAndroid::GetProfileValueForAutofill(
++    const std::string& guid, int field_type, bool raw) {
++  const AutofillProfile* profile = address_data_manager().GetProfileByGUID(guid);
++  auto field = ToSafeFieldType(field_type);
++  if (!profile || !field) return {};
++  return raw ? profile->GetRawInfo(*field)
++             : profile->GetInfo(*field, GetApplicationLocale());
++}
++
++void PersonalDataManagerAndroid::ClearLocalCvcs() {
++  payments_data_manager().ClearLocalCvcs();
++}
++
+ void PersonalDataManagerAndroid::DeleteAllLocalCreditCards() {
+   payments_data_manager().DeleteAllLocalCreditCards();
+ }
+@@ -503,7 +529,7 @@ std::vector<std::u16string> PersonalDataManagerAndroid::GetProfileLabels(
+       profiles,
+       address_only ? std::make_optional(suggested_fields) : std::nullopt,
+       /*excluded_fields=*/{NAME_FULL}, minimal_fields_shown,
+-      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
++      GetApplicationLocale());
+ }
+ 
+ // static
+@@ -598,31 +624,31 @@ PersonalDataManagerAndroid::GetMaskedBankAccounts(JNIEnv* env) {
+ 
+ bool PersonalDataManagerAndroid::IsAutofillTypeDisabledByEnterprisePolicy(
+     int category) {
+-  return AutofillPolicyService::IsAutofillTypeDisabledByEnterprisePolicy(
++  return policy_rules::IsAutofillTypeDisabledByEnterprisePolicy(
+       *prefs_, GURL(),
+-      static_cast<AutofillClient::AutofillPolicyDataCategory>(category));
++      static_cast<AutofillPolicyDataCategory>(category));
+ }
+ 
+ bool PersonalDataManagerAndroid::IsAutofillProfileManaged() {
+   // `prefs::IsAutofillProfileManaged` checks the legacy boolean policy.
+-  // `AutofillPolicyService::IsAutofillTypeDisabledByEnterprisePolicy` checks
++  // `policy_rules::IsAutofillTypeDisabledByEnterprisePolicy` checks
+   // the `kAutofillTypesBlocked` policy, which only specifies blocked (disabled)
+   // categories. Therefore, if this method returns true, Autofill profiles
+   // setting will be disabled.
+   return prefs::IsAutofillProfileManaged(prefs_) ||
+          IsAutofillTypeDisabledByEnterprisePolicy(std::to_underlying(
+-             AutofillClient::AutofillPolicyDataCategory::kContactInfo));
++             AutofillPolicyDataCategory::kContactInfo));
+ }
+ 
+ bool PersonalDataManagerAndroid::IsAutofillCreditCardManaged() {
+   // `prefs::IsAutofillCreditCardManaged` checks the legacy boolean policy.
+-  // `AutofillPolicyService::IsAutofillTypeDisabledByEnterprisePolicy` checks
++  // `policy_rules::IsAutofillTypeDisabledByEnterprisePolicy` checks
+   // the `kAutofillTypesBlocked` policy, which only specifies blocked (disabled)
+   // categories. Therefore, if this method returns true, Autofill payment
+   // methods setting will be disabled.
+   return prefs::IsAutofillCreditCardManaged(prefs_) ||
+          IsAutofillTypeDisabledByEnterprisePolicy(std::to_underlying(
+-             AutofillClient::AutofillPolicyDataCategory::kPayments));
++             AutofillPolicyDataCategory::kPayments));
+ }
+ 
+ // Returns the issuer network string according to PaymentRequest spec, or an
+@@ -631,11 +657,8 @@ bool PersonalDataManagerAndroid::IsAutofillCreditCardManaged() {
+ static std::string JNI_PersonalDataManager_GetBasicCardIssuerNetwork(
+     const std::u16string& card_number,
+     const bool jempty_if_invalid) {
+-  if (jempty_if_invalid && !IsValidCreditCardNumber(card_number)) {
+-    return "";
+-  }
+-  return data_util::GetPaymentRequestData(GetCardNetwork(card_number))
+-      .basic_card_issuer_network;
++  return data_util::GetBasicCardIssuerNetworkForNumber(card_number,
++                                                        jempty_if_invalid);
+ }
+ 
+ // Returns an ISO 3166-1-alpha-2 country code for a `country_name` using
+@@ -645,14 +668,24 @@ static std::string JNI_PersonalDataManager_ToCountryCode(
+   return CountryNames::GetInstance()->GetCountryCode(country_name);
+ }
+ 
+-static int64_t JNI_PersonalDataManager_Init(JNIEnv* env,
+-                                            const JavaRef<jobject>& obj,
+-                                            Profile* profile) {
++static int64_t JNI_PersonalDataManager_Init(
++    JNIEnv* env,
++    const JavaRef<jobject>& obj,
++    const JavaRef<jobject>& jprofile) {
++#if defined(VIUM_WEBVIEW_APK)
++  const base::FilePath directory = vium::GetLocalProfileDirectory(env, jprofile);
++  auto* personal_data_manager_android = new PersonalDataManagerAndroid(
++      env, obj, &vium::GetLocalPersonalDataManager(
++                    directory, Java_PersonalDataManager_getLocalImageFetcher(
++                                   env, jprofile)),
++      &vium::GetLocalProfilePreferences(directory));
++#else
++  Profile* profile = Profile::FromJavaObject(jprofile);
+   CHECK(profile);
+-  PersonalDataManagerAndroid* personal_data_manager_android =
+-      new PersonalDataManagerAndroid(
+-          env, obj, PersonalDataManagerFactory::GetForBrowserContext(profile),
+-          profile->GetPrefs());
++  auto* personal_data_manager_android = new PersonalDataManagerAndroid(
++      env, obj, PersonalDataManagerFactory::GetForBrowserContext(profile),
++      profile->GetPrefs());
++#endif
+   return reinterpret_cast<intptr_t>(personal_data_manager_android);
+ }
+ 
+diff --git a/chrome/browser/autofill/android/personal_data_manager_android.h b/chrome/browser/autofill/android/personal_data_manager_android.h
+index 69437786f9a259c6a07aae4a1afaf42bb75b606d..f754a188bf95cb6479c2506fffc74f7f2c5fd912 100644
+--- a/chrome/browser/autofill/android/personal_data_manager_android.h
++++ b/chrome/browser/autofill/android/personal_data_manager_android.h
+@@ -150,6 +150,12 @@ class PersonalDataManagerAndroid : public PersonalDataManagerObserver {
+   // Delete all local credit cards.
+   void DeleteAllLocalCreditCards();
+ 
++  void ClearLocalCvcs();
++
++  std::u16string GetProfileValueForAutofill(const std::string& guid,
++                                            int field_type,
++                                            bool raw);
++
+   // PersonalDataManagerObserver:
+   void OnPersonalDataChanged() override;
+ 
+diff --git a/chrome/browser/autofill/android/phone_number_util_android.cc b/chrome/browser/autofill/android/phone_number_util_android.cc
+index 2540704f37af08cc0dc4ec7cbdf59c6e944fcd49..7552408d6b182d0f77efc5a1c8c161bf01ec7a7e 100644
+--- a/chrome/browser/autofill/android/phone_number_util_android.cc
++++ b/chrome/browser/autofill/android/phone_number_util_android.cc
+@@ -3,19 +3,33 @@
+ // found in the LICENSE file.
+ 
+ #include "base/android/jni_string.h"
++#include "components/autofill/core/browser/geo/country_data.h"
++#include "third_party/libphonenumber/phonenumber_api.h"
++
++#if defined(VIUM_WEBVIEW_APK)
++#include "base/i18n/icubridge/default_icu_locale.h"
++#else
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/global_features.h"
+ #include "components/application_locale_storage/application_locale_storage.h"
+-#include "components/autofill/core/browser/geo/autofill_country.h"
+-#include "third_party/libphonenumber/phonenumber_api.h"
++#endif
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/browser/autofill/android/jni_headers/PhoneNumberUtil_jni.h"
++#include "chrome/browser/autofill/android/phone_number_util_jni/PhoneNumberUtil_jni.h"
+ 
+ namespace autofill {
+ 
+ namespace {
+ 
++std::string GetApplicationCountryCode() {
++#if defined(VIUM_WEBVIEW_APK)
++  return CountryDataMap::CountryCodeForLocale(base::i18n::GetDefaultIcuLocale());
++#else
++  return CountryDataMap::CountryCodeForLocale(
++      g_browser_process->GetFeatures()->application_locale_storage()->GetTag());
++#endif
++}
++
+ // Formats the `phone_number` to the specified `format` for the given country
+ // `country_code`. Returns the original number if the operation is not possible.
+ std::string FormatPhoneNumberWithCountryCode(
+@@ -42,11 +56,7 @@ std::string FormatPhoneNumber(
+     const std::string& phone_number,
+     ::i18n::phonenumbers::PhoneNumberUtil::PhoneNumberFormat format) {
+   return FormatPhoneNumberWithCountryCode(
+-      phone_number,
+-      AutofillCountry::CountryCodeForLocale(g_browser_process->GetFeatures()
+-                                                ->application_locale_storage()
+-                                                ->GetTag()),
+-      format);
++      phone_number, GetApplicationCountryCode(), format);
+ }
+ 
+ }  // namespace
+@@ -85,12 +95,8 @@ static std::string JNI_PhoneNumberUtil_FormatForResponse(
+ static bool JNI_PhoneNumberUtil_IsPossibleNumber(
+     const std::string& phone_number,
+     const std::string& country_code) {
+-  const std::string region_code = country_code.empty()
+-                                      ? AutofillCountry::CountryCodeForLocale(
+-                                            g_browser_process->GetFeatures()
+-                                                ->application_locale_storage()
+-                                                ->GetTag())
+-                                      : country_code;
++  const std::string region_code =
++      country_code.empty() ? GetApplicationCountryCode() : country_code;
+ 
+   return ::i18n::phonenumbers::PhoneNumberUtil::GetInstance()
+       ->IsPossibleNumberForString(phone_number, region_code);
+diff --git a/chrome/browser/autofill/autofill_image_fetcher_factory.cc b/chrome/browser/autofill/autofill_image_fetcher_factory.cc
+index e1260ce07ec5403c35c01e3939b2f088cf072331..2e1dcecdd93d2bce8913c449617c56e70cf3863c 100644
+--- a/chrome/browser/autofill/autofill_image_fetcher_factory.cc
++++ b/chrome/browser/autofill/autofill_image_fetcher_factory.cc
+@@ -15,7 +15,7 @@
+ #include "chrome/browser/autofill/android/autofill_image_fetcher_impl.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/browser/autofill/android/jni_headers/AutofillImageFetcherFactory_jni.h"
++#include "chrome/browser/autofill/android/autofill_image_fetcher_jni/AutofillImageFetcherFactory_jni.h"
+ #else
+ #include "chrome/browser/autofill/ui/autofill_image_fetcher_impl.h"
+ #endif
+@@ -60,7 +60,10 @@ AutofillImageFetcherFactory::BuildServiceInstanceForBrowserContext(
+ #if BUILDFLAG(IS_ANDROID)
+ // Returns the AutofillImageFetcher Java object associated with `profile`.
+ static base::android::ScopedJavaLocalRef<jobject>
+-JNI_AutofillImageFetcherFactory_GetForProfile(JNIEnv* env, Profile* profile) {
++JNI_AutofillImageFetcherFactory_GetForProfile(
++    JNIEnv* env,
++    const jni_zero::JavaRef<jobject>& jprofile) {
++  Profile* profile = Profile::FromJavaObject(jprofile);
+   CHECK(profile);
+   return AutofillImageFetcherFactory::GetForProfile(profile)
+       ->GetOrCreateJavaImageFetcher();
+diff --git a/chrome/browser/autofill/personal_data_manager_factory.cc b/chrome/browser/autofill/personal_data_manager_factory.cc
+index 9c942f1cdceeb5aebe7bd2e5e6d1c318beabcc5d..8b1a3c1cfbf00d38ca2ad2dcd483228070a411cb 100644
+--- a/chrome/browser/autofill/personal_data_manager_factory.cc
++++ b/chrome/browser/autofill/personal_data_manager_factory.cc
+@@ -18,6 +18,7 @@
+ #include "chrome/browser/webdata_services/web_data_service_factory.h"
+ #include "components/application_locale_storage/application_locale_storage.h"
+ #include "components/autofill/core/browser/data_manager/personal_data_manager.h"
++#include "components/autofill/core/browser/integrators/optimization_guide/autofill_optimization_guide_decider.h"
+ #include "components/autofill/core/browser/webdata/autofill_webdata_service.h"
+ #include "components/strike_database/strike_database.h"
+ #include "components/variations/service/variations_service.h"
+diff --git a/chrome/browser/autofill/subkey_requester_factory.cc b/chrome/browser/autofill/subkey_requester_factory.cc
+index c2356c2e3deeae3e5a7d49e5d81dcef596b69445..f7d7f63337ac90f97035050cf4e41fce00f88dd0 100644
+--- a/chrome/browser/autofill/subkey_requester_factory.cc
++++ b/chrome/browser/autofill/subkey_requester_factory.cc
+@@ -21,7 +21,7 @@
+ 
+ #if BUILDFLAG(IS_ANDROID)
+ #include "base/android/scoped_java_ref.h"
+-#include "chrome/browser/autofill/android/jni_headers/SubKeyRequesterFactory_jni.h"
++#include "chrome/browser/autofill/android/address_rules_factory_jni/SubKeyRequesterFactory_jni.h"
+ #endif  // BUILDFLAG(IS_ANDROID)
+ 
+ namespace autofill {

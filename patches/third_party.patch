@@ -1,0 +1,24 @@
+diff --git a/third_party/androidx/customizations.gni b/third_party/androidx/customizations.gni
+index e335ae164fff2837a4647094a630dd48db8e0194..27ca167cb87c7c0983b7233bc70f71dca57e947d 100644
+--- a/third_party/androidx/customizations.gni
++++ b/third_party/androidx/customizations.gni
+@@ -149,6 +149,7 @@ template("_androidx_prebuilt") {
+       visibility = [
+         "//android_webview/test:*",
+         "//android_webview/tools/system_webview_shell:*",
++        "//chrome/browser/engine/android:*",
+         "//third_party/android_deps:*",
+         "//third_party/androidx:*",
+       ]
+diff --git a/third_party/blink/common/BUILD.gn b/third_party/blink/common/BUILD.gn
+index 9173363a6df8c3a0e119f8d71d71feb9bcfcc35e..df4caa74c890f3ad0b9a98cf41942e0b88b2f3a2 100644
+--- a/third_party/blink/common/BUILD.gn
++++ b/third_party/blink/common/BUILD.gn
+@@ -58,6 +58,7 @@ blink_python_runner("make_generated_features") {
+ 
+   visibility = [
+     ":*",
++    "//chrome/browser/flags:component_feature_defaults",
+     "//chrome/browser/flags:java_flags",
+     "//third_party/blink/public/common:java_features_srcjar",
+   ]

@@ -1,0 +1,16 @@
+diff --git a/ios/chrome/browser/search_engines/model/ios_search_engine_choice_service_client.mm b/ios/chrome/browser/search_engines/model/ios_search_engine_choice_service_client.mm
+index bbe54e2bbf5de139dc157cb4cb1befdbdd4e61d8..4fa38f7894156f09f12eb2b35f1ba46dc08a708d 100644
+--- a/ios/chrome/browser/search_engines/model/ios_search_engine_choice_service_client.mm
++++ b/ios/chrome/browser/search_engines/model/ios_search_engine_choice_service_client.mm
+@@ -12,8 +12,9 @@
+ 
+ country_codes::CountryId
+ IOSSearchEngineChoiceServiceClient::GetVariationsCountry() {
+-  return GetVariationsLatestCountry(
+-      GetApplicationContext()->GetVariationsService());
++  auto* variations_service = GetApplicationContext()->GetVariationsService();
++  return GetVariationsCountryId(
++      variations_service ? variations_service->GetLatestCountry() : "");
+ }
+ 
+ bool IOSSearchEngineChoiceServiceClient::

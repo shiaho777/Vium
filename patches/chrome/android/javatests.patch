@@ -1,0 +1,1497 @@
+diff --git a/chrome/android/javatests/BUILD.gn b/chrome/android/javatests/BUILD.gn
+index 3852b6c6b77ec553cc871f4c91f31e7913a2818c..8b698dbc6b68155f5b7a8d8c7dbff676b079482e 100644
+--- a/chrome/android/javatests/BUILD.gn
++++ b/chrome/android/javatests/BUILD.gn
+@@ -4,6 +4,7 @@
+ 
+ import("//build/config/android/config.gni")
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//chrome/android/feed/feed_java_sources.gni")
+ import("//components/offline_pages/buildflags/features.gni")
+ import("//printing/buildflags/buildflags.gni")
+@@ -137,8 +138,6 @@ android_library("chrome_test_java_helper") {
+     "//chrome/browser/omaha/android:ui_java",
+     "//chrome/browser/optimization_guide/android:java",
+     "//chrome/browser/page_load_metrics:java",
+-    "//chrome/browser/paint_preview/android:java",
+-    "//chrome/browser/paint_preview/android:javatests",
+     "//chrome/browser/partnerbookmarks:java",
+     "//chrome/browser/partnercustomizations:delegate_java",
+     "//chrome/browser/partnercustomizations:java",
+@@ -445,6 +444,12 @@ android_library("chrome_test_java_helper") {
+     "//url/mojom:url_mojom_gurl_java",
+     "//url/mojom:url_mojom_origin_java",
+   ]
++  if (!vium_webview_apk) {
++    public_deps += [
++      "//chrome/browser/paint_preview/android:java",
++      "//chrome/browser/paint_preview/android:javatests",
++    ]
++  }
+   if (enable_printing) {
+     public_deps += [ "//printing:printing_java" ]
+   }
+@@ -505,7 +510,6 @@ android_library("chrome_test_java_org.chromium.chrome.browser") {
+     "src/org/chromium/chrome/browser/PopupPTTest.java",
+     "src/org/chromium/chrome/browser/SafeBrowsingTest.java",
+     "src/org/chromium/chrome/browser/SelectFileDialogTest.java",
+-    "src/org/chromium/chrome/browser/ServiceTabLauncherTest.java",
+     "src/org/chromium/chrome/browser/ShareIntentTest.java",
+     "src/org/chromium/chrome/browser/SmartClipProviderTest.java",
+     "src/org/chromium/chrome/browser/TabCountLabelTest.java",
+@@ -556,7 +560,6 @@ android_library("chrome_test_java_org.chromium.chrome.browser.app") {
+     "src/org/chromium/chrome/browser/app/edge_to_edge/EdgeToEdgeInstrumentationTest.java",
+     "src/org/chromium/chrome/browser/app/edge_to_edge/EdgeToEdgePTTest.java",
+     "src/org/chromium/chrome/browser/app/flags/ChromeCachedFlagsTest.java",
+-    "src/org/chromium/chrome/browser/app/metrics/TabbedActivityLaunchCauseMetricsTest.java",
+     "src/org/chromium/chrome/browser/app/tab_activity_glue/TabletPhoneLayoutChangeTest.java",
+     "src/org/chromium/chrome/browser/app/tabmodel/ActiveTabCacheTest.java",
+     "src/org/chromium/chrome/browser/app/tabmodel/AllTabObserverTest.java",
+@@ -793,11 +796,15 @@ android_library("chrome_test_java_org.chromium.chrome.browser.customtabs") {
+     "src/org/chromium/chrome/browser/customtabs/MismatchNotificationControllerTest.java",
+     "src/org/chromium/chrome/browser/customtabs/PartialCustomTabActivityRenderTest.java",
+     "src/org/chromium/chrome/browser/customtabs/TabReparentingTest.java",
+-    "src/org/chromium/chrome/browser/customtabs/TrustedCdnPublisherUrlTest.java",
+     "src/org/chromium/chrome/browser/customtabs/content/TabObserverRegistrarTest.java",
+     "src/org/chromium/chrome/browser/customtabs/features/branding/CustomTabBrandingTest.java",
+     "src/org/chromium/chrome/browser/customtabs/features/minimizedcustomtab/MinimizedCustomTabsIntegrationTest.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "src/org/chromium/chrome/browser/customtabs/TrustedCdnPublisherUrlTest.java",
++    ]
++  }
+ 
+   deps = [
+     ":chrome_test_java_helper",
+@@ -986,8 +993,10 @@ android_library("chrome_test_java_org.chromium.chrome.browser.metrics") {
+     "src/org/chromium/chrome/browser/metrics/MainIntentBehaviorMetricsIntegrationTest.java",
+     "src/org/chromium/chrome/browser/metrics/SessionMetricsTest.java",
+     "src/org/chromium/chrome/browser/metrics/StartupLoadingMetricsTest.java",
+-    "src/org/chromium/chrome/browser/metrics/UmaActivityObserverTest.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [ "src/org/chromium/chrome/browser/metrics/UmaActivityObserverTest.java" ]
++  }
+ 
+   deps = [
+     ":chrome_test_java_helper",
+@@ -1061,16 +1070,21 @@ android_library("chrome_test_java_org.chromium.chrome.browser.offlinepages") {
+ 
+   sources = [
+     "src/org/chromium/chrome/browser/offlinepages/MHTMLPageTest.java",
+-    "src/org/chromium/chrome/browser/offlinepages/OfflinePageArchivePublisherBridgeTest.java",
+-    "src/org/chromium/chrome/browser/offlinepages/OfflinePageAutoFetchTest.java",
+-    "src/org/chromium/chrome/browser/offlinepages/OfflinePageBridgeTest.java",
+-    "src/org/chromium/chrome/browser/offlinepages/OfflinePageRequestTest.java",
+-    "src/org/chromium/chrome/browser/offlinepages/OfflinePageUtilsTest.java",
+-    "src/org/chromium/chrome/browser/offlinepages/RecentTabsTest.java",
+-    "src/org/chromium/chrome/browser/offlinepages/RequestCoordinatorBridgeTest.java",
+   ]
+ 
+-  if (enable_offline_pages_harness) {
++  if (!vium_webview_apk) {
++    sources += [
++      "src/org/chromium/chrome/browser/offlinepages/OfflinePageAutoFetchTest.java",
++      "src/org/chromium/chrome/browser/offlinepages/OfflinePageBridgeTest.java",
++      "src/org/chromium/chrome/browser/offlinepages/OfflinePageArchivePublisherBridgeTest.java",
++      "src/org/chromium/chrome/browser/offlinepages/OfflinePageRequestTest.java",
++      "src/org/chromium/chrome/browser/offlinepages/OfflinePageUtilsTest.java",
++      "src/org/chromium/chrome/browser/offlinepages/RecentTabsTest.java",
++      "src/org/chromium/chrome/browser/offlinepages/RequestCoordinatorBridgeTest.java",
++    ]
++  }
++
++  if (enable_offline_pages_harness && !vium_webview_apk) {
+     sources += [ "src/org/chromium/chrome/browser/offlinepages/OfflinePageSavePageLaterEvaluationTest.java" ]
+   }
+ 
+@@ -1263,10 +1277,14 @@ android_library("chrome_test_java_org.chromium.chrome.browser.privacy") {
+     "src/org/chromium/chrome/browser/privacy/settings/HttpsFirstModeLegacySettingTest.java",
+     "src/org/chromium/chrome/browser/privacy/settings/PasswordEchoSettingHandlerTest.java",
+     "src/org/chromium/chrome/browser/privacy/settings/PasswordEchoSplitSettingHandlerTest.java",
+-    "src/org/chromium/chrome/browser/privacy/settings/PrivacyPreferencesManagerImplNativeTest.java",
+-    "src/org/chromium/chrome/browser/privacy/settings/PrivacySettingsFragmentTest.java",
+-    "src/org/chromium/chrome/browser/privacy/settings/UniversalOptOutSettingsFragmentTest.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "src/org/chromium/chrome/browser/privacy/settings/PrivacyPreferencesManagerImplNativeTest.java",
++      "src/org/chromium/chrome/browser/privacy/settings/PrivacySettingsFragmentTest.java",
++      "src/org/chromium/chrome/browser/privacy/settings/UniversalOptOutSettingsFragmentTest.java",
++    ]
++  }
+ 
+   deps = [
+     ":chrome_test_java_helper",
+@@ -1399,10 +1417,6 @@ android_library("chrome_test_java_org.chromium.chrome.browser.share") {
+ 
+   sources = [
+     "//chrome/browser/share/android/javatests/src/org/chromium/chrome/browser/share/clipboard/ClipboardImageFileProviderTest.java",
+-    "//chrome/browser/share/android/javatests/src/org/chromium/chrome/browser/share/long_screenshots/LongScreenshotsMediatorTest.java",
+-    "//chrome/browser/share/android/javatests/src/org/chromium/chrome/browser/share/long_screenshots/bitmap_generation/BitmapGeneratorTest.java",
+-    "//chrome/browser/share/android/javatests/src/org/chromium/chrome/browser/share/long_screenshots/bitmap_generation/LongScreenshotsTabServiceTest.java",
+-    "//chrome/browser/share/android/javatests/src/org/chromium/chrome/browser/share/scroll_capture/ScrollCaptureCallbackRenderTest.java",
+     "//chrome/browser/share/android/javatests/src/org/chromium/chrome/browser/share/send_tab_to_self/SendTabToSelfBottomSheetRenderTest.java",
+     "//chrome/browser/share/android/javatests/src/org/chromium/chrome/browser/share/send_tab_to_self/SendTabToSelfCoordinatorTest.java",
+     "//chrome/browser/share/android/javatests/src/org/chromium/chrome/browser/share/send_tab_to_self/SendTabToSelfNotificationTest.java",
+@@ -1412,13 +1426,24 @@ android_library("chrome_test_java_org.chromium.chrome.browser.share") {
+     "src/org/chromium/chrome/browser/share/ShareDelegateImplTest.java",
+   ]
+ 
++  if (!vium_webview_apk) {
++    sources += [
++      "//chrome/browser/share/android/javatests/src/org/chromium/chrome/browser/share/long_screenshots/LongScreenshotsMediatorTest.java",
++      "//chrome/browser/share/android/javatests/src/org/chromium/chrome/browser/share/long_screenshots/bitmap_generation/BitmapGeneratorTest.java",
++      "//chrome/browser/share/android/javatests/src/org/chromium/chrome/browser/share/long_screenshots/bitmap_generation/LongScreenshotsTabServiceTest.java",
++      "//chrome/browser/share/android/javatests/src/org/chromium/chrome/browser/share/scroll_capture/ScrollCaptureCallbackRenderTest.java",
++    ]
++  }
++
+   deps = [
+     ":chrome_test_java_helper",
+-    "//chrome/browser/share/android:long_screenshots_bitmap_generation_java",
+     "//chrome/browser/ui/android/toolbar:adaptive_features_java",
+     "//chrome/browser/ui/android/toolbar:optional_button_java",
+     "//components/paint_preview/common/mojom:mojom_java",
+   ]
++  if (!vium_webview_apk) {
++    deps += [ "//chrome/browser/share/android:long_screenshots_bitmap_generation_java" ]
++  }
+ }
+ 
+ android_library("chrome_test_java_org.chromium.chrome.browser.signin") {
+@@ -1583,6 +1608,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.tab") {
+ 
+   deps = [
+     ":chrome_test_java_helper",
++    "//chrome/browser/engine/android:java",
+     "//components/tabs/public/android:java",
+     "//ui/accessibility:ui_accessibility_test_support_java",
+   ]
+@@ -1791,8 +1817,6 @@ android_library("chrome_test_java_org.chromium.chrome.browser.webapps") {
+     "src/org/chromium/chrome/browser/webapps/WebApkUpdateIntegrationTest.java",
+     "src/org/chromium/chrome/browser/webapps/WebApkUpdateManagerTest.java",
+     "src/org/chromium/chrome/browser/webapps/WebappActionsNotificationTest.java",
+-    "src/org/chromium/chrome/browser/webapps/WebappDefaultOfflineTest.java",
+-    "src/org/chromium/chrome/browser/webapps/WebappDefaultOfflineTwaTest.java",
+     "src/org/chromium/chrome/browser/webapps/WebappDisplayModeTest.java",
+     "src/org/chromium/chrome/browser/webapps/WebappModeTest.java",
+     "src/org/chromium/chrome/browser/webapps/WebappNavigationTest.java",
+@@ -1803,6 +1827,12 @@ android_library("chrome_test_java_org.chromium.chrome.browser.webapps") {
+     "src/org/chromium/chrome/browser/webapps/WebappSplashScreenThemeColorTest.java",
+     "src/org/chromium/chrome/browser/webapps/WebappThemeColorShortEdgesCutoutTest.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "src/org/chromium/chrome/browser/webapps/WebappDefaultOfflineTest.java",
++      "src/org/chromium/chrome/browser/webapps/WebappDefaultOfflineTwaTest.java",
++    ]
++  }
+ 
+   deps = [
+     ":chrome_test_java_helper",
+@@ -1824,14 +1854,10 @@ android_library("chrome_test_java_various") {
+     "//chrome/browser/tab_ui/android/javatests/src/org/chromium/chrome/browser/tab_ui/undo_tab_close_snackbar/UndoBarControllerTest.java",
+     "src/org/chromium/chrome/browser/accessibility/PageZoomTest.java",
+     "src/org/chromium/chrome/browser/automotive/BackButtonToolbarTest.java",
+-    "src/org/chromium/chrome/browser/background_sync/BackgroundSyncTest.java",
+-    "src/org/chromium/chrome/browser/background_sync/PeriodicBackgroundSyncTest.java",
+-    "src/org/chromium/chrome/browser/backup/RestoreHistogramTest.java",
+     "src/org/chromium/chrome/browser/bottombar/BottomBarIntegrationTest.java",
+     "src/org/chromium/chrome/browser/contacts_picker/ContactsPickerLauncherTest.java",
+     "src/org/chromium/chrome/browser/content_settings/ContentSettingsObserverTest.java",
+     "src/org/chromium/chrome/browser/contextmenu/ContextMenuTabPTTest.java",
+-    "src/org/chromium/chrome/browser/contextmenu/ContextMenuTest.java",
+     "src/org/chromium/chrome/browser/contextmenu/CustomTabContextMenuTest.java",
+     "src/org/chromium/chrome/browser/desktop_windowing/AppHeaderCoordinatorBrowserTest.java",
+     "src/org/chromium/chrome/browser/device_lock/DeviceLockActivityTest.java",
+@@ -1872,14 +1898,12 @@ android_library("chrome_test_java_various") {
+     "src/org/chromium/chrome/browser/net/connectivitydetector/ConnectivityDetectorDelegateStub.java",
+     "src/org/chromium/chrome/browser/net/connectivitydetector/ConnectivityDetectorTest.java",
+     "src/org/chromium/chrome/browser/omaha/UpdateMenuItemHelperTest.java",
+-    "src/org/chromium/chrome/browser/paint_preview/StartupPaintPreviewHelperTest.java",
+     "src/org/chromium/chrome/browser/policy/CombinedPolicyProviderTest.java",
+     "src/org/chromium/chrome/browser/policy/PolicyAuditorBridgeTest.java",
+     "src/org/chromium/chrome/browser/popups/PopupMultiwindowPTTest.java",
+     "src/org/chromium/chrome/browser/popups/testhtmls/PopupLauncherPageStation.java",
+     "src/org/chromium/chrome/browser/previewtab/PreviewTabTest.java",
+     "src/org/chromium/chrome/browser/push_messaging/PushMessagingTest.java",
+-    "src/org/chromium/chrome/browser/read_later/ReadLaterContextMenuTest.java",
+     "src/org/chromium/chrome/browser/reengagement/ReengagementNotificationControllerIntegrationTest.java",
+     "src/org/chromium/chrome/browser/searchwidget/SearchActivityTest.java",
+     "src/org/chromium/chrome/browser/searchwidget/SearchWidgetProviderTest.java",
+@@ -1894,7 +1918,6 @@ android_library("chrome_test_java_various") {
+     "src/org/chromium/chrome/browser/tab/WebContentsStateTest.java",
+     "src/org/chromium/chrome/browser/tabbed_mode/KeyboardFocusRowManagerTest.java",
+     "src/org/chromium/chrome/browser/tabbed_mode/TabbedNavigationBarColorControllerTest.java",
+-    "src/org/chromium/chrome/browser/tabbed_mode/TabbedRootUiCoordinatorTest.java",
+     "src/org/chromium/chrome/browser/tracing/settings/TracingSettingsTest.java",
+     "src/org/chromium/chrome/browser/ui/LinkHoverStatusBarCoordinatorTest.java",
+     "src/org/chromium/chrome/browser/ui/MediaCaptureOverlayControllerTest.java",
+@@ -1923,6 +1946,20 @@ android_library("chrome_test_java_various") {
+     "src/org/chromium/chrome/test/transit/AutoResetCtaTransitTestRuleTest.java",
+   ]
+ 
++  if (!vium_webview_apk) {
++    sources += [
++      "src/org/chromium/chrome/browser/ServiceTabLauncherTest.java",
++      "src/org/chromium/chrome/browser/app/metrics/TabbedActivityLaunchCauseMetricsTest.java",
++      "src/org/chromium/chrome/browser/background_sync/BackgroundSyncTest.java",
++      "src/org/chromium/chrome/browser/background_sync/PeriodicBackgroundSyncTest.java",
++      "src/org/chromium/chrome/browser/backup/RestoreHistogramTest.java",
++      "src/org/chromium/chrome/browser/contextmenu/ContextMenuTest.java",
++      "src/org/chromium/chrome/browser/paint_preview/StartupPaintPreviewHelperTest.java",
++      "src/org/chromium/chrome/browser/tabbed_mode/TabbedRootUiCoordinatorTest.java",
++      "src/org/chromium/chrome/browser/read_later/ReadLaterContextMenuTest.java",
++    ]
++  }
++
+   if (enable_printing) {
+     sources += [
+       "src/org/chromium/chrome/browser/printing/PrintingControllerTest.java",
+@@ -2141,7 +2178,9 @@ android_library(
+     "//chrome/browser/glic:public_java",
+     "//chrome/browser/gsa:java",
+     "//chrome/browser/language/android:java",
++    "//chrome/browser/policy/android:java",
+     "//chrome/browser/ui/android/signin:java",
++    "//components/policy/android:policy_java",
+     "//google_apis/gaia/android:java",
+   ]
+ }
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/TabTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/TabTest.java
+index b1d6323ac2695b7324d4faa29f8afe3926871eeb..588129ccb4558c6564e117404087a6b4aea3bb40 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/TabTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/TabTest.java
+@@ -398,7 +398,7 @@ public class TabTest {
+         TabObserver observer = Mockito.mock(TabObserver.class);
+         Tab bgTab = tabCreator.createTab(firstUrl);
+         boolean wasFrozen = bgTab.isFrozen();
+-        boolean hadPendingLoad = bgTab.getPendingLoadParams() != null;
++        boolean hadPendingLoad = bgTab.getPendingNavigationUrl() != null;
+ 
+         ThreadUtils.runOnUiThreadBlocking(
+                 () -> {
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/accessibility/settings/AccessibilitySettingsBridgeTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/accessibility/settings/AccessibilitySettingsBridgeTest.java
+index 6673863043711ec59b3de71274493c320067440b..aa802a0da66227c40ee662a2c2ed7e3b01a9c0b3 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/accessibility/settings/AccessibilitySettingsBridgeTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/accessibility/settings/AccessibilitySettingsBridgeTest.java
+@@ -20,31 +20,34 @@ import org.mockito.junit.MockitoRule;
+ 
+ import org.chromium.base.test.util.Batch;
+ import org.chromium.base.test.util.HistogramWatcher;
++import org.chromium.chrome.browser.preferences.Pref;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
++import org.chromium.components.prefs.PrefService;
++import org.chromium.components.user_prefs.UserPrefs;
+ 
+ /** Unit tests for {@link AccessibilitySettingsBridge}. */
+ @RunWith(ChromeJUnit4ClassRunner.class)
+ @Batch(Batch.UNIT_TESTS)
+ public class AccessibilitySettingsBridgeTest {
+     @Mock private Profile mProfile;
+-    @Mock private AccessibilitySettingsBridge.Natives mAccessibilitySettingsBridgeJni;
++    @Mock private PrefService mPrefs;
+ 
+     @Rule // initialize mocks
+     public MockitoRule rule = MockitoJUnit.rule();
+ 
+     @Before
+     public void setUp() {
+-        AccessibilitySettingsBridgeJni.setInstanceForTesting(mAccessibilitySettingsBridgeJni);
++        UserPrefs.setPrefServiceForTesting(mPrefs);
+     }
+ 
+     @Test
+     @SmallTest
+     public void testIsCaretBrowsingEnabled() {
+-        when(mAccessibilitySettingsBridgeJni.isCaretBrowsingEnabled(mProfile)).thenReturn(true);
++        when(mPrefs.getBoolean(Pref.CARET_BROWSING_ENABLED)).thenReturn(true);
+         Assert.assertTrue(AccessibilitySettingsBridge.isCaretBrowsingEnabled(mProfile));
+ 
+-        when(mAccessibilitySettingsBridgeJni.isCaretBrowsingEnabled(mProfile)).thenReturn(false);
++        when(mPrefs.getBoolean(Pref.CARET_BROWSING_ENABLED)).thenReturn(false);
+         Assert.assertFalse(AccessibilitySettingsBridge.isCaretBrowsingEnabled(mProfile));
+     }
+ 
+@@ -57,7 +60,7 @@ public class AccessibilitySettingsBridgeTest {
+                         AccessibilitySettingsBridge.AccessibilityCaretBrowsingAction.ENABLED);
+ 
+         AccessibilitySettingsBridge.setCaretBrowsingEnabled(mProfile, true);
+-        verify(mAccessibilitySettingsBridgeJni).setCaretBrowsingEnabled(mProfile, true);
++        verify(mPrefs).setBoolean(Pref.CARET_BROWSING_ENABLED, true);
+         histogramWatcher.assertExpected();
+     }
+ 
+@@ -69,7 +72,7 @@ public class AccessibilitySettingsBridgeTest {
+                         AccessibilitySettingsBridge.ACCESSIBILITY_CARET_BROWING_HISTOGRAM,
+                         AccessibilitySettingsBridge.AccessibilityCaretBrowsingAction.DISABLED);
+         AccessibilitySettingsBridge.setCaretBrowsingEnabled(mProfile, false);
+-        verify(mAccessibilitySettingsBridgeJni).setCaretBrowsingEnabled(mProfile, false);
++        verify(mPrefs).setBoolean(Pref.CARET_BROWSING_ENABLED, false);
+         histogramWatcher.assertExpected();
+     }
+ 
+@@ -77,24 +80,20 @@ public class AccessibilitySettingsBridgeTest {
+     @SmallTest
+     public void testSetShowCaretBrowsingDialogPreference() {
+         AccessibilitySettingsBridge.setShowCaretBrowsingDialogPreference(mProfile, true);
+-        verify(mAccessibilitySettingsBridgeJni)
+-                .setShowCaretBrowsingDialogPreference(mProfile, true);
++        verify(mPrefs).setBoolean(Pref.SHOW_CARET_BROWSING_DIALOG, true);
+ 
+         AccessibilitySettingsBridge.setShowCaretBrowsingDialogPreference(mProfile, false);
+-        verify(mAccessibilitySettingsBridgeJni)
+-                .setShowCaretBrowsingDialogPreference(mProfile, false);
++        verify(mPrefs).setBoolean(Pref.SHOW_CARET_BROWSING_DIALOG, false);
+     }
+ 
+     @Test
+     @SmallTest
+     public void testIsShowCaretBrowsingDialogPreference() {
+-        when(mAccessibilitySettingsBridgeJni.isShowCaretBrowsingDialogPreference(mProfile))
+-                .thenReturn(true);
++        when(mPrefs.getBoolean(Pref.SHOW_CARET_BROWSING_DIALOG)).thenReturn(true);
+         Assert.assertTrue(
+                 AccessibilitySettingsBridge.isShowCaretBrowsingDialogPreference(mProfile));
+ 
+-        when(mAccessibilitySettingsBridgeJni.isShowCaretBrowsingDialogPreference(mProfile))
+-                .thenReturn(false);
++        when(mPrefs.getBoolean(Pref.SHOW_CARET_BROWSING_DIALOG)).thenReturn(false);
+         Assert.assertFalse(
+                 AccessibilitySettingsBridge.isShowCaretBrowsingDialogPreference(mProfile));
+     }
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/app/bookmarks/BookmarkTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/app/bookmarks/BookmarkTest.java
+index 4024f495b4d0f6b828812da01c31e9e401ab96ec..be158e789520247ecb0e9c36ef6bbf6d34787b10 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/app/bookmarks/BookmarkTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/app/bookmarks/BookmarkTest.java
+@@ -111,7 +111,6 @@ import org.chromium.chrome.browser.bookmarks.ImprovedBookmarkRow;
+ import org.chromium.chrome.browser.bookmarks.PowerBookmarkUtils;
+ import org.chromium.chrome.browser.bookmarks.bar.BookmarkBarUtils;
+ import org.chromium.chrome.browser.commerce.ShoppingServiceFactory;
+-import org.chromium.chrome.browser.commerce.ShoppingServiceFactoryJni;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
+ import org.chromium.chrome.browser.preferences.ChromeSharedPreferences;
+@@ -216,7 +215,7 @@ public class BookmarkTest {
+     public void setUp() {
+         BookmarkModel.clearLastUsedParent();
+         // Setup the shopping service.
+-        ShoppingServiceFactoryJni.setInstanceForTesting(mShoppingServiceFactoryJniMock);
++        ShoppingServiceFactory.setNativeBindingsForTesting(mShoppingServiceFactoryJniMock);
+         doReturn(mShoppingService).when(mShoppingServiceFactoryJniMock).getForProfile(any());
+ 
+         CommerceFeatureUtilsJni.setInstanceForTesting(mCommerceFeatureUtilsJniMock);
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/app/bookmarks/PartnerBookmarkTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/app/bookmarks/PartnerBookmarkTest.java
+index 5beec3ffc2bf425603433d0cebbd59bfc4b341a3..d44f932c7139875235f8105437df3d7346cde8ec 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/app/bookmarks/PartnerBookmarkTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/app/bookmarks/PartnerBookmarkTest.java
+@@ -37,7 +37,6 @@ import org.chromium.chrome.browser.bookmarks.BookmarkManagerTestingDelegate;
+ import org.chromium.chrome.browser.bookmarks.BookmarkModel;
+ import org.chromium.chrome.browser.bookmarks.BookmarkUtils;
+ import org.chromium.chrome.browser.commerce.ShoppingServiceFactory;
+-import org.chromium.chrome.browser.commerce.ShoppingServiceFactoryJni;
+ import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
+ import org.chromium.chrome.test.transit.ChromeTransitTestRules;
+ import org.chromium.chrome.test.transit.FreshCtaTransitTestRule;
+@@ -79,7 +78,7 @@ public class PartnerBookmarkTest {
+     @Before
+     public void setUp() {
+         // Setup the shopping service.
+-        ShoppingServiceFactoryJni.setInstanceForTesting(mShoppingServiceFactoryJniMock);
++        ShoppingServiceFactory.setNativeBindingsForTesting(mShoppingServiceFactoryJniMock);
+         doReturn(mShoppingService).when(mShoppingServiceFactoryJniMock).getForProfile(any());
+         CommerceFeatureUtilsJni.setInstanceForTesting(mCommerceFeatureUtilsJniMock);
+         doReturn(false).when(mCommerceFeatureUtilsJniMock).isShoppingListEligible(anyLong());
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/app/tabmodel/PersistentStoreCleanerTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/app/tabmodel/PersistentStoreCleanerTest.java
+index 35ea0571691ec631c1c20447652e5842b4295ce4..c0f9a5123b1f33b5669edff28494f72d9e351b67 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/app/tabmodel/PersistentStoreCleanerTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/app/tabmodel/PersistentStoreCleanerTest.java
+@@ -49,8 +49,8 @@ import org.chromium.chrome.browser.tab.Tab;
+ import org.chromium.chrome.browser.tab.TabArchiveSettings;
+ import org.chromium.chrome.browser.tab.TabId;
+ import org.chromium.chrome.browser.tab.TabLaunchType;
++import org.chromium.chrome.browser.tab.TabSessionStorage;
+ import org.chromium.chrome.browser.tab.TabStateStorageFlagHelper;
+-import org.chromium.chrome.browser.tab.TabStateStorageService;
+ import org.chromium.chrome.browser.tab.TabStateStorageServiceFactory;
+ import org.chromium.chrome.browser.tab_ui.TabContentManager;
+ import org.chromium.chrome.browser.tabmodel.HeadlessTabModelSelectorImpl;
+@@ -91,7 +91,7 @@ public class PersistentStoreCleanerTest {
+             ChromeTransitTestRules.freshChromeTabbedActivityRule();
+ 
+     private Profile mProfile;
+-    private TabStateStorageService mService;
++    private TabSessionStorage mService;
+     private StorageLoadedData mLoadedData;
+ 
+     @Before
+@@ -645,8 +645,7 @@ public class PersistentStoreCleanerTest {
+         return mActivityTestRule.getActivity().getTabModelOrchestratorSupplier().get();
+     }
+ 
+-    private StorageLoadedData loadAllDataSync(String windowTag, boolean incognito)
+-            throws Exception {
++    private StorageLoadedData loadAllDataSync(String windowTag, boolean incognito) throws Exception {
+         if (mLoadedData != null) {
+             runOnUiThreadBlocking(mLoadedData::destroy);
+             mLoadedData = null;
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/app/tabmodel/TabbedModeTabModelStoreTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/app/tabmodel/TabbedModeTabModelStoreTest.java
+index 97cf0981b2a684259ab9ee209b7fcd33d2b19e66..f3a3d2236e720d9f7d6aee79678fe04b8dee215e 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/app/tabmodel/TabbedModeTabModelStoreTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/app/tabmodel/TabbedModeTabModelStoreTest.java
+@@ -42,8 +42,8 @@ import org.chromium.chrome.browser.tab.Tab;
+ import org.chromium.chrome.browser.tab.TabGroupCollectionData;
+ import org.chromium.chrome.browser.tab.TabId;
+ import org.chromium.chrome.browser.tab.TabSelectionType;
++import org.chromium.chrome.browser.tab.TabSessionStorage;
+ import org.chromium.chrome.browser.tab.TabStateStorageFlagHelper;
+-import org.chromium.chrome.browser.tab.TabStateStorageService;
+ import org.chromium.chrome.browser.tab.TabStateStorageServiceFactory;
+ import org.chromium.chrome.browser.tabmodel.PersistentStoreMigrationManager.StoreType;
+ import org.chromium.chrome.browser.tabmodel.TabClosureParams;
+@@ -71,7 +71,7 @@ public class TabbedModeTabModelStoreTest {
+             ChromeTransitTestRules.freshChromeTabbedActivityRule();
+ 
+     private Profile mProfile;
+-    private TabStateStorageService mService;
++    private TabSessionStorage mService;
+     private TabModel mTabModel;
+     private StorageLoadedData mLoadedData;
+ 
+@@ -700,7 +700,7 @@ public class TabbedModeTabModelStoreTest {
+                 break;
+             }
+         }
+-        assertTrue("Newly added tab should exist in TabStateStorageService DB", foundInDb);
++        assertTrue("Newly added tab should exist in TabSessionStorage DB", foundInDb);
+     }
+ 
+     @Test
+@@ -802,8 +802,7 @@ public class TabbedModeTabModelStoreTest {
+                 runOnUiThreadBlocking(() -> newModel.getTabById(newTabId)));
+     }
+ 
+-    private StorageLoadedData loadAllDataSync(String windowTag, boolean incognito)
+-            throws Exception {
++    private StorageLoadedData loadAllDataSync(String windowTag, boolean incognito) throws Exception {
+         if (mLoadedData != null) {
+             runOnUiThreadBlocking(mLoadedData::destroy);
+             mLoadedData = null;
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/appearance/settings/AppearanceSettingsFragmentTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/appearance/settings/AppearanceSettingsFragmentTest.java
+index d2567d705b4a4261d81501e07464657d88d2a865..91e5a71cf9637688a8ec48adbd14d141378b87cf 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/appearance/settings/AppearanceSettingsFragmentTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/appearance/settings/AppearanceSettingsFragmentTest.java
+@@ -66,7 +66,6 @@ import org.chromium.chrome.browser.bookmarks.bar.BookmarkBarUtils.BookmarkBarSet
+ import org.chromium.chrome.browser.feature_engagement.TrackerFactory;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.glic.GlicEnabling;
+-import org.chromium.chrome.browser.glic.GlicEnablingJni;
+ import org.chromium.chrome.browser.homepage.HomepageManager;
+ import org.chromium.chrome.browser.homepage.settings.HomepageSettings;
+ import org.chromium.chrome.browser.night_mode.NightModeUtils;
+@@ -142,7 +141,7 @@ public class AppearanceSettingsFragmentTest {
+         when(mUserPrefsJni.get(mProfile)).thenReturn(mPrefService);
+ 
+         // Set up natives.
+-        GlicEnablingJni.setInstanceForTesting(mGlicEnablingJni);
++        GlicEnabling.setNativeBindingsForTesting(mGlicEnablingJni);
+         // Settings may resolve and cache the bottom bar candidate; reset it after every test.
+         BottomBarActionEligibility.setCachedCandidateExtraActionForTesting(null);
+         PrefChangeRegistrarJni.setInstanceForTesting(mPrefChangeRegistrarJni);
+@@ -203,7 +202,7 @@ public class AppearanceSettingsFragmentTest {
+ 
+     @AfterClass
+     public static void tearDown() {
+-        GlicEnablingJni.setInstanceForTesting(null);
++        GlicEnabling.setNativeBindingsForTesting(null);
+         PrefChangeRegistrarJni.setInstanceForTesting(null);
+         UserPrefsJni.setInstanceForTesting(null);
+     }
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/contextmenu/ChromeContextMenuPopulatorTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/contextmenu/ChromeContextMenuPopulatorTest.java
+index 0679c3d7cb405ebd4ab7d183f3cdc85750dfe338..b58479f66a0342180402e1478abaf9d51dcc2b8d 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/contextmenu/ChromeContextMenuPopulatorTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/contextmenu/ChromeContextMenuPopulatorTest.java
+@@ -101,8 +101,10 @@ import org.chromium.chrome.browser.incognito.IncognitoUtils;
+ import org.chromium.chrome.browser.lens.LensEntryPoint;
+ import org.chromium.chrome.browser.lens.LensIntentParams;
+ import org.chromium.chrome.browser.multiwindow.MultiWindowUtils;
++import org.chromium.chrome.browser.policy.PolicyServiceFactory;
++import org.chromium.chrome.browser.profiles.ChromiumProfile;
++import org.chromium.chrome.browser.profiles.ChromiumProfileJni;
+ import org.chromium.chrome.browser.profiles.Profile;
+-import org.chromium.chrome.browser.profiles.ProfileJni;
+ import org.chromium.chrome.browser.search_engines.TemplateUrlServiceFactory;
+ import org.chromium.chrome.browser.selection.ChromeSelectionDropdownMenuDelegate;
+ import org.chromium.chrome.browser.share.ChromeShareExtras;
+@@ -115,7 +117,6 @@ import org.chromium.chrome.browser.signin.services.IdentityServicesProvider;
+ import org.chromium.chrome.browser.tab.Tab;
+ import org.chromium.chrome.browser.tab.TabContextMenuItemDelegate;
+ import org.chromium.chrome.browser.translate.TranslateBridge;
+-import org.chromium.chrome.browser.translate.TranslateBridgeJni;
+ import org.chromium.chrome.browser.ui.signin.ForcedSigninStatusProvider;
+ import org.chromium.chrome.test.ChromeJUnit4RunnerDelegate;
+ import org.chromium.chrome.test.OverrideContextWrapperTestRule;
+@@ -123,6 +124,8 @@ import org.chromium.components.browser_ui.share.ShareParams;
+ import org.chromium.components.embedder_support.contextmenu.ContextMenuImageFormat;
+ import org.chromium.components.embedder_support.contextmenu.ContextMenuNativeDelegate;
+ import org.chromium.components.embedder_support.contextmenu.ContextMenuParams;
++import org.chromium.components.policy.PolicyMap;
++import org.chromium.components.policy.PolicyService;
+ import org.chromium.components.embedder_support.util.EmbedderSupportFeatures;
+ import org.chromium.components.externalauth.ExternalAuthUtils;
+ import org.chromium.components.search_engines.TemplateUrlService;
+@@ -199,11 +202,11 @@ public class ChromeContextMenuPopulatorTest {
+     @Mock private RenderFrameHost mRenderFrameHost;
+     @Mock private WindowAndroid mWindowAndroid;
+     @Mock private Profile mProfile;
+-    @Mock private Profile.Natives mProfileNatives;
++    @Mock private ChromiumProfile.Natives mChromiumProfileNatives;
+     @Mock private MenuModelBridge mMenuModelBridge;
+     @Mock private ChromeContextMenuPopulator.PendingIntentSender mMockPendingIntentSender;
+     @Mock private ForcedSigninStatusProvider mMockForcedSigninStatusProvider;
+-    @Mock private TranslateBridge.Natives mTranslateBridgeMock;
++    @Mock private TranslateBridge.ChromiumPageBindings mTranslateBridgeMock;
+     @Mock private KeyboardShortcuts.Natives mKeyboardShortcutsJniMock;
+     @Mock private GlicKeyedService mGlicKeyedService;
+     @Captor private ArgumentCaptor<Callback<Uri>> mImageSavedCallbackCaptor;
+@@ -227,7 +230,7 @@ public class ChromeContextMenuPopulatorTest {
+         when(mSendTabToSelfAndroidBridgeNatives.getEntryPointDisplayReason(any(), anyString()))
+                 .thenReturn(1);
+         when(mMenuModelBridge.populateModelList()).thenReturn(new ModelList());
+-        TranslateBridgeJni.setInstanceForTesting(mTranslateBridgeMock);
++        TranslateBridge.setPageBindingsForTesting(mTranslateBridgeMock);
+         when(mTranslateBridgeMock.getTargetLanguage(any())).thenReturn("en");
+         KeyboardShortcutsJni.setInstanceForTesting(mKeyboardShortcutsJniMock);
+         when(mKeyboardShortcutsJniMock.getShortcutTextForCommandId(anyInt())).thenReturn("");
+@@ -265,8 +268,8 @@ public class ChromeContextMenuPopulatorTest {
+ 
+         TemplateUrlServiceFactory.setInstanceForTesting(mTemplateUrlService);
+         when(mTemplateUrlService.isDefaultSearchEngineGoogle()).thenReturn(true);
+-        ProfileJni.setInstanceForTesting(mProfileNatives);
+-        when(mProfileNatives.fromWebContents(eq(mWebContents))).thenReturn(mProfile);
++        ChromiumProfileJni.setInstanceForTesting(mChromiumProfileNatives);
++        when(mChromiumProfileNatives.fromWebContents(eq(mWebContents))).thenReturn(mProfile);
+ 
+         IdentityServicesProvider.setInstanceForTests(mIdentityServicesProvider);
+         when(mIdentityServicesProvider.getIdentityManager(any())).thenReturn(mIdentityManager);
+@@ -561,6 +564,48 @@ public class ChromeContextMenuPopulatorTest {
+                 /* additionalNavigationParams= */ null);
+     }
+ 
++    @Test
++    @SmallTest
++    @UiThreadTest
++    public void testLinkMenuWithoutWebContents() {
++        setMandatoryFlowCompleted(false, true);
++        when(mItemDelegate.getWebContents()).thenReturn(null);
++        var policyService = Mockito.mock(PolicyService.class);
++        var policies = Mockito.mock(PolicyMap.class);
++        when(policyService.getPolicies()).thenReturn(policies);
++        PolicyServiceFactory.setPolicyServiceForTest(policyService);
++        var page = new GURL(PAGE_URL);
++        var link = new GURL("https://example.com/document.pdf");
++        var params = ContextMenuParams.forLink(page, link, "Document", 20, 30, MenuSourceType.TOUCH);
++        var context = new ContextThemeWrapper(
++                ContextUtils.getApplicationContext(), R.style.Theme_Chromium_Activity);
++        var populator = new ChromeContextMenuPopulator(
++                mItemDelegate, SupplierUtils.of(mShareDelegate), List.of(),
++                ContextMenuMode.NORMAL, context, params, null);
++
++        var items = populator.buildContextMenu();
++        assertNotNull(findItemWithId(items, R.id.contextmenu_open_in_new_tab));
++        assertNotNull(findItemWithId(items, R.id.contextmenu_save_link_as));
++        var copyItem = findItemWithId(items, R.id.contextmenu_copy_link_address);
++        assertNotNull(copyItem);
++        assertTrue(copyItem.model.get(ENABLED));
++
++        populator.onItemSelected(R.id.contextmenu_open_in_new_tab);
++        verify(mItemDelegate).onOpenInNewTab(link, null, false, null);
++        populator.onItemSelected(R.id.contextmenu_save_link_as);
++        verify(mItemDelegate).startDownload(link, true);
++        populator.onItemSelected(R.id.contextmenu_copy_link_address);
++
++        when(policies.getListValueAsString("DataControlsRules")).thenReturn("[{}]");
++        items = populator.buildContextMenu();
++        copyItem = findItemWithId(items, R.id.contextmenu_copy_link_address);
++        assertNotNull(copyItem);
++        assertFalse(copyItem.model.get(ENABLED));
++        populator.onItemSelected(R.id.contextmenu_copy_link_address);
++        verify(mItemDelegate)
++                .onSaveToClipboard(link.getSpec(), TabContextMenuItemDelegate.ClipboardType.LINK_URL);
++    }
++
+     @Test
+     @SmallTest
+     @UiThreadTest
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/customtabs/CustomTabActivityAppMenuTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/customtabs/CustomTabActivityAppMenuTest.java
+index 4029286d96ad883135d9c146a99aa129849f1bc9..5e133a4b06c7bc36d25ece4bf6469d1204c108a8 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/customtabs/CustomTabActivityAppMenuTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/customtabs/CustomTabActivityAppMenuTest.java
+@@ -73,7 +73,6 @@ import org.chromium.chrome.browser.tab.Tab;
+ import org.chromium.chrome.browser.tabmodel.TabModel;
+ import org.chromium.chrome.browser.tabmodel.TabModelUtils;
+ import org.chromium.chrome.browser.translate.TranslateBridge;
+-import org.chromium.chrome.browser.translate.TranslateBridgeJni;
+ import org.chromium.chrome.browser.ui.appmenu.AppMenuCoordinator;
+ import org.chromium.chrome.browser.ui.appmenu.AppMenuHandler;
+ import org.chromium.chrome.browser.ui.appmenu.AppMenuItemProperties;
+@@ -105,7 +104,7 @@ public class CustomTabActivityAppMenuTest {
+     private static final int NUM_CHROME_MENU_ITEMS_WITH_DIVIDER = 7;
+     private static final String TEST_PAGE = "/chrome/test/data/android/google.html";
+     private static final String TEST_MENU_TITLE = "testMenuTitle";
+-    @Mock private TranslateBridge.Natives mTranslateBridgeJniMock;
++    @Mock private TranslateBridge.ChromiumPageBindings mTranslateBridgeJniMock;
+ 
+     @Rule public final MockitoRule mMockitoRule = MockitoJUnit.rule();
+ 
+@@ -146,8 +145,8 @@ public class CustomTabActivityAppMenuTest {
+     public void setUp() throws Exception {
+ 
+         // Mock translate bridge so "Translate..." menu item doesn't unexpectedly show up.
+-        TranslateBridgeJni.setInstanceForTesting(mTranslateBridgeJniMock);
+-        TranslateBridgeJni.setInstanceForTesting(mTranslateBridgeJniMock);
++        TranslateBridge.setPageBindingsForTesting(mTranslateBridgeJniMock);
++        TranslateBridge.setPageBindingsForTesting(mTranslateBridgeJniMock);
+ 
+         ThreadUtils.runOnUiThreadBlocking(() -> FirstRunStatus.setFirstRunFlowComplete(true));
+         mTestPage = mCustomTabActivityTestRule.getTestServer().getURL(TEST_PAGE);
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/customtabs/CustomTabActivityIncognitoTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/customtabs/CustomTabActivityIncognitoTest.java
+index 2a441f8ee4dab44752f0b8e0cc09e90699babe18..26ee7137803bffe465494690f21d21b49f86d272 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/customtabs/CustomTabActivityIncognitoTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/customtabs/CustomTabActivityIncognitoTest.java
+@@ -79,7 +79,6 @@ import org.chromium.chrome.browser.preferences.Pref;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.profiles.ProfileManager;
+ import org.chromium.chrome.browser.translate.TranslateBridge;
+-import org.chromium.chrome.browser.translate.TranslateBridgeJni;
+ import org.chromium.chrome.browser.ui.appmenu.AppMenuItemProperties;
+ import org.chromium.chrome.browser.ui.appmenu.AppMenuTestSupport;
+ import org.chromium.chrome.browser.util.BrowserUiUtils;
+@@ -119,14 +118,14 @@ public class CustomTabActivityIncognitoTest {
+             new IncognitoCustomTabActivityTestRule();
+ 
+     @Rule public EmbeddedTestServerRule mEmbeddedTestServerRule = new EmbeddedTestServerRule();
+-    @Mock private TranslateBridge.Natives mTranslateBridgeJniMock;
++    @Mock private TranslateBridge.ChromiumPageBindings mTranslateBridgeJniMock;
+ 
+     @Before
+     public void setUp() throws TimeoutException {
+ 
+         // Mock translate bridge so "Translate..." menu item doesn't unexpectedly show up.
+-        TranslateBridgeJni.setInstanceForTesting(mTranslateBridgeJniMock);
+-        TranslateBridgeJni.setInstanceForTesting(mTranslateBridgeJniMock);
++        TranslateBridge.setPageBindingsForTesting(mTranslateBridgeJniMock);
++        TranslateBridge.setPageBindingsForTesting(mTranslateBridgeJniMock);
+ 
+         FirstRunStatus.setFirstRunFlowComplete(true);
+         mTestPage = mEmbeddedTestServerRule.getServer().getURL(TEST_PAGE);
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/customtabs/TrustedCdnPublisherUrlTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/customtabs/TrustedCdnPublisherUrlTest.java
+index 73cf000d6c2064ef8ae2a87fb94e6775a7003192..833eea0a26d6e223416e0f5691999c05ee7537ff 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/customtabs/TrustedCdnPublisherUrlTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/customtabs/TrustedCdnPublisherUrlTest.java
+@@ -82,7 +82,6 @@ import org.chromium.chrome.test.util.ChromeRenderTestRule;
+ import org.chromium.components.offlinepages.SavePageResult;
+ import org.chromium.components.security_state.ConnectionSecurityLevel;
+ import org.chromium.components.security_state.SecurityStateModel;
+-import org.chromium.components.security_state.SecurityStateModelJni;
+ import org.chromium.components.url_formatter.SchemeDisplay;
+ import org.chromium.components.url_formatter.UrlFormatter;
+ import org.chromium.content_public.browser.test.util.TestTouchUtils;
+@@ -159,7 +158,7 @@ public class TrustedCdnPublisherUrlTest {
+ 
+         LibraryLoader.getInstance().ensureInitialized();
+ 
+-        SecurityStateModelJni.setInstanceForTesting(mSecurityStateModelNatives);
++        SecurityStateModel.setNativesForTesting(mSecurityStateModelNatives);
+         doReturn(ConnectionSecurityLevel.SECURE)
+                 .when(mSecurityStateModelNatives)
+                 .getSecurityLevelForWebContents(any());
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/download/dialogs/DownloadLocationDialogTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/download/dialogs/DownloadLocationDialogTest.java
+index d982a09f5a87a799b17734c7135330f2f7145a4b..14e02d092a38a499717f9064964e831c2bbbdf01 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/download/dialogs/DownloadLocationDialogTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/download/dialogs/DownloadLocationDialogTest.java
+@@ -45,6 +45,7 @@ import org.chromium.chrome.browser.download.DownloadDirectoryProvider;
+ import org.chromium.chrome.browser.download.DownloadLocationDialogType;
+ import org.chromium.chrome.browser.download.DownloadPromptStatus;
+ import org.chromium.chrome.browser.download.TestDownloadDirectoryProvider;
++import org.chromium.chrome.browser.download.settings.DownloadLocationHelperImpl;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.flags.ChromeSwitches;
+ import org.chromium.chrome.browser.preferences.Pref;
+@@ -170,7 +171,7 @@ public class DownloadLocationDialogTest {
+                             totalBytes,
+                             dialogType,
+                             suggestedPath,
+-                            profile);
++                            new DownloadLocationHelperImpl(profile));
+                 });
+     }
+ 
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/history/HistoryTabHelperTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/history/HistoryTabHelperTest.java
+index 16771924ed432cd9e75acd61a2c074b6d01682ae..33a76f015130f1f080845c25c679ef63b10a7845 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/history/HistoryTabHelperTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/history/HistoryTabHelperTest.java
+@@ -124,9 +124,7 @@ public class HistoryTabHelperTest {
+ 
+     private String getAppId(ChromeTabbedActivity activity) {
+         return ThreadUtils.runOnUiThreadBlocking(
+-                () ->
+-                        HistoryTabHelper.getAppIdForTesting(
+-                                getCurrentTab(activity).getWebContents()));
++                () -> HistoryTabHelper.getAppIdForTesting(getCurrentTab(activity)));
+     }
+ 
+     private void registerTabModelAppIdObserver(
+@@ -155,8 +153,7 @@ public class HistoryTabHelperTest {
+                                             ThreadUtils.postOnUiThread(
+                                                     () -> {
+                                                         initialAppId.set(
+-                                                                HistoryTabHelper.getAppIdForTesting(
+-                                                                        tab.getWebContents()));
++                                                                HistoryTabHelper.getAppIdForTesting(tab));
+                                                     });
+                                             tab.addObserver(
+                                                     new TabObserver() {
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/init/ChromeBrowserInitializerTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/init/ChromeBrowserInitializerTest.java
+index 3f127f5738d8cfa32b6b8b45cfdee2d2f215e271..d2bcf624473af5ac16fe631e83f474a3da0387fd 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/init/ChromeBrowserInitializerTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/init/ChromeBrowserInitializerTest.java
+@@ -7,15 +7,22 @@ package org.chromium.chrome.browser.init;
+ import androidx.test.filters.SmallTest;
+ 
+ import org.junit.Assert;
++import org.junit.Assume;
+ import org.junit.Before;
+ import org.junit.Test;
+ import org.junit.runner.RunWith;
+ 
+ import org.chromium.base.ThreadUtils;
++import org.chromium.base.library_loader.LibraryProcessType;
++import org.chromium.build.annotations.Nullable;
++import org.chromium.chrome.browser.profiles.ProfileManager;
+ import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
++import org.chromium.content_public.browser.BrowserStartupController;
++import org.chromium.content_public.browser.BrowserStartupController.StartupMetrics;
+ 
+ import java.util.concurrent.Semaphore;
+ import java.util.concurrent.TimeUnit;
++import java.util.concurrent.atomic.AtomicInteger;
+ 
+ /** Tests for ChromeBrowserInitializer. */
+ @RunWith(ChromeJUnit4ClassRunner.class)
+@@ -34,7 +41,9 @@ public class ChromeBrowserInitializerTest {
+         ThreadUtils.runOnUiThreadBlocking(
+                 () -> {
+                     Assert.assertFalse(mInstance.isFullBrowserInitialized());
++                    Assert.assertFalse(mInstance.isFullBrowserStarted());
+                     mInstance.handleSynchronousStartup();
++                    Assert.assertTrue(mInstance.isFullBrowserStarted());
+                     Assert.assertTrue(mInstance.isFullBrowserInitialized());
+                     return true;
+                 });
+@@ -70,6 +79,54 @@ public class ChromeBrowserInitializerTest {
+         Assert.assertTrue(done.tryAcquire(10, TimeUnit.SECONDS));
+     }
+ 
++    @Test
++    @SmallTest
++    public void testWebViewConcurrentProcessStartup() throws Exception {
++        Assume.assumeFalse(mInstance.usesNativeProfileManager());
++        Semaphore completed = new Semaphore(0);
++        AtomicInteger successes = new AtomicInteger();
++        AtomicInteger failures = new AtomicInteger();
++        var callback =
++                new BrowserStartupController.StartupCallback() {
++                    @Override
++                    public void onSuccess(@Nullable StartupMetrics metrics) {
++                        Assert.assertTrue(ProfileManager.isInitialized());
++                        successes.incrementAndGet();
++                        completed.release();
++                    }
++
++                    @Override
++                    public void onFailure() {
++                        failures.incrementAndGet();
++                        completed.release();
++                    }
++                };
++
++        ThreadUtils.runOnUiThreadBlocking(
++                () -> {
++                    var controller = BrowserStartupController.getInstance();
++                    Assert.assertFalse(controller.isFullBrowserStarted());
++                    controller.addStartupCompletedObserver(callback);
++                    controller.startBrowserProcessesAsync(
++                            LibraryProcessType.PROCESS_BROWSER, false, false, false, callback);
++                    controller.startBrowserProcessesAsync(
++                            LibraryProcessType.PROCESS_BROWSER, false, false, false, callback);
++                    Assert.assertEquals(0, completed.availablePermits());
++                });
++
++        Assert.assertTrue(completed.tryAcquire(3, 10, TimeUnit.SECONDS));
++        ThreadUtils.runOnUiThreadBlocking(
++                () -> {
++                    var controller = BrowserStartupController.getInstance();
++                    Assert.assertTrue(controller.isFullBrowserStarted());
++                    Assert.assertFalse(controller.isRunningInMinimalBrowserMode());
++                    controller.addStartupCompletedObserver(callback);
++                });
++        Assert.assertTrue(completed.tryAcquire(10, TimeUnit.SECONDS));
++        Assert.assertEquals(4, successes.get());
++        Assert.assertEquals(0, failures.get());
++    }
++
+     @Test
+     @SmallTest
+     public void testDelayedTasks() throws Exception {
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/ntp/NewTabPageTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/ntp/NewTabPageTest.java
+index 4525807feea93fd26589c7e85b30eb8b68398f9b..3d09ee708b0b66ad6ab9b4bec905213fc8b31349 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/ntp/NewTabPageTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/ntp/NewTabPageTest.java
+@@ -73,7 +73,6 @@ import org.chromium.chrome.browser.logo.LogoCoordinator;
+ import org.chromium.chrome.browser.native_page.ContextMenuManager;
+ import org.chromium.chrome.browser.omnibox.OmniboxStub;
+ import org.chromium.chrome.browser.omnibox.fusebox.ComposeboxQueryControllerBridge;
+-import org.chromium.chrome.browser.omnibox.fusebox.ComposeboxQueryControllerBridgeJni;
+ import org.chromium.chrome.browser.omnibox.voice.VoiceRecognitionHandler;
+ import org.chromium.chrome.browser.profiles.ProfileManager;
+ import org.chromium.chrome.browser.search_engines.TemplateUrlServiceFactory;
+@@ -180,7 +179,7 @@ public class NewTabPageTest {
+     @Before
+     public void setUp() throws Exception {
+         ComposeplateUtils.setIsEnabledForTesting(true);
+-        ComposeboxQueryControllerBridgeJni.setInstanceForTesting(mComposeboxBridgeJni);
++        ComposeboxQueryControllerBridge.setNativeBindingsForTesting(mComposeboxBridgeJni);
+         when(mComposeboxBridgeJni.isFuseboxEligibleForProfile(any())).thenReturn(true);
+         mActivityTestRule.startOnBlankPage();
+         NewTabPageTestUtils.fakeGoogleAiModeButtonUiConfig();
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/page_info/PageInfoAboutThisSiteTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/page_info/PageInfoAboutThisSiteTest.java
+index 695ec4fa986683a2aee54d87cd43536699b13c85..921f57cee60096811021cfa4256e663c28c6d437 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/page_info/PageInfoAboutThisSiteTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/page_info/PageInfoAboutThisSiteTest.java
+@@ -109,7 +109,7 @@ public class PageInfoAboutThisSiteTest {
+     public void setUp() {
+         doReturn(true).when(mMockAboutThisSiteJni).isFeatureEnabled();
+         doReturn(R.drawable.ic_info_24dp).when(mMockAboutThisSiteJni).getJavaDrawableIconId();
+-        PageInfoAboutThisSiteControllerJni.setInstanceForTesting(mMockAboutThisSiteJni);
++        PageInfoAboutThisSiteController.setNativesForTesting(mMockAboutThisSiteJni);
+         mTestServerRule.setServerUsesHttps(true);
+         mStartingPage =
+                 mActivityTestRule
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/profiles/OtrProfileIdTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/profiles/OtrProfileIdTest.java
+index fc178f8f4725d699f7f91a6d69214a7126eccb07..8cd21fd51c18d27df97e370c8cba36f9b474e025 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/profiles/OtrProfileIdTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/profiles/OtrProfileIdTest.java
+@@ -193,26 +193,16 @@ public class OtrProfileIdTest {
+ 
+     @Test
+     @SmallTest
+-    public void testOtrProfileIdsAreEqualOnJavaAndNative() {
++    public void testPrimaryOtrProfileIdMatchesProfile() {
+         ThreadUtils.runOnUiThreadBlocking(
+                 () -> {
+-                    OtrProfileId otrProfileIdJava = OtrProfileId.getPrimaryOtrProfileId();
+-                    OtrProfileId otrProfileIdNative = OtrProfileIdJni.get().getPrimaryId();
+-                    assertThat(otrProfileIdJava).isEqualTo(otrProfileIdNative);
+-
+-                    Profile profileJava =
+-                            ProfileManager.getLastUsedRegularProfile()
+-                                    .getOffTheRecordProfile(
+-                                            otrProfileIdJava, /* createIfNeeded= */ true);
+-                    Profile profileNative =
+-                            ProfileManager.getLastUsedRegularProfile()
+-                                    .getOffTheRecordProfile(
+-                                            otrProfileIdNative, /* createIfNeeded= */ true);
+-                    assertThat(profileJava).isEqualTo(profileNative);
+-
+-                    ProfileKey profileKeyJava = profileJava.getProfileKey();
+-                    ProfileKey profileKeyNative = profileNative.getProfileKey();
+-                    assertThat(profileKeyJava).isEqualTo(profileKeyNative);
++                    Profile regular = ProfileManager.getLastUsedRegularProfile();
++                    OtrProfileId expected = OtrProfileId.getPrimaryOtrProfileId();
++                    Profile primary = regular.getOrCreatePrimaryOtrProfile();
++                    assertThat(primary.getOtrProfileId()).isEqualTo(expected);
++                    Profile resolved = regular.getOrCreateOffTheRecordProfile(expected);
++                    assertSame(primary, resolved);
++                    assertThat(primary.getProfileKey()).isEqualTo(resolved.getProfileKey());
+                 });
+     }
+ }
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/searchwidget/SearchActivityTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/searchwidget/SearchActivityTest.java
+index f55b26f063112156fe41d8e31cbeede423a22b82..51476a0be101088bf614edbccf48b4b8bea55d96 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/searchwidget/SearchActivityTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/searchwidget/SearchActivityTest.java
+@@ -64,7 +64,6 @@ import org.chromium.chrome.browser.night_mode.ChromeNightModeTestUtils;
+ import org.chromium.chrome.browser.omnibox.LocationBarCoordinator;
+ import org.chromium.chrome.browser.omnibox.UrlBar;
+ import org.chromium.chrome.browser.omnibox.suggestions.AutocompleteController;
+-import org.chromium.chrome.browser.omnibox.suggestions.AutocompleteControllerJni;
+ import org.chromium.chrome.browser.omnibox.voice.VoiceRecognitionHandler;
+ import org.chromium.chrome.browser.omnibox.voice.VoiceRecognitionIntentHandler;
+ import org.chromium.chrome.browser.profiles.ProfileManager;
+@@ -199,7 +198,7 @@ public class SearchActivityTest {
+     public void setUp() {
+         doReturn(true).when(mHandler).isVoiceSearchEnabled();
+ 
+-        AutocompleteControllerJni.setInstanceForTesting(mAutocompleteControllerJniMock);
++        AutocompleteController.setNativeMethodsForTesting(mAutocompleteControllerJniMock);
+         doReturn(mAutocompleteController).when(mAutocompleteControllerJniMock).getForProfile(any());
+ 
+         doAnswer(
+@@ -220,7 +219,7 @@ public class SearchActivityTest {
+ 
+     @After
+     public void tearDown() {
+-        AutocompleteControllerJni.setInstanceForTesting(null);
++        AutocompleteController.setNativeMethodsForTesting(null);
+     }
+ 
+     private AutocompleteMatch buildSimpleAutocompleteMatch(String url) {
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/status_indicator/StatusIndicatorTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/status_indicator/StatusIndicatorTest.java
+index 7f8db22baca882bdb3c0d65c0aaf94f84ac063f5..990d0d69128c7a375415bb80c5f05a9217d62a38 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/status_indicator/StatusIndicatorTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/status_indicator/StatusIndicatorTest.java
+@@ -12,6 +12,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.Visibility.VISIBLE;
+ import static androidx.test.espresso.matcher.ViewMatchers.withEffectiveVisibility;
+ import static androidx.test.espresso.matcher.ViewMatchers.withId;
+ 
++import static org.chromium.build.NullUtil.assertNonNull;
+ import static org.chromium.chrome.browser.url_constants.UrlConstantResolver.getOriginalNativeNtpUrl;
+ 
+ import android.graphics.Color;
+@@ -81,7 +82,7 @@ public class StatusIndicatorTest {
+                 ((TabbedRootUiCoordinator)
+                                 mActivityTestRule.getActivity().getRootUiCoordinatorForTesting())
+                         .getStatusIndicatorCoordinatorForTesting();
+-        mStatusIndicatorSceneLayer = mStatusIndicatorCoordinator.getSceneLayer();
++        mStatusIndicatorSceneLayer = assertNonNull(mStatusIndicatorCoordinator.getSceneLayer());
+         mControlContainer = mActivityTestRule.getActivity().findViewById(R.id.control_container);
+         mBrowserControlsStateProvider = mActivityTestRule.getActivity().getBrowserControlsManager();
+     }
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/suggestions/tile/MostVisitedTilesLayoutTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/suggestions/tile/MostVisitedTilesLayoutTest.java
+index 99dd49162826fe51fea02ce16a47e64a54eb2117..45031d6882586e9b158d4814cbdc7d97a317fbea 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/suggestions/tile/MostVisitedTilesLayoutTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/suggestions/tile/MostVisitedTilesLayoutTest.java
+@@ -45,7 +45,6 @@ import org.chromium.chrome.R;
+ import org.chromium.chrome.browser.app.ChromeActivity;
+ import org.chromium.chrome.browser.lifecycle.ActivityLifecycleDispatcher;
+ import org.chromium.chrome.browser.night_mode.ChromeNightModeTestUtils;
+-import org.chromium.chrome.browser.offlinepages.OfflinePageItem;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.profiles.ProfileManager;
+ import org.chromium.chrome.browser.suggestions.SiteSuggestion;
+@@ -57,7 +56,7 @@ import org.chromium.chrome.test.transit.FreshCtaTransitTestRule;
+ import org.chromium.chrome.test.transit.ntp.MvtsFacility;
+ import org.chromium.chrome.test.util.ActivityTestUtils;
+ import org.chromium.chrome.test.util.ChromeRenderTestRule;
+-import org.chromium.chrome.test.util.browser.offlinepages.FakeOfflinePageBridge;
++import org.chromium.chrome.test.util.browser.offlinepages.FakeTileOfflineModel;
+ import org.chromium.chrome.test.util.browser.suggestions.SuggestionsDependenciesRule;
+ import org.chromium.chrome.test.util.browser.suggestions.mostvisited.FakeMostVisitedSites;
+ import org.chromium.components.browser_ui.widget.displaystyle.UiConfig;
+@@ -297,7 +296,7 @@ public class MostVisitedTilesLayoutTest {
+         ViewGroup mvTilesLayout =
+                 ThreadUtils.runOnUiThreadBlocking(
+                         () -> {
+-                            setOfflinePageBridge(offlineUrls);
++                            setOfflineTiles(offlineUrls);
+                             // Overlay the content instead of replacing it with setContentView(),
+                             // which would break the hub when the test rule closes the tabs during
+                             // cleanup.
+@@ -333,17 +332,13 @@ public class MostVisitedTilesLayoutTest {
+         return renderTiles(Collections.emptyList());
+     }
+ 
+-    private void setOfflinePageBridge(List<GURL> offlineUrls) {
+-        FakeOfflinePageBridge offlinePageBridge = new FakeOfflinePageBridge();
+-        List<OfflinePageItem> offlinePageItems = new ArrayList<>();
++    private void setOfflineTiles(List<GURL> offlineUrls) {
++        var offlineIds = new java.util.HashMap<GURL, Long>();
+         for (int i = 0; i < offlineUrls.size(); i++) {
+-            offlinePageItems.add(
+-                    FakeOfflinePageBridge.createOfflinePageItem(
+-                            offlineUrls.get(i).getSpec(), i + 1L));
++            offlineIds.putIfAbsent(offlineUrls.get(i), i + 1L);
+         }
+-        offlinePageBridge.setItems(offlinePageItems);
+-        offlinePageBridge.setIsOfflinePageModelLoaded(true);
+-        mSuggestionsDeps.getFactory().offlinePageBridge = offlinePageBridge;
++        mSuggestionsDeps.getFactory().offlineObserverFactory =
++                group -> new FakeTileOfflineModel(group, offlineIds);
+     }
+ 
+     private void initializeCoordinator(ViewGroup containerLayout) {
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/tab/TabArchiverTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/tab/TabArchiverTest.java
+index 6d1a869ede5243ed329367201de014b6969dd66e..373f46a8529b5a7c941535f9fe6065d246c7cfba 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/tab/TabArchiverTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/tab/TabArchiverTest.java
+@@ -1340,7 +1340,7 @@ public class TabArchiverTest {
+ 
+         assertNotNull(archivedTab);
+         assertNull(archivedTab.getWebContents());
+-        assertNotNull(archivedTab.getWebContentsState());
++        assertNotNull(archivedTab.getFrozenPageState());
+ 
+         // Unarchive and restore the frozen tab into the regular tab model.
+         runOnUiThreadBlocking(
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/tab/TabImplTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/tab/TabImplTest.java
+index a87653db7e56fc033e1feb277e5d80d6951f67ac..58e90c39f330c0242a9214929c165b194ac98eab 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/tab/TabImplTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/tab/TabImplTest.java
+@@ -407,11 +407,9 @@ public class TabImplTest {
+ 
+         assertFalse("Tab should not be frozen", tab.isFrozen());
+         assertNotNull("WebContents should not be null", tab.getWebContents());
+-        assertNotNull("Pending load params should not be null", tab.getPendingLoadParams());
++        assertNotNull("Pending load params should not be null", tab.getPendingNavigationUrl());
+         assertEquals(
+-                "Pending load params should have the new URL",
+-                url,
+-                tab.getPendingLoadParams().getUrl());
++                "Pending load params should have the new URL", url, tab.getPendingNavigationUrl());
+         assertEquals("URL should be updated", url, tab.getUrl().getSpec());
+         assertEquals("Title should be updated", "title", tab.getTitle());
+     }
+@@ -444,11 +442,9 @@ public class TabImplTest {
+         ThreadUtils.runOnUiThreadBlocking(
+                 () -> tab.discardAndAppendPendingNavigation(new LoadUrlParams(url1), "title1"));
+ 
+-        assertNotNull("Pending load params should not be null", tab.getPendingLoadParams());
++        assertNotNull("Pending load params should not be null", tab.getPendingNavigationUrl());
+         assertEquals(
+-                "Pending load params should have the new URL",
+-                url1,
+-                tab.getPendingLoadParams().getUrl());
++                "Pending load params should have the new URL", url1, tab.getPendingNavigationUrl());
+         assertEquals("URL should be updated", url1, tab.getUrl().getSpec());
+         assertEquals("Title should be updated", "title1", tab.getTitle());
+ 
+@@ -459,7 +455,7 @@ public class TabImplTest {
+         WebContents webContents = tab.getWebContents();
+         assertNotNull(webContents);
+         CriteriaHelper.pollUiThread(() -> !webContents.getNavigationController().needsReload());
+-        assertNull("Pending load params should be null", tab.getPendingLoadParams());
++        assertNull("Pending load params should be null", tab.getPendingNavigationUrl());
+         assertEquals("URL should be updated", url2, tab.getUrl().getSpec());
+         // Title will be updated asynchronously.
+     }
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/tab/TabStateTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/tab/TabStateTest.java
+index 69ccd6fc19df731e445445f703a14b013b0ae45c..ac7047de47333d4b179d39edbaa19a9d775220cb 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/tab/TabStateTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/tab/TabStateTest.java
+@@ -17,12 +17,13 @@ import org.chromium.base.ThreadUtils;
+ import org.chromium.base.test.util.Features.DisableFeatures;
+ import org.chromium.base.test.util.Features.EnableFeatures;
+ import org.chromium.base.test.util.Restriction;
++import org.chromium.chrome.browser.app.tabmodel.TabStateFiles;
+ import org.chromium.chrome.browser.crypto.CipherFactory;
++import org.chromium.chrome.browser.engine.ChromiumPageStateMetadata;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.profiles.ProfileManager;
+ import org.chromium.chrome.browser.tabmodel.TestTabModelDirectory;
+-import org.chromium.chrome.browser.tabpersistence.TabStateFileManager;
+ import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
+ import org.chromium.content_public.browser.test.NativeLibraryTestUtils;
+ import org.chromium.ui.base.DeviceFormFactor;
+@@ -60,11 +61,16 @@ public class TabStateTest {
+ 
+         File tabStateFile = new File(mTestTabModelDirectory.getBaseDirectory(), info.filename);
+         TabState tabState =
+-                TabStateFileManager.restoreTabStateInternal(tabStateFile, false, mCipherFactory);
++                TabStateFiles.get().restoreTabStateInternal(tabStateFile, false, mCipherFactory);
+         Assert.assertNotNull(tabState);
+         Assert.assertEquals(info.url, tabState.contentsState.getVirtualUrlFromState());
+         Assert.assertEquals(info.title, tabState.contentsState.getDisplayTitleFromState());
+         Assert.assertEquals(info.version, tabState.contentsState.version());
++        var metadata = ChromiumPageStateMetadata.read(tabState.contentsState);
++        Assert.assertNotNull(metadata);
++        Assert.assertEquals(info.url, metadata.url());
++        Assert.assertEquals(info.title, metadata.title());
++        Assert.assertFalse(metadata.offTheRecord());
+     }
+ 
+     @Test
+@@ -90,9 +96,9 @@ public class TabStateTest {
+         mTestTabModelDirectory.writeTabStateFile(info);
+         File tabStateFile = new File(mTestTabModelDirectory.getBaseDirectory(), info.filename);
+         TabState tabState =
+-                TabStateFileManager.restoreTabStateInternal(tabStateFile, false, mCipherFactory);
++                TabStateFiles.get().restoreTabStateInternal(tabStateFile, false, mCipherFactory);
+         Assert.assertNotNull(tabState);
+-        WebContentsState state = tabState.contentsState;
++        var state = (WebContentsState) tabState.contentsState;
+         Assert.assertNotNull(state);
+ 
+         // 1. First call extracts and caches
+@@ -120,9 +126,9 @@ public class TabStateTest {
+         mTestTabModelDirectory.writeTabStateFile(info);
+         File tabStateFile = new File(mTestTabModelDirectory.getBaseDirectory(), info.filename);
+         TabState tabState =
+-                TabStateFileManager.restoreTabStateInternal(tabStateFile, false, mCipherFactory);
++                TabStateFiles.get().restoreTabStateInternal(tabStateFile, false, mCipherFactory);
+         Assert.assertNotNull(tabState);
+-        WebContentsState state = tabState.contentsState;
++        var state = (WebContentsState) tabState.contentsState;
+         Assert.assertNotNull(state);
+ 
+         // Create a new WebContentsState with an unsupported version (e.g., 999)
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/tab/WebContentsStateTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/tab/WebContentsStateTest.java
+index 9ffcbf2e57896e7f7b3775ed65d6f62ce684b826..d1a58870c35205d96e3c058de7ec520bdd07e873 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/tab/WebContentsStateTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/tab/WebContentsStateTest.java
+@@ -17,11 +17,11 @@ import org.chromium.base.StreamUtil;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.base.test.BaseJUnit4ClassRunner;
+ import org.chromium.base.test.util.Batch;
++import org.chromium.chrome.browser.app.tabmodel.TabStateFiles;
+ import org.chromium.chrome.browser.crypto.CipherFactory;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.profiles.ProfileManager;
+ import org.chromium.chrome.browser.tabmodel.TestTabModelDirectory;
+-import org.chromium.chrome.browser.tabpersistence.TabStateFileManager;
+ import org.chromium.content_public.browser.test.NativeLibraryTestUtils;
+ 
+ import java.io.File;
+@@ -80,8 +80,8 @@ public class WebContentsStateTest {
+ 
+         File tabStateFile = new File(mTestTabModelDirectory.getBaseDirectory(), "tab0");
+         TabState tabState =
+-                TabStateFileManager.restoreTabStateInternal(
+-                        tabStateFile, false, new CipherFactory());
++                TabStateFiles.get()
++                        .restoreTabStateInternal(tabStateFile, false, new CipherFactory());
+         // Garbage-in, garbage out. Client code must be tolerant to null TabState
+         Assert.assertNotNull(tabState);
+         Assert.assertNotNull(tabState.contentsState);
+@@ -90,7 +90,8 @@ public class WebContentsStateTest {
+         ThreadUtils.runOnUiThreadBlocking(
+                 () -> {
+                     // Return a null contents state but don't crash.
+-                    Assert.assertNull(tabState.contentsState.restoreWebContents(mProfile, false));
++                    var contentsState = (WebContentsState) tabState.contentsState;
++                    Assert.assertNull(contentsState.restoreWebContents(mProfile, false));
+                 });
+     }
+ }
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/tab/state/TabStateFlatBufferTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/tab/state/TabStateFlatBufferTest.java
+index ee33e79d00359f8edac6613c0cccea631e2a1e68..3468f25e32d3220d4bd1b8e50e1dc0a80954c456 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/tab/state/TabStateFlatBufferTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/tab/state/TabStateFlatBufferTest.java
+@@ -22,6 +22,7 @@ import org.chromium.base.test.util.Criteria;
+ import org.chromium.base.test.util.CriteriaHelper;
+ import org.chromium.base.test.util.HistogramWatcher;
+ import org.chromium.base.test.util.Matchers;
++import org.chromium.chrome.browser.app.tabmodel.TabStateFiles;
+ import org.chromium.chrome.browser.crypto.CipherFactory;
+ import org.chromium.chrome.browser.tab.TabLaunchType;
+ import org.chromium.chrome.browser.tab.TabState;
+@@ -64,9 +65,9 @@ public class TabStateFlatBufferTest {
+     public void testFlatBufferTabStateRegularTab() throws ExecutionException, IOException {
+         TabState state = getTestTabState(false);
+         File file = getTestFile(1, false);
+-        TabStateFileManager.saveStateInternal(file, state, false, sCipherFactory);
++        TabStateFiles.get().saveStateInternal(file, state, false, sCipherFactory);
+         TabState restoredTabState =
+-                TabStateFileManager.restoreTabStateInternal(file, false, sCipherFactory);
++                TabStateFiles.get().restoreTabStateInternal(file, false, sCipherFactory);
+         verifyTabStateResult(restoredTabState, state);
+     }
+ 
+@@ -75,9 +76,9 @@ public class TabStateFlatBufferTest {
+     public void testFlatBufferTabStateIncognitoTab() throws ExecutionException, IOException {
+         TabState state = getTestTabState(true);
+         File file = getTestFile(2, true);
+-        TabStateFileManager.saveStateInternal(file, state, false, sCipherFactory);
++        TabStateFiles.get().saveStateInternal(file, state, false, sCipherFactory);
+         TabState restoredTabState =
+-                TabStateFileManager.restoreTabStateInternal(file, false, sCipherFactory);
++                TabStateFiles.get().restoreTabStateInternal(file, false, sCipherFactory);
+         verifyTabStateResult(restoredTabState, state);
+     }
+ 
+@@ -86,14 +87,15 @@ public class TabStateFlatBufferTest {
+     public void testFlatBufferMetrics() throws ExecutionException, IOException {
+         TabState state = getTestTabState(false);
+         File file = getTestFile(1, false);
+-        TabStateFileManager.saveStateInternal(file, state, false, sCipherFactory);
++        TabStateFiles.get().saveStateInternal(file, state, false, sCipherFactory);
+         var histograms =
+                 HistogramWatcher.newSingleRecordWatcher(
+                         "Tabs.TabState.RestoreMethod",
+                         TabStateFileManager.TabStateRestoreMethod.FLATBUFFER);
+         TabState restoredTabState =
+-                TabStateFileManager.restoreTabState(
+-                        temporaryFolder.getRoot(), 1, sCipherFactory, TriState.NOT_SET);
++                TabStateFiles.get()
++                        .restoreTabState(
++                                temporaryFolder.getRoot(), 1, sCipherFactory, TriState.NOT_SET);
+         Assert.assertNotNull(restoredTabState);
+         histograms.assertExpected();
+     }
+@@ -103,14 +105,15 @@ public class TabStateFlatBufferTest {
+     public void testLegacyHandWrittenMetrics() throws ExecutionException, IOException {
+         TabState state = getTestTabState(false);
+         File file = getLegacyTestFile(1, false);
+-        TabStateFileManager.saveStateInternal(file, state, false, sCipherFactory);
++        TabStateFiles.get().saveStateInternal(file, state, false, sCipherFactory);
+         var histograms =
+                 HistogramWatcher.newSingleRecordWatcher(
+                         "Tabs.TabState.RestoreMethod",
+                         TabStateFileManager.TabStateRestoreMethod.LEGACY_HAND_WRITTEN);
+         TabState restoredTabState =
+-                TabStateFileManager.restoreTabState(
+-                        temporaryFolder.getRoot(), 1, sCipherFactory, TriState.NOT_SET);
++                TabStateFiles.get()
++                        .restoreTabState(
++                                temporaryFolder.getRoot(), 1, sCipherFactory, TriState.NOT_SET);
+         Assert.assertNotNull(restoredTabState);
+         histograms.assertExpected();
+     }
+@@ -131,8 +134,9 @@ public class TabStateFlatBufferTest {
+                         "Tabs.TabState.RestoreMethod",
+                         TabStateFileManager.TabStateRestoreMethod.FAILED);
+         TabState restoredTabState =
+-                TabStateFileManager.restoreTabState(
+-                        temporaryFolder.getRoot(), 1, sCipherFactory, TriState.NOT_SET);
++                TabStateFiles.get()
++                        .restoreTabState(
++                                temporaryFolder.getRoot(), 1, sCipherFactory, TriState.NOT_SET);
+         Assert.assertNull(restoredTabState);
+         histograms.assertExpected();
+     }
+@@ -141,18 +145,17 @@ public class TabStateFlatBufferTest {
+     @LargeTest
+     public void testFlatBufferFormatIncognito() throws ExecutionException {
+         TabState state = getTestTabState(/* isIncognito= */ true);
+-        TabStateFileManager.saveStateInternal(
+-                TabStateFileManager.getTabStateFile(
+-                        temporaryFolder.getRoot(),
+-                        /* tabId= */ 4,
++        TabStateFiles.get()
++                .saveStateInternal(
++                        TabStateFileManager.getTabStateFile(
++                                temporaryFolder.getRoot(), 4, true, true),
++                        state,
+                         /* encrypted= */ true,
+-                        /* isFlatbuffer= */ true),
+-                state,
+-                /* encrypted= */ true,
+-                sCipherFactory);
++                        sCipherFactory);
+         TabState restored =
+-                TabStateFileManager.restoreTabState(
+-                        temporaryFolder.getRoot(), 4, sCipherFactory, TriState.NOT_SET);
++                TabStateFiles.get()
++                        .restoreTabState(
++                                temporaryFolder.getRoot(), 4, sCipherFactory, TriState.NOT_SET);
+         Assert.assertTrue(restored.isIncognito);
+     }
+ 
+@@ -173,15 +176,11 @@ public class TabStateFlatBufferTest {
+                         /* encrypted= */ false,
+                         /* isFlatbuffer= */ true);
+         Assert.assertFalse(legacyTabStateFile.exists());
+-        TabStateFileManager.saveStateInternal(
+-                legacyTabStateFile, state, /* encrypted= */ true, sCipherFactory);
++        TabStateFiles.get()
++                .saveStateInternal(
++                        legacyTabStateFile, state, /* encrypted= */ true, sCipherFactory);
+         Assert.assertTrue(legacyTabStateFile.exists());
+-        TabStateFileManager.saveState(
+-                temporaryFolder.getRoot(),
+-                state,
+-                /* tabId= */ 4,
+-                /* isEncrypted= */ false,
+-                sCipherFactory);
++        TabStateFiles.get().saveState(temporaryFolder.getRoot(), state, 4, false, sCipherFactory);
+         Assert.assertTrue(flatBufferTabStateFile.exists());
+         CriteriaHelper.pollInstrumentationThread(
+                 () -> {
+@@ -210,15 +209,18 @@ public class TabStateFlatBufferTest {
+                         /* isFlatbuffer= */ true);
+         Assert.assertFalse(legacyTabStateFile.exists());
+         Assert.assertFalse(flatBufferTabStateFile.exists());
+-        TabStateFileManager.saveStateInternal(
+-                legacyTabStateFile, state, /* encrypted= */ false, sCipherFactory);
+-        TabStateFileManager.saveStateInternal(
+-                flatBufferTabStateFile, state, /* encrypted= */ false, sCipherFactory);
++        TabStateFiles.get()
++                .saveStateInternal(
++                        legacyTabStateFile, state, /* encrypted= */ false, sCipherFactory);
++        TabStateFiles.get()
++                .saveStateInternal(
++                        flatBufferTabStateFile, state, /* encrypted= */ false, sCipherFactory);
+         Assert.assertTrue(legacyTabStateFile.exists());
+         Assert.assertTrue(flatBufferTabStateFile.exists());
+         TabState restored =
+-                TabStateFileManager.restoreTabState(
+-                        temporaryFolder.getRoot(), /* id= */ 4, sCipherFactory, TriState.NOT_SET);
++                TabStateFiles.get()
++                        .restoreTabState(
++                                temporaryFolder.getRoot(), 4, sCipherFactory, TriState.NOT_SET);
+         Assert.assertEquals(restored.legacyFileToDelete, legacyTabStateFile);
+     }
+ 
+@@ -233,11 +235,13 @@ public class TabStateFlatBufferTest {
+                         /* encrypted= */ false,
+                         /* isFlatbuffer= */ false);
+         Assert.assertFalse(legacyTabStateFile.exists());
+-        TabStateFileManager.saveStateInternal(
+-                legacyTabStateFile, state, /* encrypted= */ false, sCipherFactory);
++        TabStateFiles.get()
++                .saveStateInternal(
++                        legacyTabStateFile, state, /* encrypted= */ false, sCipherFactory);
+         TabState restored =
+-                TabStateFileManager.restoreTabState(
+-                        temporaryFolder.getRoot(), /* id= */ 4, sCipherFactory, TriState.NOT_SET);
++                TabStateFiles.get()
++                        .restoreTabState(
++                                temporaryFolder.getRoot(), 4, sCipherFactory, TriState.NOT_SET);
+         Assert.assertNull(restored.legacyFileToDelete);
+     }
+ 
+@@ -247,10 +251,10 @@ public class TabStateFlatBufferTest {
+         TabState state = getTestTabState(/* isIncognito= */ false);
+         File legacyFile = getLegacyTestFile(/* tabId= */ 1, /* isEncrypted= */ false);
+         File flatBufferFile = getTestFile(/* tabId= */ 1, /* isEncrypted= */ false);
+-        TabStateFileManager.saveStateInternal(
+-                legacyFile, state, /* encrypted= */ false, sCipherFactory);
+-        TabStateFileManager.saveStateInternal(
+-                flatBufferFile, state, /* encrypted= */ false, sCipherFactory);
++        TabStateFiles.get()
++                .saveStateInternal(legacyFile, state, /* encrypted= */ false, sCipherFactory);
++        TabStateFiles.get()
++                .saveStateInternal(flatBufferFile, state, /* encrypted= */ false, sCipherFactory);
+         var histograms =
+                 HistogramWatcher.newSingleRecordWatcher(
+                         "Tabs.TabState.MigrationStatus",
+@@ -265,8 +269,8 @@ public class TabStateFlatBufferTest {
+             throws ExecutionException, IOException {
+         TabState state = getTestTabState(/* isIncognito= */ false);
+         File flatBufferFile = getTestFile(/* tabId= */ 1, /* isEncrypted= */ false);
+-        TabStateFileManager.saveStateInternal(
+-                flatBufferFile, state, /* encrypted= */ false, sCipherFactory);
++        TabStateFiles.get()
++                .saveStateInternal(flatBufferFile, state, /* encrypted= */ false, sCipherFactory);
+         var histograms =
+                 HistogramWatcher.newSingleRecordWatcher(
+                         "Tabs.TabState.MigrationStatus", TabStateMigrationStatus.FLATBUFFER);
+@@ -279,8 +283,8 @@ public class TabStateFlatBufferTest {
+     public void testMigrationStatusRecordingLegacyOnly() throws ExecutionException, IOException {
+         TabState state = getTestTabState(/* isIncognito= */ false);
+         File legacyFile = getLegacyTestFile(/* tabId= */ 1, /* isEncrypted= */ false);
+-        TabStateFileManager.saveStateInternal(
+-                legacyFile, state, /* encrypted= */ false, sCipherFactory);
++        TabStateFiles.get()
++                .saveStateInternal(legacyFile, state, /* encrypted= */ false, sCipherFactory);
+         var histograms =
+                 HistogramWatcher.newSingleRecordWatcher(
+                         "Tabs.TabState.MigrationStatus",
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/tabmodel/ChromeTabCreatorTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/tabmodel/ChromeTabCreatorTest.java
+index 8755ef29e37217a5136e9d4ed9caaf2f536bb6e4..ec99b6f7232df7cf0023e920d60edb65f30f7acf 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/tabmodel/ChromeTabCreatorTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/tabmodel/ChromeTabCreatorTest.java
+@@ -147,7 +147,7 @@ public class ChromeTabCreatorTest {
+                                             /* copyHistory= */ false);
+                         });
+ 
+-        assertNotNull(bgTab.getPendingLoadParams());
++        assertNotNull(bgTab.getPendingNavigationUrl());
+ 
+         verifyLazyLoadToForeground(bgTab, title, url);
+     }
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/tabmodel/TabPersistentStoreIntegrationTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/tabmodel/TabPersistentStoreIntegrationTest.java
+index 98703cb892a10aeb6de8572bf9955ca8163379ca..da5d568dd1714eb8e895c134a206e8d1afb340a5 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/tabmodel/TabPersistentStoreIntegrationTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/tabmodel/TabPersistentStoreIntegrationTest.java
+@@ -35,6 +35,7 @@ import org.chromium.base.test.util.UrlUtils;
+ import org.chromium.chrome.browser.ChromeTabbedActivity;
+ import org.chromium.chrome.browser.app.tabmodel.ArchivedTabModelOrchestrator;
+ import org.chromium.chrome.browser.app.tabmodel.TabModelOrchestrator;
++import org.chromium.chrome.browser.app.tabmodel.TabStateFiles;
+ import org.chromium.chrome.browser.app.tabwindow.TabWindowManagerSingleton;
+ import org.chromium.chrome.browser.crypto.CipherFactory;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+@@ -46,7 +47,6 @@ import org.chromium.chrome.browser.tab.TabLaunchType;
+ import org.chromium.chrome.browser.tab.TabSelectionType;
+ import org.chromium.chrome.browser.tab.TabState;
+ import org.chromium.chrome.browser.tabmodel.TabPersistentStore.TabPersistentStoreObserver;
+-import org.chromium.chrome.browser.tabpersistence.TabStateFileManager;
+ import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
+ import org.chromium.chrome.test.transit.ChromeTransitTestRules;
+ import org.chromium.chrome.test.transit.FreshCtaTransitTestRule;
+@@ -402,11 +402,8 @@ public class TabPersistentStoreIntegrationTest {
+                     for (int j = 0; j < regularModel.getCount(); j++) {
+                         Tab tab = regularModel.getTabAt(j);
+                         TabState currentState =
+-                                TabStateFileManager.restoreTabState(
+-                                        dataDir,
+-                                        tab.getId(),
+-                                        cipherFactory,
+-                                        /* useFlatBuffer= */ true);
++                                TabStateFiles.get()
++                                        .restoreTabState(dataDir, tab.getId(), cipherFactory, true);
+                         assertNotNull(currentState);
+                         String expectedUrl = tab.getUrl().getSpec();
+                         assertEquals(
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/tabmodel/TabPersistentStoreTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/tabmodel/TabPersistentStoreTest.java
+index 31b8d8961700b3876770975f63a9002164dbfc8a..328496f13ac4758dde099d7c3159c2116e89e11d 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/tabmodel/TabPersistentStoreTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/tabmodel/TabPersistentStoreTest.java
+@@ -57,6 +57,7 @@ import org.chromium.chrome.browser.app.metrics.LaunchCauseMetrics;
+ import org.chromium.chrome.browser.app.tabmodel.HeadlessTabModelOrchestrator;
+ import org.chromium.chrome.browser.app.tabmodel.ShadowTabStoreValidator;
+ import org.chromium.chrome.browser.app.tabmodel.TabModelOrchestrator;
++import org.chromium.chrome.browser.app.tabmodel.TabStateFiles;
+ import org.chromium.chrome.browser.app.tabwindow.TabWindowManagerSingleton;
+ import org.chromium.chrome.browser.crypto.CipherFactory;
+ import org.chromium.chrome.browser.flags.ActivityType;
+@@ -804,7 +805,8 @@ public class TabPersistentStoreTest {
+     }
+ 
+     private int getRootIdFromFlatBufferTabStateFile(Tab tab) {
+-        return TabStateFileManager.restoreTabState(
++        return TabStateFiles.get()
++                .restoreTabState(
+                         mMockDirectory.getDataDirectory(),
+                         tab.getId(),
+                         sCipherFactory,
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/toolbar/ToolbarSecurityIconTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/toolbar/ToolbarSecurityIconTest.java
+index fb35e75f7b83f174592c74241c47782ba46b2a79..607d2e54897c0099eecfd010ffff702d339ce4a9 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/toolbar/ToolbarSecurityIconTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/toolbar/ToolbarSecurityIconTest.java
+@@ -48,7 +48,6 @@ import org.chromium.chrome.test.util.ToolbarUnitTestUtils;
+ import org.chromium.components.security_state.ConnectionMaliciousContentStatus;
+ import org.chromium.components.security_state.ConnectionSecurityLevel;
+ import org.chromium.components.security_state.SecurityStateModel;
+-import org.chromium.components.security_state.SecurityStateModelJni;
+ import org.chromium.content_public.browser.test.NativeLibraryTestUtils;
+ import org.chromium.url.GURL;
+ import org.chromium.url.JUnitTestGURLs;
+@@ -103,7 +102,7 @@ public final class ToolbarSecurityIconTest {
+     @Before
+     public void setUp() throws ExecutionException {
+         NativeLibraryTestUtils.loadNativeLibraryNoBrowserProcess();
+-        SecurityStateModelJni.setInstanceForTesting(mSecurityStateMocks);
++        SecurityStateModel.setNativesForTesting(mSecurityStateMocks);
+         ChromeAutocompleteSchemeClassifierJni.setInstanceForTesting(
+                 mChromeAutocompleteSchemeClassifierJni);
+         doAnswer(invocation -> JniUniquePtr.createForTesting(1L))
+diff --git a/chrome/android/javatests/src/org/chromium/chrome/browser/usage_stats/TabSuspensionTest.java b/chrome/android/javatests/src/org/chromium/chrome/browser/usage_stats/TabSuspensionTest.java
+index bed9812f7f7d17174253f9b6efd0d564f8ea28cf..13064bc2e2b79b78e2cd18f6433aff329276b57a 100644
+--- a/chrome/android/javatests/src/org/chromium/chrome/browser/usage_stats/TabSuspensionTest.java
++++ b/chrome/android/javatests/src/org/chromium/chrome/browser/usage_stats/TabSuspensionTest.java
+@@ -111,7 +111,7 @@ public class TabSuspensionTest {
+     public void setUp() throws InterruptedException {
+         SafeBrowsingApiBridge.setSafeBrowsingApiHandler(new MockSafeBrowsingApiHandler());
+         UsageStatsBridgeJni.setInstanceForTesting(mUsageStatsNativeMock);
+-        doReturn(123456L).when(mUsageStatsNativeMock).init(any(), any());
++        doReturn(123456L).when(mUsageStatsNativeMock).init(any(), any(), any());
+         // TokenTracker and EventTracker hold a promise, and Promises can only be used on a single
+         // thread, so we have to initialize them on the thread where they will be used.
+         ThreadUtils.runOnUiThreadBlocking(

@@ -1,0 +1,21 @@
+diff --git a/device/vr/buildflags/buildflags.gni b/device/vr/buildflags/buildflags.gni
+index c12254a63c4723b947ef03553defb203104b471c..a6956150498593aa1f16d78b838effdeb66d078b 100644
+--- a/device/vr/buildflags/buildflags.gni
++++ b/device/vr/buildflags/buildflags.gni
+@@ -2,6 +2,7 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//build/config/android/vium.gni")
+ import("//build/config/cast.gni")
+ import("//build/config/chrome_build.gni")
+ import("//build/config/gclient_args.gni")
+@@ -11,7 +12,7 @@ import("//build/config/gclient_args.gni")
+ # ease setting the default value for the various WebXr platforms that we would
+ # like to support on Android by default. Embedders can still override any of
+ # the particular runtimes if they do not wish to enable them.
+-_is_xr_supported_android = is_android && !is_cast_android &&
++_is_xr_supported_android = is_android && !is_cast_android && !vium_webview_apk &&
+                            (current_cpu == "arm" || current_cpu == "arm64" ||
+                             current_cpu == "x86" || current_cpu == "x64")
+ 

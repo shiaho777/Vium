@@ -1,0 +1,3 @@
+-assumevalues class okhttp3.internal.platform.Platform {
+    public static boolean isAndroid() return true;
+}

@@ -1,0 +1,390 @@
+diff --git a/chrome/android/features/keyboard_accessory/internal/BUILD.gn b/chrome/android/features/keyboard_accessory/internal/BUILD.gn
+index 47b334539504822fb3b17b4fa9b1bae18ef6ba84..e25f9b78890a9fad33a3eb5392c544ae9b6498b0 100644
+--- a/chrome/android/features/keyboard_accessory/internal/BUILD.gn
++++ b/chrome/android/features/keyboard_accessory/internal/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//chrome/common/features.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ import("//tools/grit/grit_rule.gni")
+@@ -65,10 +66,7 @@ android_library("internal_java") {
+     "//ui/edge_to_edge:java",
+     "//url:gurl_java",
+   ]
+-  srcjar_deps = [ ":jni" ]
+   sources = [
+-    "java/src/org/chromium/chrome/browser/keyboard_accessory/AutofillKeyboardAccessoryViewBridge.java",
+-    "java/src/org/chromium/chrome/browser/keyboard_accessory/ManualFillingComponentBridge.java",
+     "java/src/org/chromium/chrome/browser/keyboard_accessory/ManualFillingCoordinator.java",
+     "java/src/org/chromium/chrome/browser/keyboard_accessory/ManualFillingMediator.java",
+     "java/src/org/chromium/chrome/browser/keyboard_accessory/ManualFillingState.java",
+@@ -96,4 +94,11 @@ android_library("internal_java") {
+   ]
+ 
+   resources_package = "org.chromium.chrome.browser.keyboard_accessory"
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/chrome/browser/keyboard_accessory/AutofillKeyboardAccessoryViewBridge.java",
++      "java/src/org/chromium/chrome/browser/keyboard_accessory/ManualFillingComponentBridge.java",
++    ]
++    srcjar_deps = [ ":jni" ]
++  }
+ }
+diff --git a/chrome/android/features/keyboard_accessory/internal/java/src/org/chromium/chrome/browser/keyboard_accessory/ManualFillingMediator.java b/chrome/android/features/keyboard_accessory/internal/java/src/org/chromium/chrome/browser/keyboard_accessory/ManualFillingMediator.java
+index 37100069b2eea184ab0a123d3299406f7fff728b..07cc4baa155ba3203bac2422b7243c71d00db245 100644
+--- a/chrome/android/features/keyboard_accessory/internal/java/src/org/chromium/chrome/browser/keyboard_accessory/ManualFillingMediator.java
++++ b/chrome/android/features/keyboard_accessory/internal/java/src/org/chromium/chrome/browser/keyboard_accessory/ManualFillingMediator.java
+@@ -569,8 +569,23 @@ class ManualFillingMediator
+         // positioning is used.
+ 
+         WebContents webContents = mActivity.getCurrentWebContents();
+-        if (webContents == null || webContents.isDestroyed()) return false;
+-        float height = webContents.getHeight(); // In dip. Already insetted by top/bottom controls.
++        float width;
++        float height;
++        if (webContents == null) {
++            ViewGroup contentView = getContentView();
++            if (contentView == null || mWindowAndroid == null) return false;
++            float density = mWindowAndroid.getDisplay().getDipScale();
++            width = contentView.getWidth() / density;
++            assert isInitialized();
++            height = (contentView.getHeight()
++                    + mApplicationViewportInsetTracker.get().viewVisibleHeightInset) / density;
++            return width >= MINIMAL_AVAILABLE_HORIZONTAL_SPACE
++                    && height >= MINIMAL_AVAILABLE_VERTICAL_SPACE;
++        } else {
++            if (webContents.isDestroyed()) return false;
++            width = webContents.getWidth();
++            height = webContents.getHeight();
++        }
+ 
+         // Un-inset the keyboard-related WebContents inset to get back to the CompositorViewHolder
+         // viewport height (minus browser controls). This will correctly account for the virtual
+@@ -585,7 +600,7 @@ class ManualFillingMediator
+                         / mWindowAndroid.getDisplay().getDipScale();
+ 
+         return height >= MINIMAL_AVAILABLE_VERTICAL_SPACE // Allows for a bar if not shown yet.
+-                && webContents.getWidth() >= MINIMAL_AVAILABLE_HORIZONTAL_SPACE;
++                && width >= MINIMAL_AVAILABLE_HORIZONTAL_SPACE;
+     }
+ 
+     private void onPropertyChanged(PropertyObservable<PropertyKey> source, PropertyKey property) {
+@@ -1234,7 +1249,9 @@ class ManualFillingMediator
+         if (mActivity == null) return null;
+         Tab tab = getActiveBrowserTab();
+         if (tab == null) return null;
+-        return tab.getContentView();
++        ViewGroup content = tab.getContentView();
++        if (content != null) return content;
++        return tab.getPageSession().getSurface() instanceof ViewGroup surface ? surface : null;
+     }
+ 
+     /**
+diff --git a/chrome/android/features/keyboard_accessory/junit/src/org/chromium/chrome/browser/keyboard_accessory/ManualFillingControllerTest.java b/chrome/android/features/keyboard_accessory/junit/src/org/chromium/chrome/browser/keyboard_accessory/ManualFillingControllerTest.java
+index fe26fd723ec14a03762f231823596a7455c07746..731689e209e321705bbe1a0d4e5129a81d673d5b 100644
+--- a/chrome/android/features/keyboard_accessory/junit/src/org/chromium/chrome/browser/keyboard_accessory/ManualFillingControllerTest.java
++++ b/chrome/android/features/keyboard_accessory/junit/src/org/chromium/chrome/browser/keyboard_accessory/ManualFillingControllerTest.java
+@@ -105,8 +105,9 @@ import org.chromium.chrome.browser.keyboard_accessory.data.KeyboardAccessoryData
+ import org.chromium.chrome.browser.keyboard_accessory.data.Provider;
+ import org.chromium.chrome.browser.keyboard_accessory.data.UserInfoField;
+ import org.chromium.chrome.browser.keyboard_accessory.sheet_component.AccessorySheetCoordinator;
++import org.chromium.chrome.browser.profiles.ChromiumProfile;
++import org.chromium.chrome.browser.profiles.ChromiumProfileJni;
+ import org.chromium.chrome.browser.profiles.Profile;
+-import org.chromium.chrome.browser.profiles.ProfileJni;
+ import org.chromium.chrome.browser.settings.SettingsNavigationFactory;
+ import org.chromium.chrome.browser.tab.Tab;
+ import org.chromium.chrome.browser.tab.TabCreationState;
+@@ -210,7 +211,7 @@ public class ManualFillingControllerTest {
+     @Mock private ChromeWindow mMockWindow;
+     @Mock private ModalDialogManager mMockModalDialogManager;
+     @Mock private Profile mMockProfile;
+-    @Mock private Profile.Natives mProfileJniMock;
++    @Mock private ChromiumProfile.Natives mChromiumProfileJniMock;
+     @Mock private TabModelSelector mMockTabModelSelector;
+     @Mock private KeyboardAccessoryCoordinator mMockKeyboardAccessory;
+     @Mock private AccessorySheetCoordinator mMockAccessorySheet;
+@@ -421,8 +422,8 @@ public class ManualFillingControllerTest {
+         when(mLastMockWebContents.getVisibility()).thenReturn(Visibility.VISIBLE);
+         mActivity.mCurrentWebContentsSupplier = () -> mLastMockWebContents;
+ 
+-        ProfileJni.setInstanceForTesting(mProfileJniMock);
+-        when(mProfileJniMock.fromWebContents(any())).thenReturn(mMockProfile);
++        ChromiumProfileJni.setInstanceForTesting(mChromiumProfileJniMock);
++        when(mChromiumProfileJniMock.fromWebContents(any())).thenReturn(mMockProfile);
+ 
+         when(mMockWindow.getKeyboardDelegate()).thenReturn(mMockKeyboardDelegate);
+         when(mMockKeyboardDelegate.isKeyboardObscuring(any())).thenReturn(false);
+diff --git a/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabOverflowMenuCoordinatorUnitTest.java b/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabOverflowMenuCoordinatorUnitTest.java
+index bc6b681437c74c7852dab2895a369f4db997f5ef..60045786b3a40fbd3dede9cc79e6f0eeea8b75c2 100644
+--- a/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabOverflowMenuCoordinatorUnitTest.java
++++ b/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabOverflowMenuCoordinatorUnitTest.java
+@@ -36,8 +36,8 @@ import org.chromium.base.test.util.Features.DisableFeatures;
+ import org.chromium.base.test.util.Features.EnableFeatures;
+ import org.chromium.chrome.R;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+-import org.chromium.chrome.browser.incognito.IncognitoUtils;
+-import org.chromium.chrome.browser.incognito.IncognitoUtilsJni;
++import org.chromium.chrome.browser.incognito.IncognitoPolicyBackend;
++import org.chromium.chrome.browser.incognito.IncognitoPolicyBackendJni;
+ import org.chromium.chrome.browser.multiwindow.InstanceInfo;
+ import org.chromium.chrome.browser.multiwindow.MultiInstanceManager;
+ import org.chromium.chrome.browser.multiwindow.MultiInstanceOrchestrator;
+@@ -72,7 +72,7 @@ public class TabOverflowMenuCoordinatorUnitTest {
+ 
+     @Mock private TabModel mTabModel;
+     @Mock private Profile mProfile;
+-    @Mock private IncognitoUtils.Natives mIncognitoUtilsJniMock;
++    @Mock private IncognitoPolicyBackend.Natives mIncognitoUtilsJniMock;
+     @Mock private Supplier<TabModel> mTabModelSupplier;
+     @Mock private MultiInstanceOrchestrator mMockMultiInstanceOrchestrator;
+     @Mock private CollaborationService mCollaborationService;
+@@ -139,7 +139,7 @@ public class TabOverflowMenuCoordinatorUnitTest {
+         mActivityScenarioRule.getScenario().onActivity(activity -> mActivity = activity);
+         when(mTabModelSupplier.get()).thenReturn(mTabModel);
+         when(mTabModel.getProfile()).thenReturn(mProfile);
+-        IncognitoUtilsJni.setInstanceForTesting(mIncognitoUtilsJniMock);
++        IncognitoPolicyBackendJni.setInstanceForTesting(mIncognitoUtilsJniMock);
+         MultiInstanceOrchestratorFactory.setInstanceForTesting(mMockMultiInstanceOrchestrator);
+     }
+ 
+diff --git a/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabSearchOverlayCoordinator.java b/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabSearchOverlayCoordinator.java
+index d4b12fde45cef71909db0cdaf8d99c2c88019fb2..ced3137a4c966fefbccb2d6e99abb248fd44a50a 100644
+--- a/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabSearchOverlayCoordinator.java
++++ b/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/TabSearchOverlayCoordinator.java
+@@ -71,7 +71,7 @@ import org.chromium.chrome.browser.omnibox.suggestions.AutocompleteCoordinator;
+ import org.chromium.chrome.browser.omnibox.suggestions.OmniboxLoadUrlParams;
+ import org.chromium.chrome.browser.omnibox.suggestions.action.OmniboxActionDelegateImpl;
+ import org.chromium.chrome.browser.profiles.Profile;
+-import org.chromium.chrome.browser.recent_tabs.RecentlyClosedBridge;
++import org.chromium.chrome.browser.recent_tabs.RecentlyClosedTabManager;
+ import org.chromium.chrome.browser.recent_tabs.RecentlyClosedEntry;
+ import org.chromium.chrome.browser.recent_tabs.RecentlyClosedTab;
+ import org.chromium.chrome.browser.searchwidget.SearchActivitySession;
+@@ -697,17 +697,17 @@ public class TabSearchOverlayCoordinator
+         TabModelSelector selector = mTabModelSelectorSupplier.get();
+         if (profile == null || selector == null) return false;
+ 
+-        RecentlyClosedBridge bridge = new RecentlyClosedBridge(profile, selector);
++        RecentlyClosedTabManager manager = RecentlyClosedTabManager.create(profile, selector);
+         try {
+             // TabRestoreService caps its entries, so this fetches all of them.
+             List<RecentlyClosedEntry> entries =
+-                    bridge.getRecentlyClosedEntries(/* maxEntryCount= */ Integer.MAX_VALUE);
++                    manager.getRecentlyClosedEntries(/* maxEntryCount= */ Integer.MAX_VALUE);
+             if (entries == null) return false;
+ 
+             // Entries are ordered from most to least recently closed.
+             for (RecentlyClosedEntry entry : entries) {
+                 if (entry instanceof RecentlyClosedTab tab && tab.getUrl().getSpec().equals(url)) {
+-                    return bridge.openRecentlyClosedTab(
++                    return manager.openRecentlyClosedTab(
+                             selector.getModel(/* incognito= */ false),
+                             tab,
+                             WindowOpenDisposition.NEW_FOREGROUND_TAB);
+@@ -715,7 +715,7 @@ public class TabSearchOverlayCoordinator
+             }
+             return false;
+         } finally {
+-            bridge.destroy();
++            manager.destroy();
+         }
+     }
+ 
+diff --git a/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/vertical_tabs/VerticalTabListCoordinatorUnitTest.java b/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/vertical_tabs/VerticalTabListCoordinatorUnitTest.java
+index ff90d1db3e7d8e15355b688d84cf02cc8e703483..65f6b775ee16b1c9ad3396912908cdead16d5377 100644
+--- a/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/vertical_tabs/VerticalTabListCoordinatorUnitTest.java
++++ b/chrome/android/features/tab_ui/java/src/org/chromium/chrome/browser/tasks/tab_management/vertical_tabs/VerticalTabListCoordinatorUnitTest.java
+@@ -83,7 +83,6 @@ import org.chromium.chrome.browser.back_press.BackPressManager;
+ import org.chromium.chrome.browser.browser_controls.BrowserControlsStateProvider;
+ import org.chromium.chrome.browser.collaboration.CollaborationServiceFactory;
+ import org.chromium.chrome.browser.commerce.ShoppingServiceFactory;
+-import org.chromium.chrome.browser.commerce.ShoppingServiceFactoryJni;
+ import org.chromium.chrome.browser.compositor.overlays.strip.TabContextMenuCoordinator;
+ import org.chromium.chrome.browser.compositor.overlays.strip.TabContextMenuCoordinator.AnchorInfo;
+ import org.chromium.chrome.browser.compositor.overlays.strip.TabGroupContextMenuCoordinator;
+@@ -302,7 +301,7 @@ public class VerticalTabListCoordinatorUnitTest {
+         CollaborationServiceFactory.setForTesting(mCollaborationService);
+         when(mCollaborationService.getServiceStatus()).thenReturn(mServiceStatus);
+         when(mServiceStatus.isAllowedToJoin()).thenReturn(false);
+-        ShoppingServiceFactoryJni.setInstanceForTesting(mShoppingServiceFactoryJniMock);
++        ShoppingServiceFactory.setNativeBindingsForTesting(mShoppingServiceFactoryJniMock);
+         when(mShoppingServiceFactoryJniMock.getForProfile(any())).thenReturn(mShoppingService);
+         PriceTrackingFeatures.setPriceAnnotationsEnabledForTesting(false);
+ 
+diff --git a/chrome/android/features/tab_ui/javatests/src/org/chromium/chrome/browser/tasks/tab_management/TabListViewHolderTest.java b/chrome/android/features/tab_ui/javatests/src/org/chromium/chrome/browser/tasks/tab_management/TabListViewHolderTest.java
+index 034f8bd73cae5de984d2a22d0ea23f84d55252a5..df930b40240dc27580994314964aebb72690d3c8 100644
+--- a/chrome/android/features/tab_ui/javatests/src/org/chromium/chrome/browser/tasks/tab_management/TabListViewHolderTest.java
++++ b/chrome/android/features/tab_ui/javatests/src/org/chromium/chrome/browser/tasks/tab_management/TabListViewHolderTest.java
+@@ -75,7 +75,6 @@ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.flags.ChromeSwitches;
+ import org.chromium.chrome.browser.optimization_guide.OptimizationGuideBridge;
+ import org.chromium.chrome.browser.optimization_guide.OptimizationGuideBridgeFactory;
+-import org.chromium.chrome.browser.optimization_guide.OptimizationGuideBridgeFactoryJni;
+ import org.chromium.chrome.browser.price_tracking.PriceTrackingFeatures;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.tab.MockTab;
+@@ -348,7 +347,7 @@ public class TabListViewHolderTest {
+                 .when(mCurrencyFormatterJniMock)
+                 .initCurrencyFormatterAndroid(anyString(), anyString());
+         doNothing().when(mCurrencyFormatterJniMock).setMaxFractionalDigits(anyLong(), anyInt());
+-        OptimizationGuideBridgeFactoryJni.setInstanceForTesting(
++        OptimizationGuideBridgeFactory.setNativeBindingsForTesting(
+                 mOptimizationGuideBridgeFactoryJniMock);
+         doReturn(mOptimizationGuideBridge)
+                 .when(mOptimizationGuideBridgeFactoryJniMock)
+diff --git a/chrome/android/features/tab_ui/junit/src/org/chromium/chrome/browser/tasks/tab_management/TabListMediatorUnitTest.java b/chrome/android/features/tab_ui/junit/src/org/chromium/chrome/browser/tasks/tab_management/TabListMediatorUnitTest.java
+index 64d0405fabeccc89c730a5b29e6ffe82fd180eb9..5a776ea3d3ab4255f648fc5cb2bc29981a87bc65 100644
+--- a/chrome/android/features/tab_ui/junit/src/org/chromium/chrome/browser/tasks/tab_management/TabListMediatorUnitTest.java
++++ b/chrome/android/features/tab_ui/junit/src/org/chromium/chrome/browser/tasks/tab_management/TabListMediatorUnitTest.java
+@@ -138,7 +138,6 @@ import org.chromium.chrome.browser.multiwindow.MultiInstanceOrchestratorFactory;
+ import org.chromium.chrome.browser.optimization_guide.OptimizationGuideBridge;
+ import org.chromium.chrome.browser.optimization_guide.OptimizationGuideBridge.OptimizationGuideCallback;
+ import org.chromium.chrome.browser.optimization_guide.OptimizationGuideBridgeFactory;
+-import org.chromium.chrome.browser.optimization_guide.OptimizationGuideBridgeFactoryJni;
+ import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
+ import org.chromium.chrome.browser.preferences.ChromeSharedPreferences;
+ import org.chromium.chrome.browser.price_tracking.PriceTrackingFeatures;
+@@ -561,7 +560,7 @@ public class TabListMediatorUnitTest {
+ 
+     @Before
+     public void setUp() {
+-        OptimizationGuideBridgeFactoryJni.setInstanceForTesting(
++        OptimizationGuideBridgeFactory.setNativeBindingsForTesting(
+                 mOptimizationGuideBridgeFactoryJniMock);
+         TabGroupSyncFeaturesJni.setInstanceForTesting(mTabGroupSyncFeaturesJniMock);
+         when(mOptimizationGuideBridgeFactoryJniMock.getForProfile(mProfile))
+diff --git a/chrome/android/features/tab_ui/junit/src/org/chromium/chrome/browser/tasks/tab_management/TabSearchOverlayCoordinatorUnitTest.java b/chrome/android/features/tab_ui/junit/src/org/chromium/chrome/browser/tasks/tab_management/TabSearchOverlayCoordinatorUnitTest.java
+index 2f62c97a7ee18543f2524c62d3bab6371c8681d3..40071ded3f9143da7b5d071900118e8972ae2d2f 100644
+--- a/chrome/android/features/tab_ui/junit/src/org/chromium/chrome/browser/tasks/tab_management/TabSearchOverlayCoordinatorUnitTest.java
++++ b/chrome/android/features/tab_ui/junit/src/org/chromium/chrome/browser/tasks/tab_management/TabSearchOverlayCoordinatorUnitTest.java
+@@ -42,7 +42,6 @@ import androidx.core.graphics.Insets;
+ import androidx.core.view.ViewCompat;
+ import androidx.core.view.WindowInsetsCompat;
+ 
+-import org.jni_zero.JniUniquePtr;
+ import org.junit.After;
+ import org.junit.Before;
+ import org.junit.Rule;
+@@ -90,10 +89,8 @@ import org.chromium.chrome.browser.omnibox.suggestions.OmniboxLoadUrlParams;
+ import org.chromium.chrome.browser.omnibox.suggestions.action.OmniboxActionDelegateImpl;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.profiles.TestProfile;
+-import org.chromium.chrome.browser.recent_tabs.RecentlyClosedBridge;
+-import org.chromium.chrome.browser.recent_tabs.RecentlyClosedBridgeJni;
+-import org.chromium.chrome.browser.recent_tabs.RecentlyClosedEntry;
+ import org.chromium.chrome.browser.recent_tabs.RecentlyClosedTab;
++import org.chromium.chrome.browser.recent_tabs.RecentlyClosedTabManager;
+ import org.chromium.chrome.browser.searchwidget.SearchActivitySession;
+ import org.chromium.chrome.browser.searchwidget.SearchUiCoordinator;
+ import org.chromium.chrome.browser.tab.Tab;
+@@ -128,6 +125,7 @@ import org.chromium.ui.mojom.WindowOpenDisposition;
+ import org.chromium.url.GURL;
+ 
+ import java.util.List;
++import java.util.function.BiFunction;
+ import java.util.concurrent.TimeUnit;
+ 
+ /** Unit tests for {@link TabSearchOverlayCoordinator}. */
+@@ -171,8 +169,11 @@ public class TabSearchOverlayCoordinatorUnitTest {
+     @Mock private AutocompleteCoordinator mAutocompleteCoordinator;
+     @Mock private TabWindowManager mTabWindowManager;
+     @Mock private InsetObserver mInsetObserver;
+-    @Mock private RecentlyClosedBridge.Natives mRecentlyClosedBridgeJni;
+-    private JniUniquePtr<RecentlyClosedBridge.NativeRecentlyClosedTabsBridge> mNativeBridge;
++    @Mock private RecentlyClosedTabManager mRecentlyClosedTabManager;
++
++    @Mock
++    private BiFunction<Profile, TabModelSelector, RecentlyClosedTabManager>
++            mRecentlyClosedTabManagerFactory;
+ 
+     private final OneshotSupplierImpl<TabGroupUiActionHandler> mTabGroupUiActionHandlerSupplier =
+             new OneshotSupplierImpl<>();
+@@ -205,7 +206,7 @@ public class TabSearchOverlayCoordinatorUnitTest {
+         mProfileSupplier.set(mProfile);
+         TabGroupSyncServiceFactory.setForTesting(mTabGroupSyncService);
+         TabWindowManagerSingleton.setTabWindowManagerForTesting(mTabWindowManager);
+-        RecentlyClosedBridgeJni.setInstanceForTesting(mRecentlyClosedBridgeJni);
++        RecentlyClosedTabManager.setFactoryForTesting(mRecentlyClosedTabManagerFactory);
+         mTabGroupUiActionHandlerSupplier.set(mTabGroupUiActionHandler);
+         when(mTabModelSelector.getModel(false)).thenReturn(mTabModel);
+         when(mTabModelSelector.getModel(true)).thenReturn(mTabModel);
+@@ -290,9 +291,6 @@ public class TabSearchOverlayCoordinatorUnitTest {
+             verify(mActivityLifecycleDispatcher).unregister(mCoordinator);
+             assertNull(mSuggestionsChangeObserver);
+         }
+-        if (mNativeBridge != null) {
+-            mNativeBridge.destroy();
+-        }
+         ArchivedTabModelOrchestrator.destroyProfileKeyedMap();
+     }
+ 
+@@ -494,7 +492,7 @@ public class TabSearchOverlayCoordinatorUnitTest {
+         watcher.assertExpected();
+         assertTrue(handled);
+         assertFalse(mCoordinator.isVisible());
+-        verify(mRecentlyClosedBridgeJni, never()).init(any(), any());
++        verify(mRecentlyClosedTabManagerFactory, never()).apply(any(), any());
+ 
+         Intent intent = Shadows.shadowOf(mActivity).getNextStartedActivity();
+         assertNotNull(intent);
+@@ -578,9 +576,13 @@ public class TabSearchOverlayCoordinatorUnitTest {
+                 createRecentlyClosedTab(/* sessionId= */ 1, "https://other.com/"),
+                 createRecentlyClosedTab(/* sessionId= */ 2, RECENTLY_CLOSED_URL),
+                 createRecentlyClosedTab(/* sessionId= */ 3, RECENTLY_CLOSED_URL));
+-        when(mRecentlyClosedBridgeJni.openRecentlyClosedTab(
+-                        mNativeBridge, mTabModel, 2, WindowOpenDisposition.NEW_FOREGROUND_TAB))
+-                .thenReturn(true);
++        when(mRecentlyClosedTabManager.openRecentlyClosedTab(
++                        eq(mTabModel), any(), eq(WindowOpenDisposition.NEW_FOREGROUND_TAB)))
++                .thenAnswer(
++                        invocation -> {
++                            RecentlyClosedTab restoredTab = invocation.getArgument(1);
++                            return restoredTab.getSessionId() == 2;
++                        });
+ 
+         var watcher =
+                 HistogramWatcher.newSingleRecordWatcher(
+@@ -588,7 +590,6 @@ public class TabSearchOverlayCoordinatorUnitTest {
+         assertTrue(loadRecentlyClosedTab());
+         watcher.assertExpected();
+         assertNull(Shadows.shadowOf(mActivity).getNextStartedActivity());
+-        mNativeBridge = null;
+     }
+ 
+     @Test
+@@ -602,8 +603,8 @@ public class TabSearchOverlayCoordinatorUnitTest {
+                         "Android.TabSearch.DismissalReason", TabSearchDismissalReason.URL_LOADED);
+         assertTrue(loadRecentlyClosedTab());
+         watcher.assertExpected();
+-        verify(mRecentlyClosedBridgeJni, never())
+-                .openRecentlyClosedTab(any(), any(), anyInt(), anyInt());
++        verify(mRecentlyClosedTabManager, never())
++                .openRecentlyClosedTab(any(), any(), anyInt());
+         assertNotNull(Shadows.shadowOf(mActivity).getNextStartedActivity());
+     }
+ 
+@@ -733,16 +734,10 @@ public class TabSearchOverlayCoordinatorUnitTest {
+     }
+ 
+     private void setRecentlyClosedTabs(RecentlyClosedTab... tabs) {
+-        mNativeBridge = JniUniquePtr.createForTesting(1L);
+-        when(mRecentlyClosedBridgeJni.init(any(), any())).thenReturn(mNativeBridge);
+-        doAnswer(
+-                        invocation -> {
+-                            List<RecentlyClosedEntry> entries = invocation.getArgument(1);
+-                            entries.addAll(List.of(tabs));
+-                            return true;
+-                        })
+-                .when(mRecentlyClosedBridgeJni)
+-                .getRecentlyClosedEntries(eq(mNativeBridge), any(), anyInt());
++        when(mRecentlyClosedTabManagerFactory.apply(any(), any()))
++                .thenReturn(mRecentlyClosedTabManager);
++        when(mRecentlyClosedTabManager.getRecentlyClosedEntries(anyInt()))
++                .thenReturn(List.of(tabs));
+     }
+ 
+     private boolean loadRecentlyClosedTab() {

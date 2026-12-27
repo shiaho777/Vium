@@ -1,0 +1,120 @@
+diff --git a/chrome/android/feed/core/java/src/org/chromium/chrome/browser/feed/FeedSurfaceMediator.java b/chrome/android/feed/core/java/src/org/chromium/chrome/browser/feed/FeedSurfaceMediator.java
+index 3961865acd329cd06e51089c76217cdfaa9c71e0..161dc71c2dff55a7296613c3ed7f2073f2e4bfd9 100644
+--- a/chrome/android/feed/core/java/src/org/chromium/chrome/browser/feed/FeedSurfaceMediator.java
++++ b/chrome/android/feed/core/java/src/org/chromium/chrome/browser/feed/FeedSurfaceMediator.java
+@@ -4,7 +4,6 @@
+ 
+ package org.chromium.chrome.browser.feed;
+ 
+-import static org.chromium.build.NullUtil.assertNonNull;
+ import static org.chromium.build.NullUtil.assumeNonNull;
+ 
+ import android.content.Context;
+@@ -42,7 +41,6 @@ import org.chromium.chrome.browser.feed.FeedSurfaceProvider.RestoringState;
+ import org.chromium.chrome.browser.feed.Stream.ContentChangedListener;
+ import org.chromium.chrome.browser.flags.ChromeFeatureList;
+ import org.chromium.chrome.browser.preferences.Pref;
+-import org.chromium.chrome.browser.preferences.PrefServiceUtil;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.search_engines.TemplateUrlServiceFactory;
+ import org.chromium.chrome.browser.signin.services.IdentityServicesProvider;
+@@ -100,7 +98,7 @@ public class FeedSurfaceMediator
+     private final Context mContext;
+     private final Profile mProfile;
+     private final PrefChangeRegistrar mPrefChangeRegistrar;
+-    private final SigninManager mSigninManager;
++    private final @Nullable SigninManager mSigninManager;
+     private final TemplateUrlService mTemplateUrlService;
+     private final FeedActionDelegate mActionDelegate;
+     private @Nullable OnLayoutChangeListener mOnLayoutChangeListener;
+@@ -156,9 +154,7 @@ public class FeedSurfaceMediator
+         mContext = context;
+         mSnapScrollHelper = snapScrollHelper;
+         mProfile = profile;
+-        var signinManager = IdentityServicesProvider.get().getSigninManager(mProfile);
+-        assertNonNull(signinManager);
+-        mSigninManager = signinManager;
++        mSigninManager = IdentityServicesProvider.get().getSigninManager(mProfile);
+         mTemplateUrlService = TemplateUrlServiceFactory.getForProfile(mProfile);
+         mActionDelegate = actionDelegate;
+         mUseResponsiveLayoutForFoldables =
+@@ -184,7 +180,8 @@ public class FeedSurfaceMediator
+         if (sTestPrefChangeRegistar != null) {
+             mPrefChangeRegistrar = sTestPrefChangeRegistar;
+         } else {
+-            mPrefChangeRegistrar = PrefServiceUtil.createFor(profile);
++            mPrefChangeRegistrar =
++                    new PrefChangeRegistrar(FeedFeatures.getPrefService(profile.getOriginalProfile()));
+         }
+         mPrefChangeRegistrar.addObserver(Pref.ENABLE_SNIPPETS, this::updateContent);
+         mPrefChangeRegistrar.addObserver(Pref.ENABLE_SNIPPETS_BY_DSE, this::updateContent);
+@@ -380,7 +377,7 @@ public class FeedSurfaceMediator
+                 mCoordinator.createFeedStream(StreamKind.FOR_YOU, new StreamsMediatorImpl());
+ 
+         mCoordinator.initializeBubbleTriggering();
+-        mSigninManager.getIdentityManager().addObserver(this);
++        if (mSigninManager != null) mSigninManager.getIdentityManager().addObserver(this);
+ 
+         String headerText = getHeaderText(suggestionsVisible);
+         mCoordinator.updateHeaderText(headerText);
+@@ -583,7 +580,7 @@ public class FeedSurfaceMediator
+         unbindStream();
+ 
+         mPrefChangeRegistrar.removeObserver(Pref.ARTICLES_LIST_VISIBLE);
+-        mSigninManager.getIdentityManager().removeObserver(this);
++        if (mSigninManager != null) mSigninManager.getIdentityManager().removeObserver(this);
+ 
+         mIsPropertiesInitializedForStream = false;
+ 
+diff --git a/chrome/android/feed/core/java/src/org/chromium/chrome/browser/feed/NtpFeedSurfaceLifecycleManager.java b/chrome/android/feed/core/java/src/org/chromium/chrome/browser/feed/NtpFeedSurfaceLifecycleManager.java
+index 81e0642c31b65c597d44d83cdbe056d99bdfa53d..f051079ff4663f94bcd0f0d85120f1335aea394f 100644
+--- a/chrome/android/feed/core/java/src/org/chromium/chrome/browser/feed/NtpFeedSurfaceLifecycleManager.java
++++ b/chrome/android/feed/core/java/src/org/chromium/chrome/browser/feed/NtpFeedSurfaceLifecycleManager.java
+@@ -17,8 +17,6 @@ import org.chromium.chrome.browser.tab.TabSelectionType;
+ import org.chromium.components.embedder_support.util.UrlUtilities;
+ import org.chromium.components.prefs.PrefService;
+ import org.chromium.components.user_prefs.UserPrefs;
+-import org.chromium.content_public.browser.NavigationController;
+-import org.chromium.content_public.browser.NavigationEntry;
+ import org.chromium.url.GURL;
+ 
+ /**
+@@ -109,21 +107,15 @@ public class NtpFeedSurfaceLifecycleManager extends FeedSurfaceLifecycleManager
+     /** Save the Feed instance state to the navigation entry if necessary. */
+     @Override
+     protected void saveInstanceState() {
+-        if (mTab.getWebContents() == null) return;
+-
+-        NavigationController controller = mTab.getWebContents().getNavigationController();
+-        int index = controller.getLastCommittedEntryIndex();
+-        NavigationEntry entry = controller.getEntryAtIndex(index);
+-        if (entry == null) return;
++        var pageSession = mTab.getPageSession();
+ 
+         // At least under test conditions this method may be called initially for the load of the
+         // NTP itself, at which point the last committed entry is not for the NTP yet. This method
+         // will then be called a second time when the user navigates away, at which point the last
+         // committed entry is for the NTP. The extra data must only be set in the latter case.
+-        if (!UrlUtilities.isNtpUrl(entry.getUrl())) return;
+-
+-        controller.setEntryExtraData(
+-                index, FEED_SAVED_INSTANCE_STATE_KEY, mCoordinator.getSavedInstanceStateString());
++        if (!UrlUtilities.isNtpUrl(pageSession.getLastCommittedPageUrl())) return;
++        pageSession.setBrowserPageValue(
++                FEED_SAVED_INSTANCE_STATE_KEY, mCoordinator.getSavedInstanceStateString());
+     }
+ 
+     /**
+@@ -132,11 +124,7 @@ public class NtpFeedSurfaceLifecycleManager extends FeedSurfaceLifecycleManager
+      */
+     @Override
+     protected @Nullable String restoreInstanceState() {
+-        if (mTab.getWebContents() == null) return null;
+-
+-        NavigationController controller = mTab.getWebContents().getNavigationController();
+-        int index = controller.getLastCommittedEntryIndex();
+-        return controller.getEntryExtraData(index, FEED_SAVED_INSTANCE_STATE_KEY);
++        return mTab.getPageSession().getBrowserPageValue(FEED_SAVED_INSTANCE_STATE_KEY);
+     }
+ 
+     TabObserver getTabObserverForTesting() {

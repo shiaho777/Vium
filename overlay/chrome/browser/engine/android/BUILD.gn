@@ -1,0 +1,398 @@
+import("//build/config/android/rules.gni")
+import("//build/config/android/vium.gni")
+import("//build/config/locales.gni")
+import("//third_party/jni_zero/jni_zero.gni")
+import("//tools/grit/repack.gni")
+import("config.gni")
+
+_app_runtime_sources = [
+  "app/java/src/org/chromium/chrome/browser/engine/ViumApplicationRuntime.java",
+]
+
+_embedded_engine_targets = [
+  "//chrome/android:libchrome",
+  "//content:*",
+  "//content/*",
+  "//third_party/blink:*",
+  "//third_party/blink/*",
+  "//v8:*",
+  "//v8/*",
+]
+
+generate_jni("app_runtime_jni") {
+  sources = _app_runtime_sources
+}
+
+repack_locales("app_locales") {
+  input_locales = platform_pak_locales
+  output_locales = platform_pak_locales
+  source_patterns = [
+    "$root_gen_dir/components/strings/components_strings_",
+    "$root_gen_dir/ui/strings/app_locale_settings_",
+    "$root_gen_dir/ui/strings/ui_strings_",
+  ]
+  deps = [
+    "//components/strings:components_strings",
+    "//ui/strings:app_locale_settings",
+    "//ui/strings:ui_strings",
+  ]
+  if (vium_webview_apk) {
+    source_patterns += [
+      "$root_gen_dir/chrome/generated_resources_",
+      "$root_gen_dir/components/strings/components_locale_settings_",
+      "$root_gen_dir/third_party/libaddressinput/address_input_strings_",
+    ]
+    deps += [
+      "//chrome/app:generated_resources",
+      "//components/strings:components_locale_settings",
+      "//third_party/libaddressinput:strings",
+    ]
+  }
+}
+
+android_locale_pak_assets("app_locale_assets") {
+  locales = platform_pak_locales
+  paks_dir = "$target_gen_dir/app_locales"
+  deps = [ ":app_locales" ]
+}
+
+android_library("app_runtime_java") {
+  assert_no_deps = _embedded_engine_targets
+  sources = _app_runtime_sources
+  srcjar_deps = [ ":app_runtime_jni" ]
+  deps = [
+    ":app_locale_assets",
+    ":java",
+    ":webview_java",
+    "//base:base_java",
+    "//base:content_uri_utils_java",
+    "//base:process_launcher_java",
+    "//build/android:build_java",
+    "//chrome/browser/browsing_data/android:local_api_java",
+    "//chrome/browser/history/android:local_history_java",
+    "//chrome/browser/regional_capabilities/android:device_java",
+    "//chrome/browser/search_engines/android:local_profile_search_java",
+    "//chrome/browser/share:local_share_targets_store_java",
+    "//components/fcm/android:fcm_java",
+    "//components/gcm_driver/instance_id/android:instance_id_driver_java",
+    "//components/omnibox/common:feature_map_java",
+    "//components/policy/android:policy_java",
+    "//components/prefs/android:java",
+    "//components/sync/android:sync_java",
+    "//components/url_formatter/android:url_formatter_java",
+    "//third_party/icu:icu_assets",
+    "//third_party/jni_zero:jni_zero_java",
+    "//ui/android:platform_services_java",
+    "//url:gurl_java",
+  ]
+  if (vium_webview_apk) {
+    deps += [ "//chrome/browser/autofill/android:local_personal_data_assets" ]
+    deps += [ ":translate_assets" ]
+  }
+}
+
+shared_library_with_jni("vium_app") {
+  configs -= [ "//build/config/android:hide_all_but_jni_onload" ]
+  configs += [ "//build/config/android:hide_all_but_jni" ]
+
+  sources = [
+    "app_memory_coordinator.cc",
+    "app_memory_coordinator.h",
+    "app_runtime.cc",
+  ]
+  deps = [
+    ":app_runtime_jni",
+    "//base",
+    "//base:i18n",
+    "//base:jni_onload",
+    "//chrome/browser/history/android:local_history",
+    "//chrome/browser/search_engines/android:local_profile_search",
+    "//chrome/browser/share:local_share_targets_store",
+    "//chrome/browser/util:local_after_startup_core",
+    "//components/strings",
+    "//components/url_formatter",
+    "//components/web_distiller/core:url_constants",
+    "//mojo/core/embedder",
+    "//ui/base",
+    "//url",
+  ]
+  if (vium_webview_apk) {
+    defines = [ "VIUM_WEBVIEW_APK" ]
+    assert_no_deps = vium_embedded_native_targets
+    deps += [
+      ":offline_error_html",
+      ":reader_assets_native",
+      "//chrome/browser/android:favicon_helper",
+      "//chrome/browser/android:launch_intent",
+      "//chrome/browser/android:local_connectivity_checker",
+      "//chrome/browser/android:local_usage_stats",
+      "//chrome/browser/android:messages_resource_mapper",
+      "//chrome/browser/android:most_visited_sites_bridge",
+      "//chrome/browser/android:startup_window_policy",
+      "//chrome/browser/android:suggestions_omt_input",
+      "//chrome/browser/android/locale",
+      "//chrome/browser/autofill/android:local_address_editor",
+      "//chrome/browser/autofill/android:local_address_rules",
+      "//chrome/browser/autofill/android:local_personal_data_manager",
+      "//chrome/browser/autofill/android:local_personal_data_settings",
+      "//chrome/browser/autofill/android:local_phone_number_util",
+      "//chrome/browser/bookmarks/android:local_profile",
+      "//chrome/browser/download/android:resume_policy",
+      "//chrome/browser/download/android:status_strings",
+      "//chrome/browser/download/android:webview_download_file_types",
+      "//chrome/browser/download/internal/android",
+      "//chrome/browser/enterprise/util:local_data_protection",
+      "//chrome/browser/feature_engagement:local_tracker",
+      "//chrome/browser/finds/android:feature_map",
+      "//chrome/browser/flags:local_session_state",
+      "//chrome/browser/image_fetcher:local_image_fetcher",
+      "//chrome/browser/language/android:local_language_bridge",
+      "//chrome/browser/lens:local_policy_utils",
+      "//chrome/browser/password_manager/android:backend_callbacks",
+      "//chrome/browser/password_manager/android:local_password_management",
+      "//chrome/browser/password_manager/android:local_password_store",
+      "//chrome/browser/policy/android:local_policy",
+      "//chrome/browser/preloading/android:feature_map",
+      "//chrome/browser/readaloud/android:local_features",
+      "//chrome/browser/safety_check/android:local_safety_check",
+      "//chrome/browser/safety_hub/android:local_unused_permissions",
+      "//chrome/browser/share:qr_code",
+      "//chrome/browser/subscription_eligibility:local_subscription_eligibility",
+      "//chrome/browser/translate/android:local_page_translate",
+      "//chrome/browser/translate/android:local_translate_profile",
+      "//chrome/browser/ui/android:keyboard_shortcuts",
+      "//chrome/browser/ui/android/favicon:local_large_icon_service",
+      "//chrome/browser/ui/android/logo:local_logo",
+      "//chrome/browser/ui/android/night_mode:local_theme_state",
+      "//chrome/browser/ui/android/omnibox",
+      "//chrome/browser/ui/android/omnibox:local_autocomplete",
+      "//chrome/browser/ui/android/omnibox:local_scheme_classifier",
+      "//chrome/browser/ui/android/toolbar:local_location_bar_model",
+      "//chrome/browser/util:local_after_startup",
+      "//components/android_autofill/browser:features",
+      "//components/browser_ui/accessibility/android:font_scale",
+      "//components/browser_ui/bottomsheet/android",
+      "//components/browser_ui/contacts_picker/android:feature_map",
+      "//components/browser_ui/modaldialog/android",
+      "//components/browser_ui/notifications/android",
+      "//components/browser_ui/photo_picker/android",
+      "//components/content_capture/android:features",
+      "//components/crash/android:crash_android",
+      "//components/download/internal/common:android_storage",
+      "//components/download/network:network_status_listener",
+      "//components/embedder_support/android:url_utilities",
+      "//components/embedder_support/android:util_features",
+      "//components/external_intents/android:features",
+      "//components/gwp_asan/client:features",
+      "//components/language/android:language_bridge",
+      "//components/messages/android:feature_flags",
+      "//components/minidump_uploader",
+      "//components/omnibox/browser:android_icon_bridge",
+      "//components/origin_matcher",
+      "//components/payments/content/android/ui",
+      "//components/sync_preferences/synced_set_up/android",
+      "//components/tab_groups",
+      "//components/thin_webview/internal:feature_map",
+      "//components/user_prefs/android:local_jni_cc",
+      "//components/variations:variations_associated_data",
+      "//components/web_distiller/core:url_utils",
+      "//components/webapps/browser/android:feature_map",
+      "//components/webauthn/android:feature_map",
+      "//components/webxr/android:features",
+      "//mojo/public/cpp/bindings:jni_bridge",
+      "//mojo/public/java/system:native_support",
+      "//services/device/public/cpp:device_features",
+      "//third_party/androidx/local_modifications/graphics_core:graphics_core_native",
+      "//third_party/androidx/local_modifications/ink:ink_native",
+      "//ui/accessibility:ax_base",
+      "//ui/android:application_ui",
+      "//ui/android:modal_dialog_wrapper",
+      "//ui/base/clipboard",
+      "//ui/menus",
+      "//ui/native_theme",
+    ]
+    java_targets = [ "//chrome/android:chrome_public_apk" ]
+  } else {
+    assert_no_deps = _embedded_engine_targets
+    java_targets = [ ":app_runtime_java" ]
+  }
+}
+
+android_library("android_view_frame_scheduler_java") {
+  assert_no_deps = _embedded_engine_targets
+  sources = [ "java/src/org/chromium/chrome/browser/engine/AndroidViewFrameScheduler.java" ]
+  deps = [ "//build/android:build_java" ]
+}
+
+android_library("java") {
+  sources = [
+    "java/src/org/chromium/chrome/browser/engine/BrowserStartup.java",
+    "java/src/org/chromium/chrome/browser/engine/ChromiumPageStateMetadata.java",
+    "java/src/org/chromium/chrome/browser/engine/DeferredNavigation.java",
+    "java/src/org/chromium/chrome/browser/engine/NavigationRequest.java",
+    "java/src/org/chromium/chrome/browser/engine/OfflineArchiveView.java",
+    "java/src/org/chromium/chrome/browser/engine/OfflineErrorView.java",
+    "java/src/org/chromium/chrome/browser/engine/PageDownloadRequest.java",
+    "java/src/org/chromium/chrome/browser/engine/PageExternalNavigation.java",
+    "java/src/org/chromium/chrome/browser/engine/PageFileChooserRequest.java",
+    "java/src/org/chromium/chrome/browser/engine/PageHistory.java",
+    "java/src/org/chromium/chrome/browser/engine/PageHttpAuthRequest.java",
+    "java/src/org/chromium/chrome/browser/engine/PageJavaScriptDialogRequest.java",
+    "java/src/org/chromium/chrome/browser/engine/PageLinkContextMenu.java",
+    "java/src/org/chromium/chrome/browser/engine/PageCredentialDelegate.java",
+    "java/src/org/chromium/chrome/browser/engine/PageAutofillDelegate.java",
+    "java/src/org/chromium/chrome/browser/engine/PageLoadObserver.java",
+    "java/src/org/chromium/chrome/browser/engine/PageNavigation.java",
+    "java/src/org/chromium/chrome/browser/engine/PagePermissionRequest.java",
+    "java/src/org/chromium/chrome/browser/engine/PagePermissionSettings.java",
+    "java/src/org/chromium/chrome/browser/engine/PageSession.java",
+    "java/src/org/chromium/chrome/browser/engine/PageSessionFactory.java",
+    "java/src/org/chromium/chrome/browser/engine/PageUnloadRequest.java",
+    "java/src/org/chromium/chrome/browser/engine/PageViewport.java",
+    "java/src/org/chromium/chrome/browser/engine/PageWindowRequest.java",
+    "java/src/org/chromium/chrome/browser/engine/PreparedPage.java",
+    "java/src/org/chromium/chrome/browser/engine/PrimaryPageNavigation.java",
+    "java/src/org/chromium/chrome/browser/engine/ReaderPageAssets.java",
+    "java/src/org/chromium/chrome/browser/engine/SavedPageState.java",
+    "java/src/org/chromium/chrome/browser/engine/SavedPageStateCodec.java",
+  ]
+  deps = [ "//build/android:build_java" ]
+  public_deps = [
+    "//components/find_in_page/android:api_java",
+    "//components/security_state/core:security_state_enums_java",
+  ]
+}
+
+android_library("chromium_java") {
+  sources = [
+    "chromium/java/src/org/chromium/chrome/browser/engine/ChromiumNavigationRequest.java",
+    "chromium/java/src/org/chromium/chrome/browser/engine/ChromiumPageNavigation.java",
+  ]
+  deps = [
+    ":java",
+    "//build/android:build_java",
+    "//content/public/android:content_java",
+    "//ui/android:ui_no_recycler_view_java",
+    "//url:url_java",
+  ]
+}
+
+android_library("webview_state_java") {
+  sources = [ "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewPageStateCodec.java" ]
+  deps = [
+    ":java",
+    "//build/android:build_java",
+  ]
+}
+
+if (vium_webview_apk) {
+  android_assets("translate_assets") {
+    sources = [ "$root_gen_dir/components/resources/vium_translate.pak" ]
+    disable_compression = true
+    deps = [ "//components/resources:webview_translate_pack" ]
+  }
+
+  android_assets("reader_assets") {
+    sources = [ "$root_gen_dir/components/resources/vium_reader.pak" ]
+    disable_compression = true
+    deps = [ "//components/resources:webview_reader_pack" ]
+  }
+
+  generate_jni("reader_assets_jni") {
+    sources = [
+      "app/java/src/org/chromium/chrome/browser/engine/ViumReaderAssets.java",
+    ]
+  }
+
+  android_library("reader_assets_java") {
+    sources = [
+      "app/java/src/org/chromium/chrome/browser/engine/ViumReaderAssets.java",
+    ]
+    srcjar_deps = [ ":reader_assets_jni" ]
+    deps = [
+      ":java",
+      ":reader_assets",
+      "//build/android:build_java",
+      "//third_party/jni_zero:jni_zero_java",
+    ]
+  }
+
+  source_set("reader_assets_native") {
+    sources = [ "reader_assets_android.cc" ]
+    deps = [
+      ":reader_assets_jni",
+      "//base",
+      "//components/resources:webview_reader_pack",
+      "//components/web_distiller/core:webview_reader",
+    ]
+  }
+
+  android_assets("offline_error_assets") {
+    sources =
+        [ "$root_gen_dir/components/neterror/resources/vium_neterror.pak" ]
+    disable_compression = true
+    deps = [ "//components/neterror/resources:webview_error_page" ]
+  }
+
+  generate_jni("offline_error_html_jni") {
+    sources = [ "app/java/src/org/chromium/chrome/browser/engine/ViumOfflineErrorHtml.java" ]
+  }
+
+  android_library("offline_error_html_java") {
+    sources = [ "app/java/src/org/chromium/chrome/browser/engine/ViumOfflineErrorHtml.java" ]
+    srcjar_deps = [ ":offline_error_html_jni" ]
+    deps = [
+      ":offline_error_assets",
+      "//base:base_java",
+      "//build/android:build_java",
+      "//third_party/jni_zero:jni_zero_java",
+    ]
+  }
+
+  source_set("offline_error_html") {
+    sources = [ "local_offline_error_html.cc" ]
+    deps = [
+      ":offline_error_html_jni",
+      "//base",
+      "//components/error_page/common",
+      "//components/neterror/resources:webview_error_page",
+      "//components/strings",
+      "//net",
+      "//ui/base",
+      "//url",
+    ]
+  }
+}
+
+android_library("webview_java") {
+  assert_no_deps = _embedded_engine_targets
+  sources = [
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewBrowserStartup.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewCredentialInteraction.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewAutofillInteraction.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewDesktopSite.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewFileChooser.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewFindSession.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewJavaScriptDialogs.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewOfflineArchive.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewOfflineError.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewPageSecurity.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewPageSession.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewPageZoom.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewPermissionRequests.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewProfileSessions.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewReaderPage.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewSiteData.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewSitePermissions.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewTabInteractions.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewThemeColor.java",
+  ]
+  deps = [
+    ":java",
+    ":webview_state_java",
+    "//base:log_java",
+    "//build/android:build_java",
+    "//third_party/androidx:androidx_annotation_annotation_experimental_java",
+    "//third_party/androidx:androidx_webkit_webkit_java",
+  ]
+}

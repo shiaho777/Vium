@@ -1,0 +1,1923 @@
+diff --git a/chrome/android/BUILD.gn b/chrome/android/BUILD.gn
+index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b11666c9b4703 100644
+--- a/chrome/android/BUILD.gn
++++ b/chrome/android/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/config.gni")
++import("//build/config/android/vium.gni")
+ import("//build/config/cronet/config.gni")
+ import("//build/toolchain/gcc_toolchain.gni")
+ 
+@@ -288,7 +289,35 @@ if (_is_default_toolchain) {
+     ]
+   }
+ 
+-  android_library("chrome_java") {
++  generate_jni("devtools_server_jni") {
++    sources = [ "java/src/org/chromium/chrome/browser/DevToolsServer.java" ]
++  }
++
++  android_library("chromium_browser_startup_java") {
++    sources = [
++      "java/src/org/chromium/chrome/browser/DevToolsServer.java",
++      "java/src/org/chromium/chrome/browser/init/ChromiumBrowserStartup.java",
++    ]
++    srcjar_deps = [ ":devtools_server_jni" ]
++    deps = [
++      ":base_module_java",
++      ":chromium_feature_list_java",
++      "//base:base_java",
++      "//build/android:build_java",
++      "//chrome/browser/engine/android:java",
++      "//chrome/browser/flags:java",
++      "//chrome/browser/preferences:java",
++      "//chrome/browser/prefs/android:java",
++      "//chrome/browser/profiles/android:chromium_startup_java",
++      "//components/crash/android:java",
++      "//components/prefs/android:java",
++      "//content/public/android:content_java",
++      "//third_party/androidx:androidx_annotation_annotation_java",
++      "//third_party/jni_zero:jni_zero_java",
++    ]
++  }
++
++  vium_android_library("chrome_java") {
+     deps = [
+       ":base_module_java",
+       ":chrome_app_java_resources",
+@@ -354,6 +383,7 @@ if (_is_default_toolchain) {
+       "//chrome/browser/bookmarks/android:java",
+       "//chrome/browser/browser_controls/android:java",
+       "//chrome/browser/browsing_data/android:java",
++      "//chrome/browser/browsing_data/android:local_api_java",
+       "//chrome/browser/collaboration:comments_factory_java",
+       "//chrome/browser/collaboration:factory_java",
+       "//chrome/browser/collaboration:internal_java",
+@@ -373,7 +403,6 @@ if (_is_default_toolchain) {
+       "//chrome/browser/consent_auditor/android:java",
+       "//chrome/browser/content_extraction/android:java",
+       "//chrome/browser/context_sharing/tab_bottom_sheet/android:java",
+-      "//chrome/browser/contextmenu:java",
+       "//chrome/browser/contextual_tasks:java",
+       "//chrome/browser/contextual_tasks:utils_java",
+       "//chrome/browser/data_sharing:factory_java",
+@@ -422,6 +451,9 @@ if (_is_default_toolchain) {
+       "//chrome/browser/download/android:java_resources",
+       "//chrome/browser/download/android:toolbar_button_state_java",
+       "//chrome/browser/educational_tip:java",
++      "//chrome/browser/engine/android:android_view_frame_scheduler_java",
++      "//chrome/browser/engine/android:chromium_java",
++      "//chrome/browser/engine/android:java",
+       "//chrome/browser/enterprise/connectors/device_trust/attestation/android:java",
+       "//chrome/browser/enterprise/util:java",
+       "//chrome/browser/feature_engagement:java",
+@@ -436,6 +468,7 @@ if (_is_default_toolchain) {
+       "//chrome/browser/gsa:java",
+       "//chrome/browser/history:features_java",
+       "//chrome/browser/history:java",
++      "//chrome/browser/history/android:local_api_java",
+       "//chrome/browser/history_clusters:java",
+       "//chrome/browser/hub:factory_java",
+       "//chrome/browser/hub:java",
+@@ -459,7 +492,8 @@ if (_is_default_toolchain) {
+       "//chrome/browser/page_content_annotations:java",
+       "//chrome/browser/page_image_service/android:java",
+       "//chrome/browser/page_load_metrics:java",
+-      "//chrome/browser/paint_preview/android:java",
++      "//chrome/browser/paint_preview/android:java_resources",
++      "//chrome/browser/paint_preview/android:startup_metrics_java",
+       "//chrome/browser/partnerbookmarks:java",
+       "//chrome/browser/partnercustomizations:delegate_java",
+       "//chrome/browser/partnercustomizations:helper_java",
+@@ -503,7 +537,6 @@ if (_is_default_toolchain) {
+       "//chrome/browser/settings:settings_in_tab_java",
+       "//chrome/browser/share:java",
+       "//chrome/browser/share/android:java_resources",
+-      "//chrome/browser/share/android:long_screenshots_bitmap_generation_java",
+       "//chrome/browser/signin/services/android:java",
+       "//chrome/browser/single_tab/android:java",
+       "//chrome/browser/ssl/android:java",
+@@ -582,6 +615,7 @@ if (_is_default_toolchain) {
+       "//chrome/browser/ui/android/multiwindow:java",
+       "//chrome/browser/ui/android/multiwindow:multi_instance_data_proto_java",
+       "//chrome/browser/ui/android/native_page:java",
++      "//chrome/browser/ui/android/night_mode:chromium_java",
+       "//chrome/browser/ui/android/night_mode:java",
+       "//chrome/browser/ui/android/omnibox:java",
+       "//chrome/browser/ui/android/overlay_panel:java",
+@@ -625,7 +659,6 @@ if (_is_default_toolchain) {
+       "//chrome/browser/util:java",
+       "//chrome/browser/version:java",
+       "//chrome/browser/wallet/android:java",
+-      "//chrome/browser/webauthn/android:java",
+       "//chrome/browser/webid:java",
+       "//chrome/browser/xsurface:java",
+       "//chrome/browser/xsurface_provider:dependency_provider_impl_java",
+@@ -708,9 +741,7 @@ if (_is_default_toolchain) {
+       "//components/gcm_driver/android:gcm_driver_java",
+       "//components/gcm_driver/instance_id/android:instance_id_driver_java",
+       "//components/image_fetcher:java",
+-      "//components/input/android:java",
+       "//components/installedapp/android:java",
+-      "//components/javascript_dialogs/android:java",
+       "//components/language/android:java",
+       "//components/location/android:location_java",
+       "//components/location/android:settings_java",
+@@ -733,15 +764,9 @@ if (_is_default_toolchain) {
+       "//components/page_info/android:java",
+       "//components/page_info/android:page_info_action_enum_java",
+       "//components/page_info/core:proto_java",
+-      "//components/paint_preview/browser/android:java",
+-      "//components/paint_preview/common/mojom:mojom_java",
+-      "//components/paint_preview/player/android:java",
+       "//components/password_manager/core/browser:password_manager_java_enums",
+       "//components/password_manager/core/browser/ode:java",
+-      "//components/payments/content/android:java",
+-      "//components/payments/content/android:service_impl_java",
+-      "//components/payments/content/android:service_java",
+-      "//components/payments/content/android/spc:java",
++      "//components/payments/content/android:android_payment_apps_java",
+       "//components/payments/content/android/ui:java",
+       "//components/payments/mojom:mojom_java",
+       "//components/permissions/android:core_java",
+@@ -770,7 +795,7 @@ if (_is_default_toolchain) {
+       "//components/strictmode/android:java",
+       "//components/stylus_handwriting/android:java",
+       "//components/subresource_filter/android:java",
+-      "//components/supervised_user/android:content_filters_observer_bridge_java",
++      "//components/supervised_user/android:content_filters_settings_java",
+       "//components/sync/android:sync_java",
+       "//components/sync/protocol:protocol_java",
+       "//components/sync_device_info:sync_device_info_java",
+@@ -791,17 +816,13 @@ if (_is_default_toolchain) {
+       "//components/webapk/android/libs/client:java",
+       "//components/webapk/android/libs/common:java",
+       "//components/webapps/browser/android:java",
+-      "//components/webauthn/android:java",
+       "//components/webrtc/android:java",
+       "//components/webxr/android:features_java",
+       "//components/webxr/android:xr_java",
+       "//components/zoom/android:java",
+       "//content/public/android:content_java",
+       "//content/public/common:common_java",
+-      "//device/gamepad:java",
+-      "//media/base/android:media_java",
+-      "//media/capture/video/android:capture_java",
+-      "//media/midi:midi_java",
++      "//media/base/android:media_features_java",
+       "//media/mojo/mojom:media_types_java",
+       "//mojo/public/java:bindings_java",
+       "//mojo/public/java:system_java",
+@@ -815,11 +836,8 @@ if (_is_default_toolchain) {
+       "//services/network/public/mojom:mojom_java",
+       "//services/network/public/mojom:mojom_proxy_config_java",
+       "//services/network/public/mojom:url_loader_base_java",
+-      "//services/on_device_model/android:java",
+       "//services/service_manager/public/java:service_manager_java",
+       "//services/service_manager/public/mojom:mojom_java",
+-      "//services/shape_detection:shape_detection_java",
+-      "//services/shape_detection/public/mojom:mojom_java",
+       "//skia/public/mojom:mojom_java",
+       "//third_party/android_deps:chromium_play_services_availability_java",
+       "//third_party/android_deps:com_airbnb_android_lottie_java",
+@@ -873,6 +891,7 @@ if (_is_default_toolchain) {
+     ]
+ 
+     deps += feed_deps
++    deps += [ "//chrome/browser/flags:local_feature_defaults_java" ]
+ 
+     srcjar_deps = [
+       ":chrome_android_java_enums_srcjar",
+@@ -892,8 +911,246 @@ if (_is_default_toolchain) {
+       "//components/touch_to_search/core/browser:quick_action_category_enum_javagen",
+     ]
+ 
++    if (vium_webview_apk) {
++      deps += [
++        "//chrome/browser/autofill/android:local_form_data_java",
++        "//chrome/browser/engine/android:app_runtime_java",
++        "//chrome/browser/engine/android:offline_error_html_java",
++        "//chrome/browser/engine/android:reader_assets_java",
++        "//chrome/browser/enterprise/util:local_data_protection_java",
++        "//chrome/browser/password_manager/android:local_password_data_java",
++        "//chrome/browser/readaloud/android:local_playback_java",
++        "//components/javascript_dialogs/android:dialog_ui_java",
++        "//components/webauthn/android:features_java",
++      ]
++    } else {
++      deps += [
++        ":chromium_browser_startup_java",
++        "//chrome/browser/contextmenu:java",
++        "//chrome/browser/profiles/android:chromium_java",
++        "//chrome/browser/webauthn/android:java",
++        "//components/find_in_page/android:chromium_java",
++        "//components/javascript_dialogs/android:java",
++        "//components/payments/content/android:java",
++        "//components/payments/content/android:service_impl_java",
++        "//components/payments/content/android:service_java",
++        "//components/payments/content/android/spc:java",
++        "//components/supervised_user/android:content_filters_observer_bridge_java",
++        "//components/webauthn/android:java",
++        "//media/base/android:media_java",
++        "//media/capture/video/android:capture_java",
++        "//media/midi:midi_java",
++        "//services/on_device_model/android:java",
++        "//services/shape_detection:shape_detection_java",
++        "//services/shape_detection/public/mojom:mojom_java",
++      ]
++    }
++
+     # From java_sources.gni.
+     sources = chrome_java_sources
++    sources += [ "java/src/org/chromium/chrome/browser/settings/LocalBrowserFeatures.java" ]
++    if (vium_webview_apk) {
++      deps += [
++        "$google_play_services_package:google_play_services_auth_java",
++        "//chrome/browser/history/android:local_history_java",
++      ]
++      sources += [
++        "webview/java/src/org/chromium/chrome/browser/local/BrowserData.java",
++        "webview/java/src/org/chromium/chrome/browser/local/DriveStore.java",
++        "webview/java/src/org/chromium/chrome/browser/local/LocalFeatures.java",
++        "webview/java/src/org/chromium/chrome/browser/local/LocalFeed.java",
++        "webview/java/src/org/chromium/chrome/browser/local/SyncEngine.java",
++        "webview/java/src/org/chromium/chrome/browser/local/SyncState.java",
++        "webview/java/src/org/chromium/chrome/browser/local/SyncJob.java",
++        "webview/java/src/org/chromium/chrome/browser/local/SyncService.java",
++        "webview/java/src/org/chromium/chrome/browser/local/Vault.java",
++      ]
++      deps += [
++        "//chrome/browser/search_engines/android:local_profile_search_java",
++        "//chrome/browser/touch_to_fill/password_manager/android:public_java",
++        "//chrome/browser/touch_to_fill/password_manager/android/internal:java",
++        "//chrome/browser/password_edit_dialog/android:java",
++      ]
++      sources += [ "webview/java/src/org/chromium/chrome/browser/about_settings/AboutSettingsBridge.java" ]
++      sources += [
++        "webview/java/src/org/chromium/chrome/browser/browsing_data/BrowsingDataCounterBridge.java",
++        "webview/java/src/org/chromium/chrome/browser/download/ArchiveDownloadNotifications.java",
++        "webview/java/src/org/chromium/chrome/browser/download/DownloadController.java",
++        "webview/java/src/org/chromium/chrome/browser/download/OfflinePageDownloadBackend.java",
++        "webview/java/src/org/chromium/chrome/browser/download/OfflinePageRequestQueue.java",
++        "webview/java/src/org/chromium/chrome/browser/download/WebViewAutoFetchNotifier.java",
++        "webview/java/src/org/chromium/chrome/browser/init/WarmupNetwork.java",
++        "webview/java/src/org/chromium/chrome/browser/init/WebViewApplicationStartupController.java",
++        "webview/java/src/org/chromium/chrome/browser/metrics/WebViewSessionStateStorage.java",
++        "webview/java/src/org/chromium/chrome/browser/navigation_predictor/WebViewSearchPreconnect.java",
++        "webview/java/src/org/chromium/chrome/browser/offlinepages/BackgroundSchedulerBridge.java",
++        "webview/java/src/org/chromium/chrome/browser/offlinepages/OfflinePageUtils.java",
++        "webview/java/src/org/chromium/chrome/browser/omnibox/ViumAutocompleteFactory.java",
++        "webview/java/src/org/chromium/chrome/browser/paint_preview/WebViewPaintPreviewBackend.java",
++        "webview/java/src/org/chromium/chrome/browser/password_manager/LocalPagePasswordManager.java",
++        "webview/java/src/org/chromium/chrome/browser/autofill/LocalPageAutofillManager.java",
++        "webview/java/src/org/chromium/chrome/browser/password_manager/LocalPasswordSettingsFragment.java",
++        "webview/java/src/org/chromium/chrome/browser/reader_mode/WebViewReaderModeService.java",
++        "webview/java/src/org/chromium/chrome/browser/safety_hub/ViumPermissionReviewStoreProvider.java",
++        "webview/java/src/org/chromium/chrome/browser/share/long_screenshots/WebViewLongScreenshotCapture.java",
++        "webview/java/src/org/chromium/chrome/browser/site_settings/WebViewContentSettingsBindings.java",
++        "webview/java/src/org/chromium/chrome/browser/suggestions/tile/TileOfflineModel.java",
++        "webview/java/src/org/chromium/chrome/browser/tab/InterceptNavigationDelegateTabHelper.java",
++        "webview/java/src/org/chromium/chrome/browser/tab/TabFaviconRenderer.java",
++        "webview/java/src/org/chromium/chrome/browser/tab/tab_restore/HistoricalTabSaverBackend.java",
++      ]
++    } else {
++      deps += [
++        "//chrome/browser/paint_preview/android:java",
++        "//chrome/browser/share/android:long_screenshots_bitmap_generation_java",
++        "//components/paint_preview/browser/android:java",
++        "//components/paint_preview/common/mojom:mojom_java",
++        "//components/paint_preview/player/android:java",
++      ]
++      sources += [ "java/src/org/chromium/chrome/browser/ChromiumActivitySessionServices.java" ]
++      sources += [
++        "java/src/org/chromium/chrome/browser/compositor/overlays/strip/ChromiumExtensionTabContextMenuBridgeBindings.java",
++      ]
++      chromium_bindings = [
++        "org.chromium.chrome.browser.app.feed.NavigationRecorder",
++        "org.chromium.chrome.browser.complex_tasks.TaskTabHelper",
++        "org.chromium.chrome.browser.compositor.overlay_panel.OverlayPanelContent",
++        "org.chromium.chrome.browser.compositor.overlays.strip.NtbWebUiCoordinator",
++        "org.chromium.chrome.browser.compositor.overlays.strip.TabUnderlineManager",
++        "org.chromium.chrome.browser.compositor.scene_layer.ContextualSearchSceneLayer",
++        "org.chromium.chrome.browser.contextualsearch.ContextualSearchContext",
++        "org.chromium.chrome.browser.contextualsearch.ContextualSearchPolicy",
++        "org.chromium.chrome.browser.contextualsearch.ContextualSearchTabHelper",
++        "org.chromium.chrome.browser.gesturenav.OverscrollSceneLayer",
++        "org.chromium.chrome.browser.download.service.DownloadBackgroundTask",
++        "org.chromium.chrome.browser.download.DownloadManagerService",
++        "org.chromium.chrome.browser.autofill.settings.AutofillPaymentMethodsDelegate",
++        "org.chromium.chrome.browser.browserservices.digitalgoods.SiteIsolator",
++        "org.chromium.chrome.browser.browserservices.permissiondelegation.InstalledWebappBridge",
++        "org.chromium.chrome.browser.browserservices.permissiondelegation.InstalledWebappGeolocationBridge",
++        "org.chromium.chrome.browser.customtabs.content.WebAppLaunchHandler",
++        "org.chromium.chrome.browser.media.AutoPictureInPicturePermissionController",
++        "org.chromium.chrome.browser.media.DocumentPictureInPictureActivity",
++        "org.chromium.chrome.browser.media.MediaCaptureDevicesDispatcherAndroid",
++        "org.chromium.chrome.browser.media.PictureInPictureBoundsCacheBridge",
++        "org.chromium.chrome.browser.media.VideoOverlayActivity",
++        "org.chromium.chrome.browser.notifications.NotificationPlatformBridge",
++        "org.chromium.chrome.browser.notifications.NotificationSuspender",
++        "org.chromium.chrome.browser.notifications.NotificationTriggerScheduler",
++        "org.chromium.chrome.browser.notifications.PushMessagingServiceBridge",
++        "org.chromium.chrome.browser.notifications.scheduler.DisplayAgent",
++        "org.chromium.chrome.browser.notifications.scheduler.NotificationSchedulerTask",
++        "org.chromium.chrome.browser.permissions.PermissionBlockedDialog",
++        "org.chromium.chrome.browser.rlz.RevenueStats",
++        "org.chromium.chrome.browser.rlz.RlzPingHandler",
++        "org.chromium.chrome.browser.supervised_user.ChildAccountService",
++        "org.chromium.chrome.browser.webapps.WebApkHandlerDelegate",
++        "org.chromium.chrome.browser.webapps.WebApkInstaller",
++        "org.chromium.chrome.browser.webapps.WebApkPostShareTargetNavigator",
++        "org.chromium.chrome.browser.webapps.WebApkUpdateDataFetcher",
++        "org.chromium.chrome.browser.webapps.WebApkUpdateManager",
++      ]
++      if (enable_screen_capture) {
++        chromium_bindings += [
++          "org.chromium.chrome.browser.media.MediaCapturePickerManagerBridge",
++          "org.chromium.chrome.browser.media.TabSharingUiBridge",
++        ]
++      }
++      chromium_bindings += [ "org.chromium.chrome.browser.compositor.LayerTitleCache" ]
++      chromium_bindings += [ "org.chromium.chrome.browser.compositor.CompositorView" ]
++      sources += chromium_scroll_capture_java_sources
++      sources += chromium_native_ui_callback_java_sources
++      sources += chromium_compositor_scene_layer_java_sources
++      sources += [ "java/src/org/chromium/chrome/browser/compositor/scene_layer/ChromiumCompositorSceneLayers.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/ChromiumServiceTabCompletion.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/ChromiumTabDiscardDiagnostics.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/contextualsearch/ChromiumContextualSearchBindings.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/customtabs/ChromiumCustomTabsMetricsBackend.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/customtabs/ChromiumCustomTabsNativeBindings.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/customtabs/features/ChromiumTabInteractionBindings.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/media/ChromiumPictureInPictureBindings.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/metrics/ChromiumUmaSessionBindings.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/navigation_predictor/ChromiumSearchPreconnect.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/policy/ChromiumCertificateAudit.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/privacy/settings/ChromiumPrivacyPreferenceBindings.java" ]
++      sources += [
++        "java/src/org/chromium/chrome/browser/reader_mode/ChromiumReaderModeNativeBindings.java",
++        "java/src/org/chromium/chrome/browser/reader_mode/ChromiumReaderModeService.java",
++        "java/src/org/chromium/chrome/browser/renderer_host/ChromiumNavigationUiDataBindings.java",
++      ]
++      sources += [ "java/src/org/chromium/chrome/browser/segmentation_platform/ChromiumContextualPageActionBindings.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/site_settings/ChromiumFileEditingBindings.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/status_indicator/ChromiumStatusIndicatorBindings.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/paint_preview/ChromiumPaintPreviewBackend.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/share/ChromiumBitmapDownload.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/share/long_screenshots/ChromiumLongScreenshotCapture.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/share/screenshot/ChromiumEditorScreenshotCapture.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/about_settings/AboutSettingsBridge.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/app/ChromeWindowColorProviderDelegate.java" ]
++      sources += [
++        "java/src/org/chromium/chrome/browser/background_sync/BackgroundSyncBackgroundTask.java",
++        "java/src/org/chromium/chrome/browser/background_sync/BackgroundSyncBackgroundTaskScheduler.java",
++        "java/src/org/chromium/chrome/browser/background_sync/GooglePlayServicesChecker.java",
++        "java/src/org/chromium/chrome/browser/background_sync/PeriodicBackgroundSyncChromeWakeUpTask.java",
++        "java/src/org/chromium/chrome/browser/background_task_scheduler/ChromiumNativeBrowserTasks.java",
++        "java/src/org/chromium/chrome/browser/background_task_scheduler/ProxyNativeTask.java",
++        "java/src/org/chromium/chrome/browser/backup/ChromeBackupAgentImpl.java",
++        "java/src/org/chromium/chrome/browser/backup/ChromeBackupWatcher.java",
++        "java/src/org/chromium/chrome/browser/backup/DictPrefBackupSerializer.java",
++        "java/src/org/chromium/chrome/browser/backup/IntPrefBackupSerializer.java",
++        "java/src/org/chromium/chrome/browser/backup/PrefBackupSerializer.java",
++        "java/src/org/chromium/chrome/browser/browsing_data/BrowsingDataCounterBridge.java",
++        "java/src/org/chromium/chrome/browser/browsing_data/UrlFilterBridge.java",
++        "java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHelper.java",
++        "java/src/org/chromium/chrome/browser/device_dialog/HidChooserDialog.java",
++        "java/src/org/chromium/chrome/browser/device_dialog/SerialChooserDialog.java",
++        "java/src/org/chromium/chrome/browser/device_dialog/UsbChooserDialog.java",
++        "java/src/org/chromium/chrome/browser/download/ChromiumDownloadPolicy.java",
++        "java/src/org/chromium/chrome/browser/download/DownloadController.java",
++        "java/src/org/chromium/chrome/browser/download/DuplicateDownloadDialogBridge.java",
++        "java/src/org/chromium/chrome/browser/download/OfflinePageDownloadBackend.java",
++        "java/src/org/chromium/chrome/browser/feedback/ChromiumFeedbackScreenshotCapture.java",
++        "java/src/org/chromium/chrome/browser/safe_browsing/SafeBrowsingSuspiciousSiteDialogBridge.java",
++        "java/src/org/chromium/chrome/browser/sharing/sms_fetcher/SmsFetcherMessageHandler.java",
++      ]
++      sources += [
++        "java/src/org/chromium/chrome/browser/init/WarmupNetwork.java",
++        "java/src/org/chromium/chrome/browser/login/ChromeHttpAuthHandler.java",
++        "java/src/org/chromium/chrome/browser/metrics/ChromiumLaunchMetrics.java",
++        "java/src/org/chromium/chrome/browser/metrics/VariationsSession.java",
++        "java/src/org/chromium/chrome/browser/tab/ChromiumTabNativeBridge.java",
++        "java/src/org/chromium/chrome/browser/tab/InterceptNavigationDelegateClientImpl.java",
++        "java/src/org/chromium/chrome/browser/tab/InterceptNavigationDelegateTabHelper.java",
++        "java/src/org/chromium/chrome/browser/tabmodel/ChromiumTabModelCollection.java",
++        "java/src/org/chromium/chrome/browser/tabmodel/ChromiumTabModelNativeBindings.java",
++        "java/src/org/chromium/chrome/browser/ui/ChromiumExclusiveAccessBindings.java",
++      ]
++      sources += [ "java/src/org/chromium/chrome/browser/offlinepages/downloads/OfflinePageDownloadBridge.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/offlinepages/BackgroundSchedulerBridge.java" ]
++      sources += [
++        "java/src/org/chromium/chrome/browser/offlinepages/ClientId.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/DeletedPageInfo.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageArchivePublisherBridge.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageBridge.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageItem.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageUtils.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/PublishPageCallback.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/SavePageRequest.java",
++        "java/src/org/chromium/chrome/browser/suggestions/SuggestionsOfflineModelObserver.java",
++        "java/src/org/chromium/chrome/browser/suggestions/tile/TileOfflineModel.java",
++      ]
++      sources += [ "java/src/org/chromium/chrome/browser/offlinepages/RequestCoordinatorBridge.java" ]
++      sources += [ "java/src/org/chromium/chrome/browser/offlinepages/AutoFetchNotifier.java" ]
++      sources += [
++        "java/src/org/chromium/chrome/browser/page_info/ChromiumAboutThisSiteBindings.java",
++        "java/src/org/chromium/chrome/browser/permissions/PermissionUpdateRequester.java",
++        "java/src/org/chromium/chrome/browser/tab/TabFaviconRenderer.java",
++        "java/src/org/chromium/chrome/browser/tab/tab_restore/HistoricalTabSaverBackend.java",
++      ]
++      sources += [ "java/src/org/chromium/chrome/browser/tabmodel/TabModelObserverJniBridge.java" ]
++      sources += chromium_tab_storage_bridge_sources
++      sources += chromium_web_payment_java_sources
++    }
+ 
+     # Include sources from feed_java_sources.gni.
+     sources += feed_java_sources
+@@ -907,12 +1164,33 @@ if (_is_default_toolchain) {
+     sources += internal_tab_management_java_sources
+ 
+     srcjar_deps += [ ":chrome_jni_headers" ]
++    deps += [ ":app_utility_jni_java" ]
++    deps += [
++      ":keyboard_shortcuts_jni_headers_java",
++      ":launch_intent_jni_headers_java",
++      ":profile_preferences_java",
++      ":recent_tabs_page_prefs_jni_java",
++      ":resource_mapper_jni_java",
++      ":startup_window_policy_jni_java",
++      "//chrome/browser/share:qr_code_jni_java",
++    ]
++    if (vium_webview_apk) {
++      deps += [ ":local_profile_preferences_jni_java" ]
++    }
+ 
+     resources_package = "org.chromium.chrome"
+ 
+     # TODO(crbug.com/40106499): Instead of adding source files, add it as a
+     # separate dependency when circular deps is resolved.
+     sources += share_java_sources
++    if (!vium_webview_apk) {
++      chromium_bindings += [
++        "org.chromium.chrome.browser.share.link_to_text.LinkToTextBridge",
++        "org.chromium.chrome.browser.share.send_tab_to_self.PageContextBridge",
++        "org.chromium.chrome.browser.share.send_tab_to_self.SendTabToSelfAndroidBridge",
++        "org.chromium.chrome.browser.share.send_tab_to_self.SendTabToSelfMetricsRecorder",
++      ]
++    }
+     deps += share_java_deps
+ 
+     # TODO(crbug.com/40172295): Instead of adding source files, add it as a
+@@ -941,9 +1219,14 @@ if (_is_default_toolchain) {
+         "//components/thin_webview/internal:internal_java",
+         "//printing:printing_java",
+       ]
++      if (!vium_webview_apk) {
++        chromium_bindings += [ "org.chromium.chrome.browser.printing.WebContentsPrinter" ]
++      }
+     }
+ 
+     public_deps = [
++      ":usage_stats_bridge_java",
++
+       # TODO(b/565320394): Temporary until tab_ui Java sources are decoupled
+       # from chrome_java.
+       "//chrome/android/features/tab_ui:java",
+@@ -1003,7 +1286,6 @@ if (_is_default_toolchain) {
+       "//chrome/android/features/keyboard_accessory:internal_java",
+       "//chrome/browser/actor/android:java",
+       "//chrome/browser/android/content:java",
+-      "//chrome/browser/android/httpclient:java",
+       "//chrome/browser/commerce/merchant_viewer/android:java",
+       "//chrome/browser/data_sharing:java",
+       "//chrome/browser/download/internal/android:java",
+@@ -1047,6 +1329,10 @@ if (_is_default_toolchain) {
+       "//components/visited_url_ranking/internal:internal_java",
+     ]
+ 
++    if (!vium_webview_apk) {
++      deps += [ "//chrome/browser/android/httpclient:java" ]
++    }
++
+     if (enable_extensions_core) {
+       deps += [
+         "//chrome/browser/ui/android/extensions/browser_window_helper/internal:java",
+@@ -1084,7 +1370,7 @@ if (_is_default_toolchain) {
+   java_cpp_enum("chrome_android_java_enums_srcjar") {
+     sources = [
+       "//chrome/browser/android/customtabs/detached_resource_request.h",
+-      "//chrome/browser/android/feedback/connectivity_checker.cc",
++      "//chrome/browser/android/feedback/connectivity_check_result.h",
+       "//chrome/browser/android/policy/policy_auditor.cc",
+       "//chrome/browser/android/tab_storage_packager_android.h",
+       "//chrome/browser/android/webapk/webapk_installer.h",
+@@ -1101,6 +1387,21 @@ if (_is_default_toolchain) {
+     sources = [ "$proto_path/website_event.proto" ]
+   }
+ 
++  android_library("usage_stats_bridge_java") {
++    sources = [
++      "java/src/org/chromium/chrome/browser/usage_stats/UsageStatsBridge.java",
++    ]
++    srcjar_deps = [ ":usage_stats_jni" ]
++    deps = [
++      ":usage_stats_proto_java",
++      "//base:base_java",
++      "//build/android:build_java",
++      "//chrome/browser/profiles/android:java",
++      "//third_party/android_deps:protobuf_lite_runtime_java",
++      "//third_party/jni_zero:jni_zero_java",
++    ]
++  }
++
+   java_cpp_template("resource_id_javagen") {
+     sources = [ "java/ResourceId.template" ]
+     inputs = [
+@@ -1140,7 +1441,6 @@ if (_is_default_toolchain) {
+       "junit:chrome_junit_tests_org.chromium.chrome.browser",
+       "junit:chrome_junit_tests_org.chromium.chrome.browser.app",
+       "junit:chrome_junit_tests_org.chromium.chrome.browser.autofill",
+-      "junit:chrome_junit_tests_org.chromium.chrome.browser.background_sync",
+       "junit:chrome_junit_tests_org.chromium.chrome.browser.bookmarks",
+       "junit:chrome_junit_tests_org.chromium.chrome.browser.browserservices",
+       "junit:chrome_junit_tests_org.chromium.chrome.browser.chrome_item_picker",
+@@ -1343,6 +1643,12 @@ if (_is_default_toolchain) {
+       "//components/translate/content/android:junit",
+     ]
+ 
++    if (!vium_webview_apk) {
++      deps += [
++        "junit:chrome_junit_tests_org.chromium.chrome.browser.background_sync",
++      ]
++    }
++
+     if (enable_extensions_core) {
+       deps += [
+         "//chrome/browser/extensions/api/messaging/android:junit",
+@@ -1517,7 +1823,6 @@ if (_is_default_toolchain) {
+       "javatests:chrome_test_java_org.chromium.chrome.browser.chrome_item_picker",
+       "javatests:chrome_test_java_org.chromium.chrome.browser.collaboration",
+       "javatests:chrome_test_java_org.chromium.chrome.browser.compositor",
+-      "javatests:chrome_test_java_org.chromium.chrome.browser.contextualsearch",
+       "javatests:chrome_test_java_org.chromium.chrome.browser.customtabs",
+       "javatests:chrome_test_java_org.chromium.chrome.browser.device_dialog",
+       "javatests:chrome_test_java_org.chromium.chrome.browser.devtools",
+@@ -1611,6 +1916,10 @@ if (_is_default_toolchain) {
+       "//third_party/android_deps/local_modifications/preconditions/javatests",
+     ]
+ 
++    if (!vium_webview_apk) {
++      deps += [ "javatests:chrome_test_java_org.chromium.chrome.browser.contextualsearch" ]
++    }
++
+     data = [
+       "//chrome/test/data/android/",
+       "//chrome/test/data/autofill/",
+@@ -2029,10 +2338,12 @@ if (_is_default_toolchain) {
+     testonly = true
+     sources = [
+       "javatests/src/org/chromium/chrome/browser/gesturenav/ScreenshotCaptureTestHelper.java",
+-      "javatests/src/org/chromium/chrome/browser/offlinepages/OfflineTestUtil.java",
+       "javatests/src/org/chromium/chrome/browser/sync/FakeServerHelper.java",
+       "javatests/src/org/chromium/chrome/browser/test/MockCertVerifierRuleAndroid.java",
+     ]
++    if (!vium_webview_apk) {
++      sources += [ "javatests/src/org/chromium/chrome/browser/offlinepages/OfflineTestUtil.java" ]
++    }
+   }
+ 
+   # Test support code that needs access to the browser.
+@@ -2041,10 +2352,12 @@ if (_is_default_toolchain) {
+     srcjar_deps = [ ":test_support_jni_headers" ]
+     sources = [
+       "javatests/src/org/chromium/chrome/browser/gesturenav/ScreenshotCaptureTestHelper.java",
+-      "javatests/src/org/chromium/chrome/browser/offlinepages/OfflineTestUtil.java",
+       "javatests/src/org/chromium/chrome/browser/sync/FakeServerHelper.java",
+       "javatests/src/org/chromium/chrome/browser/test/MockCertVerifierRuleAndroid.java",
+     ]
++    if (!vium_webview_apk) {
++      sources += [ "javatests/src/org/chromium/chrome/browser/offlinepages/OfflineTestUtil.java" ]
++    }
+     deps = [
+       ":chrome_java",
+       "$google_play_services_package:google_play_services_gcm_java",
+@@ -2077,9 +2390,11 @@ if (_is_default_toolchain) {
+     sources = [
+       "../browser/android/ssl/mock_cert_verifier_rule_android.cc",
+       "../browser/android/ssl/mock_cert_verifier_rule_android.h",
+-      "../browser/offline_pages/android/offline_test_util_jni.cc",
+       "../browser/sync/android/fake_server_helper_android.cc",
+     ]
++    if (!vium_webview_apk) {
++      sources += [ "../browser/offline_pages/android/offline_test_util_jni.cc" ]
++    }
+     deps = [
+       ":test_support_jni_headers",
+       "//chrome/browser",
+@@ -2114,7 +2429,12 @@ if (_is_default_toolchain) {
+ 
+   chrome_public_apk_or_module_tmpl("chrome_public_apk") {
+     target_type = "android_apk"
+-    apk_name = "ChromePublic"
++    use_system_webview = vium_webview_apk
++    if (use_system_webview) {
++      apk_name = "Vium"
++    } else {
++      apk_name = "ChromePublic"
++    }
+     if (defined(android_app_secondary_abi)) {
+       # Ensure 64-bit chrome does not depend on 32-bit things.
+       assert_no_deps =
+@@ -2174,6 +2494,19 @@ if (_is_default_toolchain) {
+     ]
+   }
+ 
++  android_library("chromium_feature_list_java") {
++    sources = [
++      "java/src/org/chromium/chrome/browser/init/InitializeFeatureList.java",
++    ]
++    srcjar_deps = [ ":base_module_jni" ]
++    deps = [
++      "//base:base_java",
++      "//build/android:build_java",
++      "//chrome/browser/flags:java",
++      "//third_party/jni_zero:jni_zero_java",
++    ]
++  }
++
+   # Target for classes which should be in the base module, even when //chrome
+   # code is in a DFM.
+   android_library("base_module_java") {
+@@ -2184,7 +2517,6 @@ if (_is_default_toolchain) {
+       "java/src/org/chromium/chrome/browser/app/bluetooth/BluetoothNotificationService.java",
+       "java/src/org/chromium/chrome/browser/app/serial/SerialNotificationService.java",
+       "java/src/org/chromium/chrome/browser/app/usb/UsbNotificationService.java",
+-      "java/src/org/chromium/chrome/browser/backup/ChromeBackupAgent.java",
+       "java/src/org/chromium/chrome/browser/base/ApplicationInitHook.java",
+       "java/src/org/chromium/chrome/browser/base/ColdStartTracker.java",
+       "java/src/org/chromium/chrome/browser/base/DexFixer.java",
+@@ -2209,7 +2541,6 @@ if (_is_default_toolchain) {
+       "java/src/org/chromium/chrome/browser/download/DownloadBroadcastManager.java",
+       "java/src/org/chromium/chrome/browser/download/DownloadForegroundService.java",
+       "java/src/org/chromium/chrome/browser/incognito/IncognitoNotificationService.java",
+-      "java/src/org/chromium/chrome/browser/init/InitializeFeatureList.java",
+       "java/src/org/chromium/chrome/browser/media/MediaCaptureNotificationService.java",
+       "java/src/org/chromium/chrome/browser/media/ui/ChromeMediaNotificationControllerServices.java",
+       "java/src/org/chromium/chrome/browser/notifications/NotificationIntentInterceptorService.java",
+@@ -2225,6 +2556,11 @@ if (_is_default_toolchain) {
+       "java/src/org/chromium/chrome/browser/services/gcm/InvalidationGcmUpstreamSender.java",
+       "java/src/org/chromium/chrome/browser/tracing/TracingNotificationService.java",
+     ]
++    if (!vium_webview_apk) {
++      sources += [
++        "java/src/org/chromium/chrome/browser/backup/ChromeBackupAgent.java",
++      ]
++    }
+     deps = [
+       ":chrome_base_module_resources",
+       "$google_play_services_package:google_firebase_firebase_messaging_java",
+@@ -2264,9 +2600,6 @@ if (_is_default_toolchain) {
+       "//base/version_info/android:version_constants_java",
+       "//components/viz/service:service_java",
+       "//content/public/android:content_main_dex_java",
+-      "//media/base/android:media_java",
+-      "//media/capture/video/android:capture_java",
+-      "//services/shape_detection:shape_detection_java",
+ 
+       # Deps for DFMs.
+       "//chrome/android/modules/stack_unwinder/provider:java",
+@@ -2277,7 +2610,6 @@ if (_is_default_toolchain) {
+       "//base:service_loader_java",
+       "//chrome/android/modules/on_demand:provider_java",
+       "//components/background_task_scheduler:background_task_scheduler_java",
+-      "//components/payments/content/android:service_java",
+       "//third_party/androidx:androidx_annotation_annotation_experimental_java",
+       "//third_party/androidx:androidx_browser_browser_java",
+     ]
+@@ -2296,7 +2628,19 @@ if (_is_default_toolchain) {
+       deps += [ "//chrome/android/modules/dev_ui/provider:java" ]
+     }
+ 
+-    srcjar_deps = [ ":base_module_jni" ]
++    if (vium_webview_apk) {
++      sources += [ "webview/java/src/org/chromium/chrome/browser/base/EarlyFeatureInitialization.java" ]
++      deps += [ "//chrome/browser/flags:local_feature_defaults_java" ]
++    } else {
++      sources += [ "java/src/org/chromium/chrome/browser/base/EarlyFeatureInitialization.java" ]
++      deps += [
++        ":chromium_feature_list_java",
++        "//components/payments/content/android:service_java",
++        "//media/base/android:media_java",
++        "//media/capture/video/android:capture_java",
++        "//services/shape_detection:shape_detection_java",
++      ]
++    }
+ 
+     # If this throws an error, try depending on
+     # //content/public/android:content_main_dex_java instead.
+@@ -2758,222 +3102,268 @@ if (_is_default_toolchain) {
+     }
+   }
+ 
+-  generate_jni("chrome_jni_headers") {
++  generate_jni("keyboard_shortcuts_jni_headers") {
++    sources = [
++      "java/src/org/chromium/chrome/browser/KeyboardShortcuts.java",
++      "java/src/org/chromium/chrome/browser/shortcuts/BrowserCommandDelegate.java",
++      "java/src/org/chromium/chrome/browser/shortcuts/BrowserShortcutManager.java",
++    ]
++  }
++
++  generate_jni("launch_intent_jni_headers") {
+     sources = [
+-      "../browser/share/android/java/src/org/chromium/chrome/browser/share/BitmapDownloadRequest.java",
+-      "../browser/share/android/java/src/org/chromium/chrome/browser/share/link_to_text/LinkToTextBridge.java",
+-      "../browser/share/android/java/src/org/chromium/chrome/browser/share/qrcode/QRCodeGenerator.java",
+-      "../browser/share/android/java/src/org/chromium/chrome/browser/share/screenshot/EditorScreenshotTask.java",
+-      "../browser/share/android/java/src/org/chromium/chrome/browser/share/send_tab_to_self/NotificationManager.java",
+-      "../browser/share/android/java/src/org/chromium/chrome/browser/share/send_tab_to_self/PageContextBridge.java",
+-      "../browser/share/android/java/src/org/chromium/chrome/browser/share/send_tab_to_self/SendTabToSelfAndroidBridge.java",
+-      "../browser/share/android/java/src/org/chromium/chrome/browser/share/send_tab_to_self/SendTabToSelfMetricsRecorder.java",
+-      "java/src/org/chromium/chrome/browser/DevToolsServer.java",
+       "java/src/org/chromium/chrome/browser/ExternalIntentUrlChecker.java",
+       "java/src/org/chromium/chrome/browser/IntentHandler.java",
+-      "java/src/org/chromium/chrome/browser/KeyboardShortcuts.java",
++    ]
++  }
++
++  generate_jni("resource_mapper_jni") {
++    sources =
++        [ "java/src/org/chromium/chrome/browser/resources/ResourceMapper.java" ]
++  }
++
++  generate_jni("recent_tabs_page_prefs_jni") {
++    sources = [ "java/src/org/chromium/chrome/browser/recent_tabs/RecentTabsPagePrefs.java" ]
++  }
++
++  generate_jni("startup_window_policy_jni") {
++    sources = [ "java/src/org/chromium/chrome/browser/multiwindow/TabbedStartupWindowPolicyDelegate.java" ]
++  }
++
++  android_library("profile_preferences_java") {
++    deps = [
++      "//build/android:build_java",
++      "//chrome/browser/profiles/android:java",
++      "//components/prefs/android:java",
++      "//components/user_prefs/android:java",
++    ]
++    if (vium_webview_apk) {
++      sources = [ "webview/java/src/org/chromium/chrome/browser/preferences/ProfilePreferences.java" ]
++      deps += [
++        ":local_profile_preferences_jni_java",
++        "//base:base_java",
++        "//base:service_loader_java",
++        "//content/public/android:browser_context_handle_java",
++        "//third_party/jni_zero:jni_zero_java",
++      ]
++    } else {
++      sources = [ "java/src/org/chromium/chrome/browser/preferences/ProfilePreferences.java" ]
++    }
++  }
++
++  if (vium_webview_apk) {
++    generate_jni("local_profile_preferences_jni") {
++      sources = [
++        "webview/java/src/org/chromium/chrome/browser/preferences/ProfilePreferences.java",
++        "webview/java/src/org/chromium/chrome/browser/site_settings/WebViewContentSettingsBindings.java",
++      ]
++    }
++  }
++
++  generate_jni("usage_stats_jni") {
++    sources = [
++      "java/src/org/chromium/chrome/browser/usage_stats/UsageStatsBridge.java",
++    ]
++  }
++
++  generate_jni("most_visited_sites_jni_headers") {
++    sources = [
++      "java/src/org/chromium/chrome/browser/suggestions/mostvisited/MostVisitedSites.java",
++      "java/src/org/chromium/chrome/browser/suggestions/mostvisited/MostVisitedSitesBridge.java",
++    ]
++  }
++
++  generate_jni("app_utility_jni") {
++    sources = [
++      "java/src/org/chromium/chrome/browser/feedback/ConnectivityChecker.java",
++      "java/src/org/chromium/chrome/browser/lens/LensPolicyUtils.java",
++    ]
++  }
++
++  generate_jni("chrome_jni_headers") {
++    sources = [
++      "../browser/share/android/java/src/org/chromium/chrome/browser/share/send_tab_to_self/NotificationManager.java",
+       "java/src/org/chromium/chrome/browser/PlayServicesVersionInfo.java",
+-      "java/src/org/chromium/chrome/browser/ServiceTabLauncher.java",
+       "java/src/org/chromium/chrome/browser/ShortcutHelper.java",
+-      "java/src/org/chromium/chrome/browser/TabDiscardState.java",
+-      "java/src/org/chromium/chrome/browser/WarmupManager.java",
+-      "java/src/org/chromium/chrome/browser/about_settings/AboutSettingsBridge.java",
+-      "java/src/org/chromium/chrome/browser/accessibility/settings/AccessibilitySettingsBridge.java",
+       "java/src/org/chromium/chrome/browser/announcement/AnnouncementNotificationManager.java",
+-      "java/src/org/chromium/chrome/browser/app/ChromeWindowColorProviderDelegate.java",
+-      "java/src/org/chromium/chrome/browser/app/feed/NavigationRecorder.java",
+       "java/src/org/chromium/chrome/browser/app/flags/ChromeCachedFlags.java",
+       "java/src/org/chromium/chrome/browser/app/send_tab_to_self/SendTabToSelfNotificationReceiver.java",
+-      "java/src/org/chromium/chrome/browser/app/tab_activity_glue/ReparentingTask.java",
+       "java/src/org/chromium/chrome/browser/app/tabmodel/TabGroupSyncDepsProvider.java",
+-      "java/src/org/chromium/chrome/browser/app/tabmodel/TabStoragePackager.java",
+-      "java/src/org/chromium/chrome/browser/app/tabwindow/TabWindowManagerObserver.java",
+-      "java/src/org/chromium/chrome/browser/autofill/AutofillDialogController.java",
+-      "java/src/org/chromium/chrome/browser/autofill/AutofillExpirationDateFixFlowBridge.java",
+       "java/src/org/chromium/chrome/browser/autofill/AutofillFallbackSurfaceLauncher.java",
+-      "java/src/org/chromium/chrome/browser/autofill/AutofillNameFixFlowBridge.java",
+-      "java/src/org/chromium/chrome/browser/autofill/AutofillSnackbarController.java",
+-      "java/src/org/chromium/chrome/browser/autofill/CardUnmaskBridge.java",
+-      "java/src/org/chromium/chrome/browser/autofill/CreditCardScannerBridge.java",
+-      "java/src/org/chromium/chrome/browser/autofill/email_verification/EmailVerificationBottomSheetBridge.java",
+-      "java/src/org/chromium/chrome/browser/autofill/iban/AutofillSaveIbanBottomSheetBridge.java",
+-      "java/src/org/chromium/chrome/browser/autofill/save_card/AutofillSaveCardBottomSheetBridge.java",
+-      "java/src/org/chromium/chrome/browser/autofill/settings/AutofillPaymentMethodsDelegate.java",
+       "java/src/org/chromium/chrome/browser/autofill/settings/SettingsNavigationHelper.java",
+       "java/src/org/chromium/chrome/browser/autofill/settings/VirtualCardEnrollmentFields.java",
+-      "java/src/org/chromium/chrome/browser/autofill/vcn/AutofillVcnEnrollBottomSheetBridge.java",
+-      "java/src/org/chromium/chrome/browser/background_sync/BackgroundSyncBackgroundTask.java",
+-      "java/src/org/chromium/chrome/browser/background_sync/BackgroundSyncBackgroundTaskScheduler.java",
+-      "java/src/org/chromium/chrome/browser/background_sync/GooglePlayServicesChecker.java",
+-      "java/src/org/chromium/chrome/browser/background_sync/PeriodicBackgroundSyncChromeWakeUpTask.java",
+       "java/src/org/chromium/chrome/browser/background_task_scheduler/ChromeBackgroundTaskFactory.java",
+-      "java/src/org/chromium/chrome/browser/background_task_scheduler/ProxyNativeTask.java",
+-      "java/src/org/chromium/chrome/browser/backup/ChromeBackupAgentImpl.java",
+-      "java/src/org/chromium/chrome/browser/backup/ChromeBackupWatcher.java",
+-      "java/src/org/chromium/chrome/browser/backup/DictPrefBackupSerializer.java",
+-      "java/src/org/chromium/chrome/browser/browserservices/digitalgoods/SiteIsolator.java",
+-      "java/src/org/chromium/chrome/browser/browserservices/permissiondelegation/InstalledWebappBridge.java",
+-      "java/src/org/chromium/chrome/browser/browserservices/permissiondelegation/InstalledWebappGeolocationBridge.java",
+-      "java/src/org/chromium/chrome/browser/browsing_data/BrowsingDataCounterBridge.java",
+-      "java/src/org/chromium/chrome/browser/browsing_data/UrlFilterBridge.java",
+-      "java/src/org/chromium/chrome/browser/complex_tasks/TaskTabHelper.java",
+-      "java/src/org/chromium/chrome/browser/compositor/CompositorView.java",
+-      "java/src/org/chromium/chrome/browser/compositor/LayerTitleCache.java",
+-      "java/src/org/chromium/chrome/browser/compositor/overlay_panel/OverlayPanelContent.java",
+-      "java/src/org/chromium/chrome/browser/compositor/overlays/strip/ExtensionTabContextMenuBridge.java",
+-      "java/src/org/chromium/chrome/browser/compositor/overlays/strip/NtbWebUiCoordinator.java",
+-      "java/src/org/chromium/chrome/browser/compositor/overlays/strip/TabUnderlineManager.java",
+-      "java/src/org/chromium/chrome/browser/compositor/scene_layer/ContextualSearchSceneLayer.java",
+-      "java/src/org/chromium/chrome/browser/compositor/scene_layer/SolidColorSceneLayer.java",
+-      "java/src/org/chromium/chrome/browser/compositor/scene_layer/StaticTabSceneLayer.java",
+-      "java/src/org/chromium/chrome/browser/compositor/scene_layer/TabStripSceneLayer.java",
+-      "java/src/org/chromium/chrome/browser/compositor/scene_layer/ToolbarSwipeSceneLayer.java",
+-      "java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHelper.java",
+-      "java/src/org/chromium/chrome/browser/contextualsearch/ContextualSearchContext.java",
+-      "java/src/org/chromium/chrome/browser/contextualsearch/ContextualSearchManager.java",
+-      "java/src/org/chromium/chrome/browser/contextualsearch/ContextualSearchPolicy.java",
+-      "java/src/org/chromium/chrome/browser/contextualsearch/ContextualSearchTabHelper.java",
+       "java/src/org/chromium/chrome/browser/crash/MinidumpUploadServiceImpl.java",
+-      "java/src/org/chromium/chrome/browser/customtabs/CustomTabAuthUrlHeuristics.java",
+-      "java/src/org/chromium/chrome/browser/customtabs/CustomTabsConnection.java",
+-      "java/src/org/chromium/chrome/browser/customtabs/CustomTabsOpenTimeRecorder.java",
+-      "java/src/org/chromium/chrome/browser/customtabs/content/WebAppLaunchHandler.java",
+-      "java/src/org/chromium/chrome/browser/customtabs/features/TabInteractionRecorder.java",
+       "java/src/org/chromium/chrome/browser/datareduction/DataSaverOSSetting.java",
+       "java/src/org/chromium/chrome/browser/device_dialog/ChromeBluetoothChooserAndroidDelegate.java",
+       "java/src/org/chromium/chrome/browser/device_dialog/ChromeBluetoothScanningPromptAndroidDelegate.java",
+-      "java/src/org/chromium/chrome/browser/device_dialog/HidChooserDialog.java",
+-      "java/src/org/chromium/chrome/browser/device_dialog/SerialChooserDialog.java",
+-      "java/src/org/chromium/chrome/browser/device_dialog/UsbChooserDialog.java",
+       "java/src/org/chromium/chrome/browser/devtools/DevToolsActivity.java",
+       "java/src/org/chromium/chrome/browser/devtools/DevToolsBrowserContextTabModel.java",
+-      "java/src/org/chromium/chrome/browser/download/DownloadController.java",
+       "java/src/org/chromium/chrome/browser/download/DownloadItem.java",
+-      "java/src/org/chromium/chrome/browser/download/DownloadManagerService.java",
+       "java/src/org/chromium/chrome/browser/download/DownloadMessageBridge.java",
+-      "java/src/org/chromium/chrome/browser/download/DownloadUtils.java",
+-      "java/src/org/chromium/chrome/browser/download/DuplicateDownloadDialogBridge.java",
+-      "java/src/org/chromium/chrome/browser/download/OpenDownloadDialogBridge.java",
+-      "java/src/org/chromium/chrome/browser/download/service/DownloadBackgroundTask.java",
+       "java/src/org/chromium/chrome/browser/download/service/DownloadBackgroundTaskCallback.java",
+       "java/src/org/chromium/chrome/browser/download/service/DownloadTaskScheduler.java",
+       "java/src/org/chromium/chrome/browser/enterprise/PlatformAuthEntraTokensReader.java",
+-      "java/src/org/chromium/chrome/browser/feedback/ConnectivityChecker.java",
+-      "java/src/org/chromium/chrome/browser/feedback/ScreenshotTask.java",
+       "java/src/org/chromium/chrome/browser/flags/BadFlagsSnackbarManager.java",
+-      "java/src/org/chromium/chrome/browser/gesturenav/OverscrollSceneLayer.java",
+       "java/src/org/chromium/chrome/browser/init/NativeStartupBridge.java",
+       "java/src/org/chromium/chrome/browser/init/ProcessInitializationHandler.java",
+-      "java/src/org/chromium/chrome/browser/lens/LensPolicyUtils.java",
+-      "java/src/org/chromium/chrome/browser/login/ChromeHttpAuthHandler.java",
+-      "java/src/org/chromium/chrome/browser/media/AutoPictureInPicturePermissionController.java",
+-      "java/src/org/chromium/chrome/browser/media/DocumentPictureInPictureActivity.java",
+-      "java/src/org/chromium/chrome/browser/media/MediaCaptureDevicesDispatcherAndroid.java",
+       "java/src/org/chromium/chrome/browser/media/PictureInPictureActivity.java",
+-      "java/src/org/chromium/chrome/browser/media/PictureInPictureBoundsCacheBridge.java",
+-      "java/src/org/chromium/chrome/browser/media/PictureInPictureWindowManagerBridge.java",
+-      "java/src/org/chromium/chrome/browser/media/VideoOverlayActivity.java",
+       "java/src/org/chromium/chrome/browser/media/router/ChromeMediaRouterClient.java",
+-      "java/src/org/chromium/chrome/browser/metrics/LaunchMetrics.java",
+-      "java/src/org/chromium/chrome/browser/metrics/UmaSessionStats.java",
+-      "java/src/org/chromium/chrome/browser/metrics/VariationsSession.java",
+-      "java/src/org/chromium/chrome/browser/mojo/ChromeInterfaceRegistrar.java",
+-      "java/src/org/chromium/chrome/browser/multiwindow/TabbedStartupWindowPolicyDelegate.java",
+-      "java/src/org/chromium/chrome/browser/navigation_predictor/NavigationPredictorBridge.java",
+       "java/src/org/chromium/chrome/browser/notifications/ActionInfo.java",
+       "java/src/org/chromium/chrome/browser/notifications/ExtensionRequestNotificationHelper.java",
+-      "java/src/org/chromium/chrome/browser/notifications/NotificationPlatformBridge.java",
+-      "java/src/org/chromium/chrome/browser/notifications/NotificationSuspender.java",
+-      "java/src/org/chromium/chrome/browser/notifications/NotificationTriggerScheduler.java",
+-      "java/src/org/chromium/chrome/browser/notifications/PushMessagingServiceBridge.java",
+-      "java/src/org/chromium/chrome/browser/notifications/scheduler/DisplayAgent.java",
+       "java/src/org/chromium/chrome/browser/notifications/scheduler/FindsAgent.java",
+-      "java/src/org/chromium/chrome/browser/notifications/scheduler/NotificationSchedulerTask.java",
+       "java/src/org/chromium/chrome/browser/notifications/scheduler/TipsAgent.java",
+-      "java/src/org/chromium/chrome/browser/offlinepages/AutoFetchNotifier.java",
+-      "java/src/org/chromium/chrome/browser/offlinepages/BackgroundSchedulerBridge.java",
+-      "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageArchivePublisherBridge.java",
+-      "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageBridge.java",
+-      "java/src/org/chromium/chrome/browser/offlinepages/PublishPageCallback.java",
+-      "java/src/org/chromium/chrome/browser/offlinepages/RequestCoordinatorBridge.java",
+-      "java/src/org/chromium/chrome/browser/offlinepages/SavePageRequest.java",
+-      "java/src/org/chromium/chrome/browser/offlinepages/downloads/OfflinePageDownloadBridge.java",
+-      "java/src/org/chromium/chrome/browser/page_info/PageInfoAboutThisSiteController.java",
+       "java/src/org/chromium/chrome/browser/page_load_metrics/AppIntentMetricsHelper.java",
+-      "java/src/org/chromium/chrome/browser/password_manager/AccountChooserDialog.java",
+-      "java/src/org/chromium/chrome/browser/password_manager/AutoSigninFirstRunDialog.java",
+       "java/src/org/chromium/chrome/browser/password_manager/AutoSigninSnackbarController.java",
+       "java/src/org/chromium/chrome/browser/password_manager/Credential.java",
+-      "java/src/org/chromium/chrome/browser/password_manager/CredentialLeakDialogBridge.java",
+       "java/src/org/chromium/chrome/browser/password_manager/PasswordCheckupLauncher.java",
+       "java/src/org/chromium/chrome/browser/password_manager/PasswordManagerErrorMessageHelperBridge.java",
+       "java/src/org/chromium/chrome/browser/password_manager/PasswordManagerLauncher.java",
+-      "java/src/org/chromium/chrome/browser/payments/ServiceWorkerPaymentAppBridge.java",
+-      "java/src/org/chromium/chrome/browser/permissions/PermissionBlockedDialog.java",
+-      "java/src/org/chromium/chrome/browser/permissions/PermissionUpdateRequester.java",
+-      "java/src/org/chromium/chrome/browser/policy/PolicyAuditor.java",
+       "java/src/org/chromium/chrome/browser/policy/PolicyAuditorBridge.java",
+-      "java/src/org/chromium/chrome/browser/privacy/settings/PrivacyPreferencesManagerImpl.java",
+       "java/src/org/chromium/chrome/browser/push_messaging/PushMessagingServiceObserver.java",
+-      "java/src/org/chromium/chrome/browser/reader_mode/ReaderModeServiceFactory.java",
+-      "java/src/org/chromium/chrome/browser/reader_mode/ReaderModeTabUtils.java",
+       "java/src/org/chromium/chrome/browser/reader_mode/ReaderModeUiUtils.java",
+-      "java/src/org/chromium/chrome/browser/recent_tabs/RecentTabsPagePrefs.java",
+       "java/src/org/chromium/chrome/browser/recent_tabs/RecentlyClosedEntriesManager.java",
+       "java/src/org/chromium/chrome/browser/recent_tabs/RecentlyClosedWindowMetadata.java",
+-      "java/src/org/chromium/chrome/browser/renderer_host/ChromeNavigationUiData.java",
+-      "java/src/org/chromium/chrome/browser/resources/ResourceMapper.java",
+-      "java/src/org/chromium/chrome/browser/rlz/RevenueStats.java",
+-      "java/src/org/chromium/chrome/browser/rlz/RlzPingHandler.java",
+-      "java/src/org/chromium/chrome/browser/safe_browsing/SafeBrowsingPasswordReuseDialogBridge.java",
+       "java/src/org/chromium/chrome/browser/safe_browsing/SafeBrowsingReferringAppBridge.java",
+       "java/src/org/chromium/chrome/browser/safe_browsing/SafeBrowsingSettingsNavigation.java",
+-      "java/src/org/chromium/chrome/browser/safe_browsing/SafeBrowsingSuspiciousSiteDialogBridge.java",
+-      "java/src/org/chromium/chrome/browser/segmentation_platform/ContextualPageActionController.java",
+-      "java/src/org/chromium/chrome/browser/sharing/sms_fetcher/SmsFetcherMessageHandler.java",
+-      "java/src/org/chromium/chrome/browser/shortcuts/BrowserCommandDelegate.java",
+-      "java/src/org/chromium/chrome/browser/shortcuts/BrowserShortcutManager.java",
+       "java/src/org/chromium/chrome/browser/signin/SigninBridge.java",
+-      "java/src/org/chromium/chrome/browser/site_settings/ChromeSiteSettingsDelegate.java",
+-      "java/src/org/chromium/chrome/browser/status_indicator/StatusIndicatorSceneLayer.java",
+       "java/src/org/chromium/chrome/browser/suggestions/mostvisited/MostVisitedSites.java",
+       "java/src/org/chromium/chrome/browser/suggestions/mostvisited/MostVisitedSitesBridge.java",
+-      "java/src/org/chromium/chrome/browser/supervised_user/ChildAccountService.java",
+       "java/src/org/chromium/chrome/browser/tab/TabAndroidTestHelper.java",
+-      "java/src/org/chromium/chrome/browser/tab/TabBrowserControlsConstraintsHelper.java",
+-      "java/src/org/chromium/chrome/browser/tab/TabFavicon.java",
+-      "java/src/org/chromium/chrome/browser/tab/TabImpl.java",
+-      "java/src/org/chromium/chrome/browser/tab/TabWebContentsDelegateAndroidImpl.java",
+-      "java/src/org/chromium/chrome/browser/tab/tab_restore/HistoricalTabSaverImpl.java",
+-      "java/src/org/chromium/chrome/browser/tabmodel/TabCollectionTabModelImpl.java",
+-      "java/src/org/chromium/chrome/browser/tabmodel/TabModelJniBridge.java",
+-      "java/src/org/chromium/chrome/browser/tabmodel/TabModelObserverJniBridge.java",
+-      "java/src/org/chromium/chrome/browser/touch_to_fill/autofill/TouchToFillAutofillViewBridge.java",
+-      "java/src/org/chromium/chrome/browser/touch_to_fill/payments/TouchToFillPaymentMethodControllerBridge.java",
+       "java/src/org/chromium/chrome/browser/touch_to_fill/payments/TouchToFillPaymentMethodViewBridge.java",
+       "java/src/org/chromium/chrome/browser/ui/ExclusiveAccessBubble.java",
+-      "java/src/org/chromium/chrome/browser/ui/ExclusiveAccessContext.java",
+-      "java/src/org/chromium/chrome/browser/ui/ExclusiveAccessManager.java",
+-      "java/src/org/chromium/chrome/browser/usage_stats/UsageStatsBridge.java",
+       "java/src/org/chromium/chrome/browser/webapps/WebApkDataProvider.java",
+-      "java/src/org/chromium/chrome/browser/webapps/WebApkHandlerDelegate.java",
+       "java/src/org/chromium/chrome/browser/webapps/WebApkInstallService.java",
+-      "java/src/org/chromium/chrome/browser/webapps/WebApkInstaller.java",
+-      "java/src/org/chromium/chrome/browser/webapps/WebApkPostShareTargetNavigator.java",
+-      "java/src/org/chromium/chrome/browser/webapps/WebApkUpdateDataFetcher.java",
+-      "java/src/org/chromium/chrome/browser/webapps/WebApkUpdateManager.java",
+       "java/src/org/chromium/chrome/browser/webapps/WebappRegistry.java",
+       "java/src/org/chromium/chrome/browser/xr/scenecore/XrModuleBridge.java",
+     ]
+ 
+-    if (enable_printing) {
++    if (!vium_webview_apk) {
+       sources += [
+-        "java/src/org/chromium/chrome/browser/printing/TabPrinter.java",
+-        "java/src/org/chromium/chrome/browser/printing/WebContentsPrinter.java",
++        "java/src/org/chromium/chrome/browser/autofill/settings/AutofillPaymentMethodsDelegate.java",
++        "java/src/org/chromium/chrome/browser/browserservices/digitalgoods/SiteIsolator.java",
++        "java/src/org/chromium/chrome/browser/browserservices/permissiondelegation/InstalledWebappBridge.java",
++        "java/src/org/chromium/chrome/browser/browserservices/permissiondelegation/InstalledWebappGeolocationBridge.java",
++        "java/src/org/chromium/chrome/browser/customtabs/content/WebAppLaunchHandler.java",
++        "java/src/org/chromium/chrome/browser/media/AutoPictureInPicturePermissionController.java",
++        "java/src/org/chromium/chrome/browser/media/DocumentPictureInPictureActivity.java",
++        "java/src/org/chromium/chrome/browser/media/MediaCaptureDevicesDispatcherAndroid.java",
++        "java/src/org/chromium/chrome/browser/media/PictureInPictureBoundsCacheBridge.java",
++        "java/src/org/chromium/chrome/browser/media/VideoOverlayActivity.java",
++        "java/src/org/chromium/chrome/browser/notifications/NotificationPlatformBridge.java",
++        "java/src/org/chromium/chrome/browser/notifications/NotificationSuspender.java",
++        "java/src/org/chromium/chrome/browser/notifications/NotificationTriggerScheduler.java",
++        "java/src/org/chromium/chrome/browser/notifications/PushMessagingServiceBridge.java",
++        "java/src/org/chromium/chrome/browser/notifications/scheduler/DisplayAgent.java",
++        "java/src/org/chromium/chrome/browser/notifications/scheduler/NotificationSchedulerTask.java",
++        "java/src/org/chromium/chrome/browser/permissions/PermissionBlockedDialog.java",
++        "java/src/org/chromium/chrome/browser/rlz/RevenueStats.java",
++        "java/src/org/chromium/chrome/browser/rlz/RlzPingHandler.java",
++        "java/src/org/chromium/chrome/browser/supervised_user/ChildAccountService.java",
++        "java/src/org/chromium/chrome/browser/webapps/WebApkHandlerDelegate.java",
++        "java/src/org/chromium/chrome/browser/webapps/WebApkInstaller.java",
++        "java/src/org/chromium/chrome/browser/webapps/WebApkPostShareTargetNavigator.java",
++        "java/src/org/chromium/chrome/browser/webapps/WebApkUpdateDataFetcher.java",
++        "java/src/org/chromium/chrome/browser/webapps/WebApkUpdateManager.java",
++        "java/src/org/chromium/chrome/browser/download/service/DownloadBackgroundTask.java",
++        "java/src/org/chromium/chrome/browser/download/DownloadManagerService.java",
++        "java/src/org/chromium/chrome/browser/app/feed/NavigationRecorder.java",
++        "java/src/org/chromium/chrome/browser/complex_tasks/TaskTabHelper.java",
++        "java/src/org/chromium/chrome/browser/compositor/overlay_panel/OverlayPanelContent.java",
++        "java/src/org/chromium/chrome/browser/compositor/overlays/strip/ExtensionTabContextMenuBridge.java",
++        "java/src/org/chromium/chrome/browser/compositor/overlays/strip/NtbWebUiCoordinator.java",
++        "java/src/org/chromium/chrome/browser/compositor/overlays/strip/TabUnderlineManager.java",
++        "java/src/org/chromium/chrome/browser/compositor/scene_layer/ContextualSearchSceneLayer.java",
++        "java/src/org/chromium/chrome/browser/contextualsearch/ContextualSearchContext.java",
++        "java/src/org/chromium/chrome/browser/contextualsearch/ContextualSearchPolicy.java",
++        "java/src/org/chromium/chrome/browser/contextualsearch/ContextualSearchTabHelper.java",
++        "java/src/org/chromium/chrome/browser/gesturenav/OverscrollSceneLayer.java",
++        "../browser/share/android/java/src/org/chromium/chrome/browser/share/BitmapDownloadRequest.java",
++        "../browser/share/android/java/src/org/chromium/chrome/browser/share/screenshot/EditorScreenshotTask.java",
++        "java/src/org/chromium/chrome/browser/contextualsearch/ContextualSearchManager.java",
++        "java/src/org/chromium/chrome/browser/customtabs/CustomTabAuthUrlHeuristics.java",
++        "java/src/org/chromium/chrome/browser/customtabs/CustomTabsConnection.java",
++        "java/src/org/chromium/chrome/browser/customtabs/CustomTabsOpenTimeRecorder.java",
++        "java/src/org/chromium/chrome/browser/customtabs/features/TabInteractionRecorder.java",
++        "java/src/org/chromium/chrome/browser/device_dialog/HidChooserDialog.java",
++        "java/src/org/chromium/chrome/browser/device_dialog/SerialChooserDialog.java",
++        "java/src/org/chromium/chrome/browser/device_dialog/UsbChooserDialog.java",
++        "java/src/org/chromium/chrome/browser/media/PictureInPictureWindowManagerBridge.java",
++        "java/src/org/chromium/chrome/browser/metrics/UmaSessionStats.java",
++        "java/src/org/chromium/chrome/browser/mojo/ChromeInterfaceRegistrar.java",
++        "java/src/org/chromium/chrome/browser/navigation_predictor/NavigationPredictorBridge.java",
++        "java/src/org/chromium/chrome/browser/payments/ServiceWorkerPaymentAppBridge.java",
++        "java/src/org/chromium/chrome/browser/policy/PolicyAuditor.java",
++        "java/src/org/chromium/chrome/browser/privacy/settings/PrivacyPreferencesManagerImpl.java",
++        "java/src/org/chromium/chrome/browser/reader_mode/ReaderModeServiceFactory.java",
++        "java/src/org/chromium/chrome/browser/reader_mode/ReaderModeTabUtils.java",
++        "java/src/org/chromium/chrome/browser/renderer_host/ChromeNavigationUiData.java",
++        "java/src/org/chromium/chrome/browser/safe_browsing/SafeBrowsingSuspiciousSiteDialogBridge.java",
++        "java/src/org/chromium/chrome/browser/segmentation_platform/ContextualPageActionController.java",
++        "java/src/org/chromium/chrome/browser/sharing/sms_fetcher/SmsFetcherMessageHandler.java",
++        "java/src/org/chromium/chrome/browser/site_settings/ChromeSiteSettingsDelegate.java",
++        "java/src/org/chromium/chrome/browser/status_indicator/StatusIndicatorSceneLayer.java",
++      ]
++      sources += [
++        "java/src/org/chromium/chrome/browser/ServiceTabLauncher.java",
++        "java/src/org/chromium/chrome/browser/TabDiscardState.java",
++        "java/src/org/chromium/chrome/browser/about_settings/AboutSettingsBridge.java",
++        "java/src/org/chromium/chrome/browser/app/ChromeWindowColorProviderDelegate.java",
++        "java/src/org/chromium/chrome/browser/background_sync/BackgroundSyncBackgroundTask.java",
++        "java/src/org/chromium/chrome/browser/background_sync/BackgroundSyncBackgroundTaskScheduler.java",
++        "java/src/org/chromium/chrome/browser/background_sync/GooglePlayServicesChecker.java",
++        "java/src/org/chromium/chrome/browser/background_sync/PeriodicBackgroundSyncChromeWakeUpTask.java",
++        "java/src/org/chromium/chrome/browser/background_task_scheduler/ProxyNativeTask.java",
++        "java/src/org/chromium/chrome/browser/backup/ChromeBackupAgentImpl.java",
++        "java/src/org/chromium/chrome/browser/backup/ChromeBackupWatcher.java",
++        "java/src/org/chromium/chrome/browser/backup/DictPrefBackupSerializer.java",
++        "java/src/org/chromium/chrome/browser/browsing_data/BrowsingDataCounterBridge.java",
++        "java/src/org/chromium/chrome/browser/browsing_data/UrlFilterBridge.java",
++        "java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHelper.java",
++        "java/src/org/chromium/chrome/browser/download/ChromiumDownloadPolicy.java",
++        "java/src/org/chromium/chrome/browser/download/DownloadController.java",
++        "java/src/org/chromium/chrome/browser/download/DownloadUtils.java",
++        "java/src/org/chromium/chrome/browser/download/DuplicateDownloadDialogBridge.java",
++        "java/src/org/chromium/chrome/browser/feedback/ScreenshotTask.java",
++        "java/src/org/chromium/chrome/browser/init/WarmupNetwork.java",
++        "java/src/org/chromium/chrome/browser/login/ChromeHttpAuthHandler.java",
++        "java/src/org/chromium/chrome/browser/metrics/LaunchMetrics.java",
++        "java/src/org/chromium/chrome/browser/metrics/VariationsSession.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/AutoFetchNotifier.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/BackgroundSchedulerBridge.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageArchivePublisherBridge.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageBridge.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/PublishPageCallback.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/RequestCoordinatorBridge.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/SavePageRequest.java",
++        "java/src/org/chromium/chrome/browser/offlinepages/downloads/OfflinePageDownloadBridge.java",
++        "java/src/org/chromium/chrome/browser/page_info/PageInfoAboutThisSiteController.java",
++        "java/src/org/chromium/chrome/browser/permissions/PermissionUpdateRequester.java",
++        "java/src/org/chromium/chrome/browser/tab/ChromiumPageSession.java",
++        "java/src/org/chromium/chrome/browser/tab/TabBrowserControlsConstraintsHelper.java",
++        "java/src/org/chromium/chrome/browser/tab/TabFavicon.java",
++        "java/src/org/chromium/chrome/browser/tab/TabFaviconRenderer.java",
++        "java/src/org/chromium/chrome/browser/tab/TabImpl.java",
++        "java/src/org/chromium/chrome/browser/tab/TabWebContentsDelegateAndroidImpl.java",
++        "java/src/org/chromium/chrome/browser/tab/tab_restore/HistoricalTabSaverBackend.java",
++        "java/src/org/chromium/chrome/browser/tabmodel/ChromiumTabModelCollection.java",
++        "java/src/org/chromium/chrome/browser/tabmodel/TabModelJniBridge.java",
++        "java/src/org/chromium/chrome/browser/tabmodel/TabModelObserverJniBridge.java",
++        "java/src/org/chromium/chrome/browser/ui/ExclusiveAccessContext.java",
++        "java/src/org/chromium/chrome/browser/ui/ExclusiveAccessManager.java",
+       ]
++      sources += chromium_tab_storage_bridge_sources
+     }
+ 
+-    if (enable_screen_capture) {
++    if (enable_printing) {
++      sources +=
++          [ "java/src/org/chromium/chrome/browser/printing/TabPrinter.java" ]
++      if (!vium_webview_apk) {
++        sources += [ "java/src/org/chromium/chrome/browser/printing/WebContentsPrinter.java" ]
++      }
++    }
++
++    if (enable_screen_capture && !vium_webview_apk) {
+       sources += [
+         "java/src/org/chromium/chrome/browser/media/MediaCapturePickerManagerBridge.java",
+         "java/src/org/chromium/chrome/browser/media/TabSharingUiBridge.java",
+@@ -2987,13 +3377,34 @@ if (_is_default_toolchain) {
+ 
+     deps = [ "//chrome/browser/ui/browser_window/public/android:jni" ]
+     public_deps = [
+-      ":base_module_jni",
++      ":keyboard_shortcuts_jni_headers",
++      ":launch_intent_jni_headers",
+       "//chrome/browser/bookmarks/android:jni_headers",
+-      "//chrome/browser/browsing_data/android:jni_headers",
+       "//chrome/browser/partnerbookmarks:jni_headers",
+-      "//chrome/browser/webid:jni_headers",
+       "//components/tabs/public/android:jni_headers",
+     ]
++    if (!vium_webview_apk) {
++      public_deps += [
++        "//chrome/browser/browsing_data/android:jni_headers",
++        "//chrome/browser/webid:jni_headers",
++      ]
++    }
++    if (!vium_webview_apk) {
++      sources += chromium_native_ui_callback_java_sources
++      sources += chromium_compositor_scene_layer_java_sources
++      sources += [
++        "java/src/org/chromium/chrome/browser/compositor/CompositorView.java",
++        "java/src/org/chromium/chrome/browser/compositor/LayerTitleCache.java",
++      ]
++    }
++    if (!vium_webview_apk) {
++      sources += [
++        "../browser/share/android/java/src/org/chromium/chrome/browser/share/link_to_text/LinkToTextBridge.java",
++        "../browser/share/android/java/src/org/chromium/chrome/browser/share/send_tab_to_self/PageContextBridge.java",
++        "../browser/share/android/java/src/org/chromium/chrome/browser/share/send_tab_to_self/SendTabToSelfAndroidBridge.java",
++        "../browser/share/android/java/src/org/chromium/chrome/browser/share/send_tab_to_self/SendTabToSelfMetricsRecorder.java",
++      ]
++    }
+   }
+ 
+   source_set("chrome_test_util") {
+@@ -3021,7 +3432,11 @@ if (_is_default_toolchain) {
+   # own jni target to this list.
+   group("jni_headers") {
+     public_deps = [
++      ":app_utility_jni",
++      ":base_module_jni",
+       ":chrome_jni_headers",
++      ":devtools_server_jni",
++      ":usage_stats_jni",
+       "//chrome/android/features/keyboard_accessory:jni_headers",
+       "//chrome/browser/android/browserservices/metrics:jni_headers($default_toolchain)",
+       "//chrome/browser/android/browserservices/verification:jni_headers",
+diff --git a/chrome/android/chrome_java_resources.gni b/chrome/android/chrome_java_resources.gni
+index ebc9f6522ba7545d6c75e133c91fe24f0bed4082..b29f7a442577207dd194be688987af614786b7ce 100644
+--- a/chrome/android/chrome_java_resources.gni
++++ b/chrome/android/chrome_java_resources.gni
+@@ -642,6 +642,8 @@ chrome_java_resources = [
+   "java/res/values/ids.xml",
+   "java/res/values/strings.xml",
+   "java/res/values/styles.xml",
++  "java/res/values/vium_google_services.xml",
++  "java/res/values-zh-rCN/vium_google_services.xml",
+   "java/res/values/values.xml",
+   "java/res/xml/about_chrome_preferences.xml",
+   "java/res/xml/account_management_preferences.xml",
+diff --git a/chrome/android/chrome_java_sources.gni b/chrome/android/chrome_java_sources.gni
+index 2ba3bd60a7b9d3d1ca3b0fd580c162ef6e0c4b28..2bc709940fb9860c8a1163fa0dbd77d6eb82c0ab 100644
+--- a/chrome/android/chrome_java_sources.gni
++++ b/chrome/android/chrome_java_sources.gni
+@@ -4,6 +4,11 @@
+ 
+ import("//content/public/common/features.gni")
+ 
++chromium_tab_storage_bridge_sources = [
++  "java/src/org/chromium/chrome/browser/app/tabmodel/TabStoragePackager.java",
++  "java/src/org/chromium/chrome/browser/app/tabwindow/TabWindowManagerObserver.java",
++]
++
+ chrome_java_sources = [
+   "java/src/com/google/android/apps/chrome/appwidget/bookmarks/BookmarkThumbnailWidgetProvider.java",
+   "java/src/org/chromium/chrome/browser/ActivityTabProvider.java",
+@@ -27,7 +32,6 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/ConfirmQuitHelper.java",
+   "java/src/org/chromium/chrome/browser/DefaultBrowserInfoUmaRecorder.java",
+   "java/src/org/chromium/chrome/browser/DefaultBrowserMenuUtils.java",
+-  "java/src/org/chromium/chrome/browser/DevToolsServer.java",
+   "java/src/org/chromium/chrome/browser/ExternalIntentUrlChecker.java",
+   "java/src/org/chromium/chrome/browser/FileProviderHelper.java",
+   "java/src/org/chromium/chrome/browser/GracefulShutdownServiceImpl.java",
+@@ -55,7 +59,6 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/ZoomController.java",
+   "java/src/org/chromium/chrome/browser/about_settings/AboutChromePreferenceOSVersion.java",
+   "java/src/org/chromium/chrome/browser/about_settings/AboutChromeSettings.java",
+-  "java/src/org/chromium/chrome/browser/about_settings/AboutSettingsBridge.java",
+   "java/src/org/chromium/chrome/browser/about_settings/HyperlinkPreference.java",
+   "java/src/org/chromium/chrome/browser/about_settings/LegalInformationSettings.java",
+   "java/src/org/chromium/chrome/browser/about_settings/LongClickCopySummaryPreference.java",
+@@ -63,6 +66,7 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/accessibility/PageZoomIphController.java",
+   "java/src/org/chromium/chrome/browser/accessibility/PageZoomMenuItemView.java",
+   "java/src/org/chromium/chrome/browser/accessibility/PageZoomMenuItemViewBinder.java",
++  "java/src/org/chromium/chrome/browser/accessibility/TabPageZoom.java",
+   "java/src/org/chromium/chrome/browser/accessibility/settings/AccessibilitySettingsBridge.java",
+   "java/src/org/chromium/chrome/browser/accessibility/settings/CaretBrowsingDialog.java",
+   "java/src/org/chromium/chrome/browser/accessibility/settings/ChromeAccessibilitySettingsDelegate.java",
+@@ -81,8 +85,8 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/actor/LiveBackgroundTab.java",
+   "java/src/org/chromium/chrome/browser/actor/OffscreenTabProvisioner.java",
+   "java/src/org/chromium/chrome/browser/announcement/AnnouncementNotificationManager.java",
++  "java/src/org/chromium/chrome/browser/app/AndroidWindowScreenshot.java",
+   "java/src/org/chromium/chrome/browser/app/ChromeActivity.java",
+-  "java/src/org/chromium/chrome/browser/app/ChromeWindowColorProviderDelegate.java",
+   "java/src/org/chromium/chrome/browser/app/MainLayoutSwitcher.java",
+   "java/src/org/chromium/chrome/browser/app/appmenu/AppMenuItemTheme.java",
+   "java/src/org/chromium/chrome/browser/app/appmenu/AppMenuItemUtils.java",
+@@ -119,6 +123,7 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/app/tabmodel/AllTabObserver.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/ArchivedTabModelOrchestrator.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/AsyncTabParamsManagerSingleton.java",
++  "java/src/org/chromium/chrome/browser/app/tabmodel/BrowserTabSessionStorage.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/ChromeNextTabPolicySupplier.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/CombinedTabRestorer.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/CustomTabAppTabModelOrchestrator.java",
+@@ -129,6 +134,7 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/app/tabmodel/HeadlessTabCreator.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/HeadlessTabDelegateFactory.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/HeadlessTabModelOrchestrator.java",
++  "java/src/org/chromium/chrome/browser/app/tabmodel/LocalTabCollectionStorage.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/ModelTrackingOrchestrator.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/PersistentStoreCleaner.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/PersistentStoreCleanerFactory.java",
+@@ -138,17 +144,17 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/app/tabmodel/TabCacheDirScope.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/TabCacheKey.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/TabCacheManager.java",
++  "java/src/org/chromium/chrome/browser/app/tabmodel/TabCollectionStorageFactory.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/TabCountTracker.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/TabGroupSyncDepsProvider.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/TabModelOrchestrator.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/TabModelOrchestratorObserver.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/TabPersistentStoreFactory.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/TabRestorer.java",
++  "java/src/org/chromium/chrome/browser/app/tabmodel/TabStateFiles.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/TabStateStore.java",
+-  "java/src/org/chromium/chrome/browser/app/tabmodel/TabStoragePackager.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/TabStoreMetricsService.java",
+   "java/src/org/chromium/chrome/browser/app/tabmodel/TabbedModeTabModelOrchestrator.java",
+-  "java/src/org/chromium/chrome/browser/app/tabwindow/TabWindowManagerObserver.java",
+   "java/src/org/chromium/chrome/browser/app/tabwindow/TabWindowManagerSingleton.java",
+   "java/src/org/chromium/chrome/browser/app/usb/UsbNotificationServiceImpl.java",
+   "java/src/org/chromium/chrome/browser/app/xsurface_provider/ProcessScopeDependencyProviderFactoryImpl.java",
+@@ -158,35 +164,27 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/appearance/settings/TabPositionCardContainer.java",
+   "java/src/org/chromium/chrome/browser/appearance/settings/TabPositionCardPreference.java",
+   "java/src/org/chromium/chrome/browser/appearance/settings/TabPositionSettingsFragment.java",
+-  "java/src/org/chromium/chrome/browser/autofill/AutofillDialogController.java",
+-  "java/src/org/chromium/chrome/browser/autofill/AutofillExpirationDateFixFlowBridge.java",
+   "java/src/org/chromium/chrome/browser/autofill/AutofillExpirationDateFixFlowPrompt.java",
+   "java/src/org/chromium/chrome/browser/autofill/AutofillFallbackSurfaceLauncher.java",
+-  "java/src/org/chromium/chrome/browser/autofill/AutofillNameFixFlowBridge.java",
++  "java/src/org/chromium/chrome/browser/autofill/LocalPageAutofillManagerFactory.java",
+   "java/src/org/chromium/chrome/browser/autofill/AutofillNameFixFlowPrompt.java",
+   "java/src/org/chromium/chrome/browser/autofill/AutofillSaveCardPromptBase.java",
+-  "java/src/org/chromium/chrome/browser/autofill/AutofillSnackbarController.java",
+-  "java/src/org/chromium/chrome/browser/autofill/CardUnmaskBridge.java",
+   "java/src/org/chromium/chrome/browser/autofill/CardUnmaskPrompt.java",
+   "java/src/org/chromium/chrome/browser/autofill/CreditCardScanner.java",
+-  "java/src/org/chromium/chrome/browser/autofill/CreditCardScannerBridge.java",
+   "java/src/org/chromium/chrome/browser/autofill/GoogleWalletLauncher.java",
+   "java/src/org/chromium/chrome/browser/autofill/WebContentsViewRectProvider.java",
+-  "java/src/org/chromium/chrome/browser/autofill/email_verification/EmailVerificationBottomSheetBridge.java",
+   "java/src/org/chromium/chrome/browser/autofill/email_verification/EmailVerificationBottomSheetContent.java",
+   "java/src/org/chromium/chrome/browser/autofill/email_verification/EmailVerificationBottomSheetCoordinator.java",
+   "java/src/org/chromium/chrome/browser/autofill/email_verification/EmailVerificationBottomSheetMediator.java",
+   "java/src/org/chromium/chrome/browser/autofill/email_verification/EmailVerificationBottomSheetProperties.java",
+   "java/src/org/chromium/chrome/browser/autofill/email_verification/EmailVerificationBottomSheetView.java",
+   "java/src/org/chromium/chrome/browser/autofill/email_verification/EmailVerificationBottomSheetViewBinder.java",
+-  "java/src/org/chromium/chrome/browser/autofill/iban/AutofillSaveIbanBottomSheetBridge.java",
+   "java/src/org/chromium/chrome/browser/autofill/iban/AutofillSaveIbanBottomSheetContent.java",
+   "java/src/org/chromium/chrome/browser/autofill/iban/AutofillSaveIbanBottomSheetCoordinator.java",
+   "java/src/org/chromium/chrome/browser/autofill/iban/AutofillSaveIbanBottomSheetMediator.java",
+   "java/src/org/chromium/chrome/browser/autofill/iban/AutofillSaveIbanBottomSheetProperties.java",
+   "java/src/org/chromium/chrome/browser/autofill/iban/AutofillSaveIbanBottomSheetView.java",
+   "java/src/org/chromium/chrome/browser/autofill/iban/AutofillSaveIbanBottomSheetViewBinder.java",
+-  "java/src/org/chromium/chrome/browser/autofill/save_card/AutofillSaveCardBottomSheetBridge.java",
+   "java/src/org/chromium/chrome/browser/autofill/save_card/AutofillSaveCardBottomSheetContent.java",
+   "java/src/org/chromium/chrome/browser/autofill/save_card/AutofillSaveCardBottomSheetCoordinator.java",
+   "java/src/org/chromium/chrome/browser/autofill/save_card/AutofillSaveCardBottomSheetLifecycle.java",
+@@ -226,7 +224,6 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/autofill/settings/SettingsNavigationHelper.java",
+   "java/src/org/chromium/chrome/browser/autofill/settings/SigninPromoPreference.java",
+   "java/src/org/chromium/chrome/browser/autofill/settings/VirtualCardEnrollmentFields.java",
+-  "java/src/org/chromium/chrome/browser/autofill/vcn/AutofillVcnEnrollBottomSheetBridge.java",
+   "java/src/org/chromium/chrome/browser/autofill/vcn/AutofillVcnEnrollBottomSheetContent.java",
+   "java/src/org/chromium/chrome/browser/autofill/vcn/AutofillVcnEnrollBottomSheetCoordinator.java",
+   "java/src/org/chromium/chrome/browser/autofill/vcn/AutofillVcnEnrollBottomSheetLifecycle.java",
+@@ -234,18 +231,8 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/autofill/vcn/AutofillVcnEnrollBottomSheetProperties.java",
+   "java/src/org/chromium/chrome/browser/autofill/vcn/AutofillVcnEnrollBottomSheetView.java",
+   "java/src/org/chromium/chrome/browser/autofill/vcn/AutofillVcnEnrollBottomSheetViewBinder.java",
+-  "java/src/org/chromium/chrome/browser/background_sync/BackgroundSyncBackgroundTask.java",
+-  "java/src/org/chromium/chrome/browser/background_sync/BackgroundSyncBackgroundTaskScheduler.java",
+-  "java/src/org/chromium/chrome/browser/background_sync/GooglePlayServicesChecker.java",
+-  "java/src/org/chromium/chrome/browser/background_sync/PeriodicBackgroundSyncChromeWakeUpTask.java",
+   "java/src/org/chromium/chrome/browser/background_task_scheduler/ChromeBackgroundTaskFactory.java",
+   "java/src/org/chromium/chrome/browser/background_task_scheduler/ChromeNativeBackgroundTaskDelegate.java",
+-  "java/src/org/chromium/chrome/browser/background_task_scheduler/ProxyNativeTask.java",
+-  "java/src/org/chromium/chrome/browser/backup/ChromeBackupAgentImpl.java",
+-  "java/src/org/chromium/chrome/browser/backup/ChromeBackupWatcher.java",
+-  "java/src/org/chromium/chrome/browser/backup/DictPrefBackupSerializer.java",
+-  "java/src/org/chromium/chrome/browser/backup/IntPrefBackupSerializer.java",
+-  "java/src/org/chromium/chrome/browser/backup/PrefBackupSerializer.java",
+   "java/src/org/chromium/chrome/browser/bookmarks/BookmarkAllTabsHandler.java",
+   "java/src/org/chromium/chrome/browser/bookmarks/BookmarkManagerOpenerImpl.java",
+   "java/src/org/chromium/chrome/browser/bookmarks/BookmarkOpenerImpl.java",
+@@ -270,8 +257,6 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/browserservices/digitalgoods/ConsumeConverter.java",
+   "java/src/org/chromium/chrome/browser/browserservices/digitalgoods/DigitalGoodsAdapter.java",
+   "java/src/org/chromium/chrome/browser/browserservices/digitalgoods/DigitalGoodsConverter.java",
+-  "java/src/org/chromium/chrome/browser/browserservices/digitalgoods/DigitalGoodsFactoryFactory.java",
+-  "java/src/org/chromium/chrome/browser/browserservices/digitalgoods/DigitalGoodsFactoryImpl.java",
+   "java/src/org/chromium/chrome/browser/browserservices/digitalgoods/DigitalGoodsImpl.java",
+   "java/src/org/chromium/chrome/browser/browserservices/digitalgoods/GetDetailsConverter.java",
+   "java/src/org/chromium/chrome/browser/browserservices/digitalgoods/ListPurchaseHistoryConverter.java",
+@@ -317,7 +302,7 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/browserservices/ui/view/DisclosureNotification.java",
+   "java/src/org/chromium/chrome/browser/browserservices/ui/view/DisclosurePersistentSnackbar.java",
+   "java/src/org/chromium/chrome/browser/browserservices/ui/view/DisclosureSnackbar.java",
+-  "java/src/org/chromium/chrome/browser/browsing_data/BrowsingDataCounterBridge.java",
++  "java/src/org/chromium/chrome/browser/browsing_data/ChromeLocalTabData.java",
+   "java/src/org/chromium/chrome/browser/browsing_data/ClearBrowsingDataCheckBoxPreference.java",
+   "java/src/org/chromium/chrome/browser/browsing_data/ClearBrowsingDataExpandablePreferenceCategory.java",
+   "java/src/org/chromium/chrome/browser/browsing_data/ClearBrowsingDataFetcher.java",
+@@ -325,7 +310,6 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/browsing_data/ConfirmImportantSitesDialogFragment.java",
+   "java/src/org/chromium/chrome/browser/browsing_data/OtherFormsOfHistoryDialogFragment.java",
+   "java/src/org/chromium/chrome/browser/browsing_data/UrlFilter.java",
+-  "java/src/org/chromium/chrome/browser/browsing_data/UrlFilterBridge.java",
+   "java/src/org/chromium/chrome/browser/browsing_data/UrlFilters.java",
+   "java/src/org/chromium/chrome/browser/chrome_item_picker/ChromeItemPickerActivity.java",
+   "java/src/org/chromium/chrome/browser/chrome_item_picker/TabItemPickerCoordinator.java",
+@@ -349,7 +333,9 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/compositor/layouts/LayoutUpdateHost.java",
+   "java/src/org/chromium/chrome/browser/compositor/layouts/SceneChangeObserver.java",
+   "java/src/org/chromium/chrome/browser/compositor/layouts/StaticLayout.java",
++  "java/src/org/chromium/chrome/browser/compositor/layouts/TabTransitionBackgroundView.java",
+   "java/src/org/chromium/chrome/browser/compositor/layouts/ToolbarSwipeLayout.java",
++  "java/src/org/chromium/chrome/browser/compositor/layouts/ToolbarSwipeView.java",
+   "java/src/org/chromium/chrome/browser/compositor/layouts/components/CompositorButton.java",
+   "java/src/org/chromium/chrome/browser/compositor/layouts/components/LayoutTab.java",
+   "java/src/org/chromium/chrome/browser/compositor/layouts/components/TintedCompositorButton.java",
+@@ -394,6 +380,7 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/compositor/overlay_panel/contextualsearch/ContextualSearchTermControl.java",
+   "java/src/org/chromium/chrome/browser/compositor/overlay_panel/contextualsearch/NoSystemGestureFrameLayout.java",
+   "java/src/org/chromium/chrome/browser/compositor/overlay_panel/contextualsearch/RelatedSearchesControl.java",
++  "java/src/org/chromium/chrome/browser/compositor/overlays/strip/AndroidTabStripView.java",
+   "java/src/org/chromium/chrome/browser/compositor/overlays/strip/AnimationHost.java",
+   "java/src/org/chromium/chrome/browser/compositor/overlays/strip/ExtensionTabContextMenuBridge.java",
+   "java/src/org/chromium/chrome/browser/compositor/overlays/strip/GlicButtonContextMenuCoordinator.java",
+@@ -433,11 +420,8 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/compositor/overlays/strip/reorder/TabStripLinkDragDelegate.java",
+   "java/src/org/chromium/chrome/browser/compositor/resources/StaticResourcePreloads.java",
+   "java/src/org/chromium/chrome/browser/compositor/resources/SystemResourcePreloads.java",
++  "java/src/org/chromium/chrome/browser/compositor/scene_layer/CompositorSceneLayers.java",
+   "java/src/org/chromium/chrome/browser/compositor/scene_layer/ContextualSearchSceneLayer.java",
+-  "java/src/org/chromium/chrome/browser/compositor/scene_layer/SolidColorSceneLayer.java",
+-  "java/src/org/chromium/chrome/browser/compositor/scene_layer/StaticTabSceneLayer.java",
+-  "java/src/org/chromium/chrome/browser/compositor/scene_layer/TabStripSceneLayer.java",
+-  "java/src/org/chromium/chrome/browser/compositor/scene_layer/ToolbarSwipeSceneLayer.java",
+   "java/src/org/chromium/chrome/browser/contacts_picker/ChromeContactsPickerDelegate.java",
+   "java/src/org/chromium/chrome/browser/contacts_picker/ChromePickerAdapter.java",
+   "java/src/org/chromium/chrome/browser/contacts_picker/ContactsPickerDelegateProvider.java",
+@@ -452,11 +436,11 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderProperties.java",
+   "java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderTextView.java",
+   "java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHeaderViewBinder.java",
+-  "java/src/org/chromium/chrome/browser/contextmenu/ContextMenuHelper.java",
+   "java/src/org/chromium/chrome/browser/contextmenu/ContextMenuItemViewBinder.java",
+   "java/src/org/chromium/chrome/browser/contextmenu/ContextMenuItemWithIconButtonProperties.java",
+   "java/src/org/chromium/chrome/browser/contextmenu/ContextMenuListView.java",
+   "java/src/org/chromium/chrome/browser/contextmenu/ContextMenuMediator.java",
++  "java/src/org/chromium/chrome/browser/contextmenu/LinkContextMenu.java",
+   "java/src/org/chromium/chrome/browser/contextualsearch/ContextualSearchContext.java",
+   "java/src/org/chromium/chrome/browser/contextualsearch/ContextualSearchFieldTrial.java",
+   "java/src/org/chromium/chrome/browser/contextualsearch/ContextualSearchHeuristic.java",
+@@ -536,6 +520,7 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/customtabs/CustomTabsConnection.java",
+   "java/src/org/chromium/chrome/browser/customtabs/CustomTabsConnectionServiceImpl.java",
+   "java/src/org/chromium/chrome/browser/customtabs/CustomTabsFeatureUsage.java",
++  "java/src/org/chromium/chrome/browser/customtabs/CustomTabsMetricsBackend.java",
+   "java/src/org/chromium/chrome/browser/customtabs/CustomTabsOpenTimeRecorder.java",
+   "java/src/org/chromium/chrome/browser/customtabs/CustomTabsShareBroadcastReceiver.java",
+   "java/src/org/chromium/chrome/browser/customtabs/CustomTabsTimeoutOutcome.java",
+@@ -618,9 +603,6 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/desktop_site/DesktopSiteSettingsIphController.java",
+   "java/src/org/chromium/chrome/browser/device_dialog/ChromeBluetoothChooserAndroidDelegate.java",
+   "java/src/org/chromium/chrome/browser/device_dialog/ChromeBluetoothScanningPromptAndroidDelegate.java",
+-  "java/src/org/chromium/chrome/browser/device_dialog/HidChooserDialog.java",
+-  "java/src/org/chromium/chrome/browser/device_dialog/SerialChooserDialog.java",
+-  "java/src/org/chromium/chrome/browser/device_dialog/UsbChooserDialog.java",
+   "java/src/org/chromium/chrome/browser/device_lock/DeviceLockActivity.java",
+   "java/src/org/chromium/chrome/browser/device_lock/DeviceLockActivityLauncherImpl.java",
+   "java/src/org/chromium/chrome/browser/devtools/DevToolsActivity.java",
+@@ -631,7 +613,6 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/document/ChromeLauncherActivity.java",
+   "java/src/org/chromium/chrome/browser/download/DownloadBroadcastManagerImpl.java",
+   "java/src/org/chromium/chrome/browser/download/DownloadContinuityManager.java",
+-  "java/src/org/chromium/chrome/browser/download/DownloadController.java",
+   "java/src/org/chromium/chrome/browser/download/DownloadForegroundServiceImpl.java",
+   "java/src/org/chromium/chrome/browser/download/DownloadForegroundServiceManager.java",
+   "java/src/org/chromium/chrome/browser/download/DownloadForegroundServiceObservers.java",
+@@ -654,10 +635,9 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/download/DownloadUtils.java",
+   "java/src/org/chromium/chrome/browser/download/DuplicateDownloadClickableSpan.java",
+   "java/src/org/chromium/chrome/browser/download/DuplicateDownloadDialog.java",
+-  "java/src/org/chromium/chrome/browser/download/DuplicateDownloadDialogBridge.java",
+   "java/src/org/chromium/chrome/browser/download/FileAccessPermissionHelper.java",
+   "java/src/org/chromium/chrome/browser/download/OfflineContentAvailabilityStatusProvider.java",
+-  "java/src/org/chromium/chrome/browser/download/OpenDownloadDialogBridge.java",
++  "java/src/org/chromium/chrome/browser/download/PageDownloadHandler.java",
+   "java/src/org/chromium/chrome/browser/download/SystemDownloadNotifier.java",
+   "java/src/org/chromium/chrome/browser/download/items/OfflineContentAggregatorNotificationBridgeUi.java",
+   "java/src/org/chromium/chrome/browser/download/items/OfflineContentAggregatorNotificationBridgeUiFactory.java",
+@@ -754,6 +734,7 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/host_zoom/HostZoomListenerFactory.java",
+   "java/src/org/chromium/chrome/browser/hub/HubLayout.java",
+   "java/src/org/chromium/chrome/browser/hub/HubProvider.java",
++  "java/src/org/chromium/chrome/browser/incognito/ChromiumIncognitoProfileSession.java",
+   "java/src/org/chromium/chrome/browser/incognito/IncognitoNotificationManager.java",
+   "java/src/org/chromium/chrome/browser/incognito/IncognitoNotificationPresenceController.java",
+   "java/src/org/chromium/chrome/browser/incognito/IncognitoNotificationServiceImpl.java",
+@@ -780,7 +761,6 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/invalidation/SessionsInvalidationManager.java",
+   "java/src/org/chromium/chrome/browser/latency_injection/StartupLatencyInjector.java",
+   "java/src/org/chromium/chrome/browser/lens/LensPolicyUtils.java",
+-  "java/src/org/chromium/chrome/browser/login/ChromeHttpAuthHandler.java",
+   "java/src/org/chromium/chrome/browser/media/AutoPictureInPicturePermissionController.java",
+   "java/src/org/chromium/chrome/browser/media/AutoPictureInPicturePrivacyMaskView.java",
+   "java/src/org/chromium/chrome/browser/media/AutoPictureInPictureTabHelper.java",
+@@ -817,12 +797,10 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/metrics/StartupMetricsTracker.java",
+   "java/src/org/chromium/chrome/browser/metrics/UmaActivityObserver.java",
+   "java/src/org/chromium/chrome/browser/metrics/UmaSessionStats.java",
+-  "java/src/org/chromium/chrome/browser/metrics/VariationsSession.java",
+   "java/src/org/chromium/chrome/browser/metrics/WebApkSplashscreenMetrics.java",
+   "java/src/org/chromium/chrome/browser/modaldialog/ChromeTabModalPresenter.java",
+   "java/src/org/chromium/chrome/browser/modaldialog/TabModalLifetimeHandler.java",
+   "java/src/org/chromium/chrome/browser/modules/ModuleInstallUi.java",
+-  "java/src/org/chromium/chrome/browser/mojo/ChromeInterfaceRegistrar.java",
+   "java/src/org/chromium/chrome/browser/multiwindow/BaseTabbedStartupDelegate.java",
+   "java/src/org/chromium/chrome/browser/multiwindow/ChromeMultiInstancePersistentStore.java",
+   "java/src/org/chromium/chrome/browser/multiwindow/MultiInstanceHeadlessTabModelObserver.java",
+@@ -842,6 +820,7 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/native_page/NativePageFactory.java",
+   "java/src/org/chromium/chrome/browser/native_page/NativePageNavigationDelegate.java",
+   "java/src/org/chromium/chrome/browser/native_page/NativePageNavigationDelegateImpl.java",
++  "java/src/org/chromium/chrome/browser/native_page/OfflineArchivePage.java",
+   "java/src/org/chromium/chrome/browser/navigation_predictor/NavigationPredictorBridge.java",
+   "java/src/org/chromium/chrome/browser/net/connectivitydetector/ConnectivityDetector.java",
+   "java/src/org/chromium/chrome/browser/new_tab_url/DseNewTabUrlManager.java",
+@@ -886,26 +865,17 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/ntp/search/SearchBoxMediator.java",
+   "java/src/org/chromium/chrome/browser/ntp/search/SearchBoxProperties.java",
+   "java/src/org/chromium/chrome/browser/ntp/search/SearchBoxViewBinder.java",
+-  "java/src/org/chromium/chrome/browser/offlinepages/AutoFetchNotifier.java",
+   "java/src/org/chromium/chrome/browser/offlinepages/BackgroundScheduler.java",
+-  "java/src/org/chromium/chrome/browser/offlinepages/BackgroundSchedulerBridge.java",
+   "java/src/org/chromium/chrome/browser/offlinepages/BackgroundSchedulerProcessor.java",
+-  "java/src/org/chromium/chrome/browser/offlinepages/ClientId.java",
+-  "java/src/org/chromium/chrome/browser/offlinepages/DeletedPageInfo.java",
++  "java/src/org/chromium/chrome/browser/offlinepages/LocalOfflinePageSharing.java",
+   "java/src/org/chromium/chrome/browser/offlinepages/OfflineBackgroundTask.java",
+-  "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageArchivePublisherBridge.java",
+-  "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageBridge.java",
+-  "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageItem.java",
++  "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageInfo.java",
+   "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageOrigin.java",
+   "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageTabData.java",
+   "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageTabObserver.java",
+-  "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageUtils.java",
+-  "java/src/org/chromium/chrome/browser/offlinepages/PublishPageCallback.java",
+-  "java/src/org/chromium/chrome/browser/offlinepages/RequestCoordinatorBridge.java",
+-  "java/src/org/chromium/chrome/browser/offlinepages/SavePageRequest.java",
++  "java/src/org/chromium/chrome/browser/offlinepages/OfflinePageUi.java",
+   "java/src/org/chromium/chrome/browser/offlinepages/TaskExtrasPacker.java",
+   "java/src/org/chromium/chrome/browser/offlinepages/TriggerConditions.java",
+-  "java/src/org/chromium/chrome/browser/offlinepages/downloads/OfflinePageDownloadBridge.java",
+   "java/src/org/chromium/chrome/browser/offlinepages/indicator/OfflineDetector.java",
+   "java/src/org/chromium/chrome/browser/offlinepages/indicator/OfflineIndicatorControllerV2.java",
+   "java/src/org/chromium/chrome/browser/offlinepages/indicator/OfflineIndicatorInProductHelpController.java",
+@@ -917,14 +887,13 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/page_info/PageInfoHistoryController.java",
+   "java/src/org/chromium/chrome/browser/page_info/SiteSettingsHelper.java",
+   "java/src/org/chromium/chrome/browser/page_load_metrics/AppIntentMetricsHelper.java",
++  "java/src/org/chromium/chrome/browser/paint_preview/PaintPreviewBackend.java",
+   "java/src/org/chromium/chrome/browser/paint_preview/StartupPaintPreviewHelper.java",
+   "java/src/org/chromium/chrome/browser/paint_preview/StartupPaintPreviewHelperSupplier.java",
+-  "java/src/org/chromium/chrome/browser/password_manager/AccountChooserDialog.java",
+-  "java/src/org/chromium/chrome/browser/password_manager/AutoSigninFirstRunDialog.java",
+   "java/src/org/chromium/chrome/browser/password_manager/AutoSigninSnackbarController.java",
+   "java/src/org/chromium/chrome/browser/password_manager/Credential.java",
+-  "java/src/org/chromium/chrome/browser/password_manager/CredentialLeakDialogBridge.java",
+   "java/src/org/chromium/chrome/browser/password_manager/GooglePasswordManagerUIProvider.java",
++  "java/src/org/chromium/chrome/browser/password_manager/LocalPagePasswordManagerFactory.java",
+   "java/src/org/chromium/chrome/browser/password_manager/PasswordCheckupLauncher.java",
+   "java/src/org/chromium/chrome/browser/password_manager/PasswordManagerDialogContents.java",
+   "java/src/org/chromium/chrome/browser/password_manager/PasswordManagerDialogCoordinator.java",
+@@ -934,49 +903,11 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/password_manager/PasswordManagerDialogViewBinder.java",
+   "java/src/org/chromium/chrome/browser/password_manager/PasswordManagerErrorMessageHelperBridge.java",
+   "java/src/org/chromium/chrome/browser/password_manager/PasswordManagerLauncher.java",
+-  "java/src/org/chromium/chrome/browser/payments/AddressEditor.java",
+-  "java/src/org/chromium/chrome/browser/payments/AutofillContact.java",
+-  "java/src/org/chromium/chrome/browser/payments/ChromePaymentRequestFactory.java",
+-  "java/src/org/chromium/chrome/browser/payments/ChromePaymentRequestService.java",
+-  "java/src/org/chromium/chrome/browser/payments/ChromePaymentResponseHelper.java",
+-  "java/src/org/chromium/chrome/browser/payments/ContactEditor.java",
+-  "java/src/org/chromium/chrome/browser/payments/DialogControllerImpl.java",
+-  "java/src/org/chromium/chrome/browser/payments/EditorBase.java",
+-  "java/src/org/chromium/chrome/browser/payments/PaymentPreferencesUtil.java",
+-  "java/src/org/chromium/chrome/browser/payments/ServiceWorkerPaymentAppBridge.java",
++  "java/src/org/chromium/chrome/browser/payments/PaymentAppSettings.java",
+   "java/src/org/chromium/chrome/browser/payments/SettingsAutofillAndPaymentsObserver.java",
+-  "java/src/org/chromium/chrome/browser/payments/ShippingStrings.java",
+-  "java/src/org/chromium/chrome/browser/payments/WindowAndroidIntentLauncher.java",
+-  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerActionModeCallback.java",
+-  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerContentFrameLayout.java",
+-  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerCoordinator.java",
+-  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerMediator.java",
+-  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerProperties.java",
+-  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerView.java",
+-  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerViewBinder.java",
+-  "java/src/org/chromium/chrome/browser/payments/handler/toolbar/PaymentHandlerToolbarCoordinator.java",
+-  "java/src/org/chromium/chrome/browser/payments/handler/toolbar/PaymentHandlerToolbarMediator.java",
+-  "java/src/org/chromium/chrome/browser/payments/handler/toolbar/PaymentHandlerToolbarProperties.java",
+-  "java/src/org/chromium/chrome/browser/payments/handler/toolbar/PaymentHandlerToolbarView.java",
+-  "java/src/org/chromium/chrome/browser/payments/handler/toolbar/PaymentHandlerToolbarViewBinder.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/AnimatorProperties.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/ContactDetailsSection.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/DimmingDialog.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/LineItem.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/PaymentAppComparator.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/PaymentInformation.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/PaymentRequestBottomBar.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/PaymentRequestHeader.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/PaymentRequestSection.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/PaymentRequestUi.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/PaymentUiService.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/SectionInformation.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/SectionUiUtils.java",
+-  "java/src/org/chromium/chrome/browser/payments/ui/ShoppingCart.java",
+   "java/src/org/chromium/chrome/browser/pdf/PdfFragmentViewTrackerImpl.java",
+   "java/src/org/chromium/chrome/browser/pdf/PdfPageIphController.java",
+   "java/src/org/chromium/chrome/browser/permissions/PermissionBlockedDialog.java",
+-  "java/src/org/chromium/chrome/browser/permissions/PermissionUpdateRequester.java",
+   "java/src/org/chromium/chrome/browser/photo_picker/DecoderServiceImpl.java",
+   "java/src/org/chromium/chrome/browser/policy/PolicyAuditor.java",
+   "java/src/org/chromium/chrome/browser/policy/PolicyAuditorBridge.java",
+@@ -1034,10 +965,8 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/rlz/RevenueStats.java",
+   "java/src/org/chromium/chrome/browser/rlz/RlzPingHandler.java",
+   "java/src/org/chromium/chrome/browser/safe_browsing/PasswordProtectionBroadcastReceiver.java",
+-  "java/src/org/chromium/chrome/browser/safe_browsing/SafeBrowsingPasswordReuseDialogBridge.java",
+   "java/src/org/chromium/chrome/browser/safe_browsing/SafeBrowsingReferringAppBridge.java",
+   "java/src/org/chromium/chrome/browser/safe_browsing/SafeBrowsingSettingsNavigation.java",
+-  "java/src/org/chromium/chrome/browser/safe_browsing/SafeBrowsingSuspiciousSiteDialogBridge.java",
+   "java/src/org/chromium/chrome/browser/safety_check/SafetyCheckUpdatesDelegateImpl.java",
+   "java/src/org/chromium/chrome/browser/screenshotprovider/ScreenshotContentProviderImpl.java",
+   "java/src/org/chromium/chrome/browser/searchwidget/SearchActivity.java",
+@@ -1106,7 +1035,6 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/share/TabGroupSharingControllerImpl.java",
+   "java/src/org/chromium/chrome/browser/share/send_tab_to_self/SendTabToSelfShareTargetActivity.java",
+   "java/src/org/chromium/chrome/browser/sharing/SharingNotificationUtil.java",
+-  "java/src/org/chromium/chrome/browser/sharing/sms_fetcher/SmsFetcherMessageHandler.java",
+   "java/src/org/chromium/chrome/browser/shortcuts/BrowserCommandDelegate.java",
+   "java/src/org/chromium/chrome/browser/shortcuts/BrowserShortcutManager.java",
+   "java/src/org/chromium/chrome/browser/signin/AppRestrictionSupplier.java",
+@@ -1136,7 +1064,6 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/suggestions/SuggestionsDependencyFactory.java",
+   "java/src/org/chromium/chrome/browser/suggestions/SuggestionsMetrics.java",
+   "java/src/org/chromium/chrome/browser/suggestions/SuggestionsNavigationDelegate.java",
+-  "java/src/org/chromium/chrome/browser/suggestions/SuggestionsOfflineModelObserver.java",
+   "java/src/org/chromium/chrome/browser/suggestions/SuggestionsUiDelegate.java",
+   "java/src/org/chromium/chrome/browser/suggestions/SuggestionsUiDelegateImpl.java",
+   "java/src/org/chromium/chrome/browser/suggestions/UrlSimilarityScorer.java",
+@@ -1187,8 +1114,8 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/sync/ui/SyncErrorMessageImpressionTracker.java",
+   "java/src/org/chromium/chrome/browser/tab/AccessibilityVisibilityHandler.java",
+   "java/src/org/chromium/chrome/browser/tab/AutofillSessionLifetimeController.java",
+-  "java/src/org/chromium/chrome/browser/tab/InterceptNavigationDelegateClientImpl.java",
+-  "java/src/org/chromium/chrome/browser/tab/InterceptNavigationDelegateTabHelper.java",
++  "java/src/org/chromium/chrome/browser/tab/ChromiumDeferredNavigation.java",
++  "java/src/org/chromium/chrome/browser/tab/ChromiumPageSession.java",
+   "java/src/org/chromium/chrome/browser/tab/RedirectHandlerTabHelper.java",
+   "java/src/org/chromium/chrome/browser/tab/RequestDesktopUtils.java",
+   "java/src/org/chromium/chrome/browser/tab/TabArchiver.java",
+@@ -1203,9 +1130,13 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/tab/TabGestureStateListener.java",
+   "java/src/org/chromium/chrome/browser/tab/TabHelpers.java",
+   "java/src/org/chromium/chrome/browser/tab/TabImpl.java",
++  "java/src/org/chromium/chrome/browser/tab/TabNativeBridge.java",
+   "java/src/org/chromium/chrome/browser/tab/TabNativePageController.java",
++  "java/src/org/chromium/chrome/browser/tab/TabPageJavaScriptDialog.java",
+   "java/src/org/chromium/chrome/browser/tab/TabParentIntent.java",
++  "java/src/org/chromium/chrome/browser/tab/TabPermissionPrompt.java",
+   "java/src/org/chromium/chrome/browser/tab/TabStateBrowserControlsVisibilityDelegate.java",
++  "java/src/org/chromium/chrome/browser/tab/TabSystemPermissionUpdate.java",
+   "java/src/org/chromium/chrome/browser/tab/TabThemeColorHelper.java",
+   "java/src/org/chromium/chrome/browser/tab/TabUma.java",
+   "java/src/org/chromium/chrome/browser/tab/TabUtils.java",
+@@ -1235,17 +1166,19 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/tabmodel/ArchivedTabCreator.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/ArchivedTabModelSelectorImpl.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/ChromeTabCreator.java",
++  "java/src/org/chromium/chrome/browser/tabmodel/ChromiumTabModelCollections.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/HeadlessTabModelSelectorImpl.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/IncognitoTabModelImplCreator.java",
++  "java/src/org/chromium/chrome/browser/tabmodel/LocalTabModelCollection.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/PendingTabClosureManager.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/PinnedTabClosureManager.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/PinnedTabClosureManagerFactory.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/RedirectTabCreator.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/SettableLookAheadObservableSupplier.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/TabCollectionTabModelImpl.java",
++  "java/src/org/chromium/chrome/browser/tabmodel/TabModelCollection.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/TabModelFactory.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/TabModelJniBridge.java",
+-  "java/src/org/chromium/chrome/browser/tabmodel/TabModelObserverJniBridge.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/TabModelRemover.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/TabModelSelectorBase.java",
+   "java/src/org/chromium/chrome/browser/tabmodel/TabModelSelectorImpl.java",
+@@ -1265,8 +1198,6 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/tips/TipsPromoHandlerRegistrar.java",
+   "java/src/org/chromium/chrome/browser/toolbar/ToolbarButtonInProductHelpController.java",
+   "java/src/org/chromium/chrome/browser/toolbar/ToolbarManager.java",
+-  "java/src/org/chromium/chrome/browser/touch_to_fill/autofill/TouchToFillAutofillViewBridge.java",
+-  "java/src/org/chromium/chrome/browser/touch_to_fill/payments/TouchToFillPaymentMethodControllerBridge.java",
+   "java/src/org/chromium/chrome/browser/touch_to_fill/payments/TouchToFillPaymentMethodViewBridge.java",
+   "java/src/org/chromium/chrome/browser/tracing/TracingController.java",
+   "java/src/org/chromium/chrome/browser/tracing/TracingNotificationManager.java",
+@@ -1284,6 +1215,7 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/ui/ExclusiveAccessContext.java",
+   "java/src/org/chromium/chrome/browser/ui/ExclusiveAccessManager.java",
+   "java/src/org/chromium/chrome/browser/ui/ExclusiveAccessManagerBackPressHandler.java",
++  "java/src/org/chromium/chrome/browser/ui/ExclusiveAccessNativeBindings.java",
+   "java/src/org/chromium/chrome/browser/ui/ExpandedSheetHelperImpl.java",
+   "java/src/org/chromium/chrome/browser/ui/IncognitoRestoreAppLaunchDrawBlocker.java",
+   "java/src/org/chromium/chrome/browser/ui/IncognitoRestoreAppLaunchDrawBlockerFactory.java",
+@@ -1303,7 +1235,6 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/usage_stats/SuspensionTracker.java",
+   "java/src/org/chromium/chrome/browser/usage_stats/TokenGenerator.java",
+   "java/src/org/chromium/chrome/browser/usage_stats/TokenTracker.java",
+-  "java/src/org/chromium/chrome/browser/usage_stats/UsageStatsBridge.java",
+   "java/src/org/chromium/chrome/browser/usage_stats/UsageStatsConsentActivity.java",
+   "java/src/org/chromium/chrome/browser/usage_stats/UsageStatsConsentDialog.java",
+   "java/src/org/chromium/chrome/browser/usage_stats/UsageStatsMetricsEvent.java",
+@@ -1314,6 +1245,7 @@ chrome_java_sources = [
+   "java/src/org/chromium/chrome/browser/webapps/AppInstallMenuHandler.java",
+   "java/src/org/chromium/chrome/browser/webapps/ChromeWebApkHost.java",
+   "java/src/org/chromium/chrome/browser/webapps/GooglePlayWebApkInstallDelegate.java",
++  "java/src/org/chromium/chrome/browser/webapps/LocalWebAppManifest.java",
+   "java/src/org/chromium/chrome/browser/webapps/SameTaskWebApkActivity.java",
+   "java/src/org/chromium/chrome/browser/webapps/WebApkActivityCoordinator.java",
+   "java/src/org/chromium/chrome/browser/webapps/WebApkActivityLifecycleUmaTracker.java",
+@@ -1371,3 +1303,74 @@ if (enable_screen_capture) {
+     "java/src/org/chromium/chrome/browser/media/TabSharingUiManager.java",
+   ]
+ }
++
++chromium_web_payment_java_sources = [
++  "java/src/org/chromium/chrome/browser/browserservices/digitalgoods/DigitalGoodsFactoryFactory.java",
++  "java/src/org/chromium/chrome/browser/browserservices/digitalgoods/DigitalGoodsFactoryImpl.java",
++  "java/src/org/chromium/chrome/browser/mojo/ChromeInterfaceRegistrar.java",
++  "java/src/org/chromium/chrome/browser/payments/AddressEditor.java",
++  "java/src/org/chromium/chrome/browser/payments/AutofillContact.java",
++  "java/src/org/chromium/chrome/browser/payments/ChromePaymentRequestFactory.java",
++  "java/src/org/chromium/chrome/browser/payments/ChromePaymentRequestService.java",
++  "java/src/org/chromium/chrome/browser/payments/ChromePaymentResponseHelper.java",
++  "java/src/org/chromium/chrome/browser/payments/ContactEditor.java",
++  "java/src/org/chromium/chrome/browser/payments/DialogControllerImpl.java",
++  "java/src/org/chromium/chrome/browser/payments/EditorBase.java",
++  "java/src/org/chromium/chrome/browser/payments/PaymentPreferencesUtil.java",
++  "java/src/org/chromium/chrome/browser/payments/ServiceWorkerPaymentAppBridge.java",
++  "java/src/org/chromium/chrome/browser/payments/ShippingStrings.java",
++  "java/src/org/chromium/chrome/browser/payments/WindowAndroidIntentLauncher.java",
++  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerActionModeCallback.java",
++  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerContentFrameLayout.java",
++  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerCoordinator.java",
++  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerMediator.java",
++  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerProperties.java",
++  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerView.java",
++  "java/src/org/chromium/chrome/browser/payments/handler/PaymentHandlerViewBinder.java",
++  "java/src/org/chromium/chrome/browser/payments/handler/toolbar/PaymentHandlerToolbarCoordinator.java",
++  "java/src/org/chromium/chrome/browser/payments/handler/toolbar/PaymentHandlerToolbarMediator.java",
++  "java/src/org/chromium/chrome/browser/payments/handler/toolbar/PaymentHandlerToolbarProperties.java",
++  "java/src/org/chromium/chrome/browser/payments/handler/toolbar/PaymentHandlerToolbarView.java",
++  "java/src/org/chromium/chrome/browser/payments/handler/toolbar/PaymentHandlerToolbarViewBinder.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/AnimatorProperties.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/ContactDetailsSection.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/DimmingDialog.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/LineItem.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/PaymentAppComparator.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/PaymentInformation.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/PaymentRequestBottomBar.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/PaymentRequestHeader.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/PaymentRequestSection.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/PaymentRequestUi.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/PaymentUiService.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/SectionInformation.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/SectionUiUtils.java",
++  "java/src/org/chromium/chrome/browser/payments/ui/ShoppingCart.java",
++]
++
++chromium_native_ui_callback_java_sources = [
++  "java/src/org/chromium/chrome/browser/autofill/AutofillDialogController.java",
++  "java/src/org/chromium/chrome/browser/autofill/AutofillExpirationDateFixFlowBridge.java",
++  "java/src/org/chromium/chrome/browser/autofill/AutofillNameFixFlowBridge.java",
++  "java/src/org/chromium/chrome/browser/autofill/AutofillSnackbarController.java",
++  "java/src/org/chromium/chrome/browser/autofill/CardUnmaskBridge.java",
++  "java/src/org/chromium/chrome/browser/autofill/CreditCardScannerBridge.java",
++  "java/src/org/chromium/chrome/browser/autofill/email_verification/EmailVerificationBottomSheetBridge.java",
++  "java/src/org/chromium/chrome/browser/autofill/iban/AutofillSaveIbanBottomSheetBridge.java",
++  "java/src/org/chromium/chrome/browser/autofill/save_card/AutofillSaveCardBottomSheetBridge.java",
++  "java/src/org/chromium/chrome/browser/autofill/vcn/AutofillVcnEnrollBottomSheetBridge.java",
++  "java/src/org/chromium/chrome/browser/download/OpenDownloadDialogBridge.java",
++  "java/src/org/chromium/chrome/browser/password_manager/AccountChooserDialog.java",
++  "java/src/org/chromium/chrome/browser/password_manager/AutoSigninFirstRunDialog.java",
++  "java/src/org/chromium/chrome/browser/password_manager/CredentialLeakDialogBridge.java",
++  "java/src/org/chromium/chrome/browser/safe_browsing/SafeBrowsingPasswordReuseDialogBridge.java",
++  "java/src/org/chromium/chrome/browser/touch_to_fill/autofill/TouchToFillAutofillViewBridge.java",
++  "java/src/org/chromium/chrome/browser/touch_to_fill/payments/TouchToFillPaymentMethodControllerBridge.java",
++]
++
++chromium_compositor_scene_layer_java_sources = [
++  "java/src/org/chromium/chrome/browser/compositor/scene_layer/SolidColorSceneLayer.java",
++  "java/src/org/chromium/chrome/browser/compositor/scene_layer/StaticTabSceneLayer.java",
++  "java/src/org/chromium/chrome/browser/compositor/scene_layer/TabStripSceneLayer.java",
++  "java/src/org/chromium/chrome/browser/compositor/scene_layer/ToolbarSwipeSceneLayer.java",
++]
+diff --git a/chrome/android/chrome_public_apk_tmpl.gni b/chrome/android/chrome_public_apk_tmpl.gni
+index 1f3bd38b356c7e252c46aceebb8874e8e79c15b2..29a8b08a4ff04c06c37357dcf9028dd314b2cecf 100644
+--- a/chrome/android/chrome_public_apk_tmpl.gni
++++ b/chrome/android/chrome_public_apk_tmpl.gni
+@@ -5,11 +5,13 @@
+ import("//base/android/linker/config.gni")
+ import("//base/android/resource_exclusions.gni")
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//build/config/compiler/compiler.gni")
+ import("//build/config/locales.gni")
+ import("//build/toolchain/gcc_toolchain.gni")
+ import("//chrome/android/modules/chrome_bundle_tmpl.gni")
+ import("//chrome/android/modules/chrome_feature_modules.gni")
++import("//chrome/browser/engine/android/config.gni")
+ import("//chrome/common/features.gni")
+ import("//chrome/version.gni")
+ import("//components/crash/android/silent_java_assert_reporting.gni")
+@@ -148,6 +150,12 @@ template("chrome_common_apk_or_module_tmpl") {
+ 
+   _is_bundle = _target_type == "android_app_bundle_module"
+   _is_test = _target_type == "instrumentation_test_apk"
++  _use_system_webview =
++      defined(invoker.use_system_webview) && invoker.use_system_webview
++  if (_use_system_webview) {
++    assert(_target_type == "android_apk" && vium_webview_apk)
++    assert(!defined(invoker.shared_libraries))
++  }
+ 
+   if (_is_test) {
+     testonly = true
+@@ -203,7 +211,12 @@ template("chrome_common_apk_or_module_tmpl") {
+                   "target_sdk_version=$_target_sdk_version",
+                 ]
+     input = "//chrome/android/java/AndroidManifest.xml"
+-    if (_is_test) {
++    if (_use_system_webview) {
++      variables += [
++        "library_name=vium_app",
++        "use_system_webview=true",
++      ]
++    } else if (_is_test) {
+       variables += [ "library_name=chromefortest" ]
+     } else {
+       variables += [ "library_name=chrome" ]
+@@ -309,7 +322,7 @@ template("chrome_common_apk_or_module_tmpl") {
+       }
+ 
+       # Bundles set this in chrome_bundle(), since that is where R8 runs.
+-      if (!_is_bundle && !_is_test) {
++      if (!_is_bundle && !_is_test && !_use_system_webview) {
+         disallowed_library_classes = chrome_disallowed_library_classes
+       }
+     }
+@@ -340,10 +353,12 @@ template("chrome_common_apk_or_module_tmpl") {
+       deps += invoker.deps
+     }
+ 
+-    if (android_64bit_target_cpu && !_is_64_bit_browser) {
+-      deps += [ "//gin:v8_snapshot_secondary_abi_assets" ]
+-    } else {
+-      deps += [ "//gin:v8_snapshot_assets" ]
++    if (!_use_system_webview) {
++      if (android_64bit_target_cpu && !_is_64_bit_browser) {
++        deps += [ "//gin:v8_snapshot_secondary_abi_assets" ]
++      } else {
++        deps += [ "//gin:v8_snapshot_assets" ]
++      }
+     }
+     deps += [ "//third_party/icu:icu_assets" ]
+ 
+@@ -401,14 +416,16 @@ template("chrome_common_apk_or_module_tmpl") {
+       asset_deps += [ "//chrome/android:chrome_bundle_module_pak_assets" ]
+     } else if (_is_test) {
+       asset_deps += [ "//chrome/android:chrome_test_apk_pak_assets" ]
+-    } else {
++    } else if (!_use_system_webview) {
+       asset_deps += [ "//chrome/android:chrome_apk_pak_assets" ]
+     }
+ 
+     # Android R & S put old versions of our TrichromeLibrary into our
+     # AssetManager: crbug.com/40064988
+-    suffix_apk_assets_used_by = system_webview_apk_target
+-    suffix_apk_assets_string = "40064988"
++    if (!_use_system_webview) {
++      suffix_apk_assets_used_by = system_webview_apk_target
++      suffix_apk_assets_string = "40064988"
++    }
+ 
+     if (defined(invoker.add_upstream_only_deps) &&
+         invoker.add_upstream_only_deps) {
+@@ -431,6 +448,9 @@ template("chrome_common_apk_or_module_tmpl") {
+       "//third_party/android_deps:org_jetbrains_kotlin_kotlin_parcelize_runtime",
+       "//third_party/androidx:androidx_window_window_java_java",
+     ]
++    if (_use_system_webview) {
++      assert_no_deps += vium_embedded_native_targets
++    }
+     if (defined(invoker.assert_no_deps)) {
+       assert_no_deps += invoker.assert_no_deps
+     }
+@@ -439,8 +459,8 @@ template("chrome_common_apk_or_module_tmpl") {
+     # aren't needed for bundle builds. However, we keep them for non-bundle
+     # builds, such as test and development apks (e.g. chrome_public_apk), to
+     # allow tests and developers to use them directly.
+-    if (!defined(invoker.shared_libraries) && !_is_bundle &&
+-        add_unwind_tables_in_chrome_32bit_apk &&
++    if (!_use_system_webview && !defined(invoker.shared_libraries) &&
++        !_is_bundle && add_unwind_tables_in_chrome_32bit_apk &&
+         (target_cpu == "arm" ||
+          (target_cpu == "arm64" && !_is_64_bit_browser))) {
+       if (_is_test) {
+@@ -488,7 +508,11 @@ template("chrome_common_apk_or_module_tmpl") {
+       _hwasan_toolchain = "//build/toolchain/android:android_clang_arm64_hwasan"
+     }
+ 
+-    if (defined(invoker.shared_libraries)) {
++    if (_use_system_webview) {
++      shared_libraries += [ "//chrome/browser/engine/android:vium_app" ]
++      loadable_modules += [ "$root_out_dir/obj/vium/translation/translate_java/jni/$android_app_abi/libtranslate_jni.so" ]
++      srcjar_deps += [ "//chrome/browser/engine/android:vium_app__jni_registration($default_toolchain)" ]
++    } else if (defined(invoker.shared_libraries)) {
+       shared_libraries += invoker.shared_libraries
+     } else if (_is_test) {
+       shared_libraries += [ "//chrome/android:libchromefortest" ]
+@@ -562,7 +586,8 @@ template("chrome_common_apk_or_module_tmpl") {
+     }
+ 
+     # Chromium Linker used for shared relros.
+-    use_chromium_linker = chromium_linker_supported && !_is_test
++    use_chromium_linker =
++        chromium_linker_supported && !_is_test && !_use_system_webview
+ 
+     if (use_chromium_linker) {
+       if (android_64bit_target_cpu && !_is_64_bit_browser) {
+@@ -610,6 +635,7 @@ template("chrome_common_apk_or_module_tmpl") {
+                                  "secondary_abi_shared_libraries",
+                                  "shared_libraries",
+                                  "srcjar_deps",
++                                 "use_system_webview",
+                                  "version_code",
+                                  "version_name",
+                                ])

@@ -1,0 +1,2054 @@
+diff --git a/content/browser/BUILD.gn b/content/browser/BUILD.gn
+index ff9bdd1d9aa5b9fbe04893c945c50a4265ab7931..fcb58ab455b9d336685cf5925e613ac724e959ca 100644
+--- a/content/browser/BUILD.gn
++++ b/content/browser/BUILD.gn
+@@ -3232,7 +3232,6 @@ source_set("browser") {
+       "android/javascript_injector.h",
+       "android/launcher_thread.cc",
+       "android/launcher_thread.h",
+-      "android/load_url_params.cc",
+       "android/message_payload.cc",
+       "android/navigation_handle_proxy.cc",
+       "android/navigation_handle_proxy.h",
+diff --git a/content/browser/android/load_url_params.cc b/content/browser/android/load_url_params.cc
+deleted file mode 100644
+index 430b57c88674d550ec7cffc63863f7abdb263f11..0000000000000000000000000000000000000000
+--- a/content/browser/android/load_url_params.cc
++++ /dev/null
+@@ -1,27 +0,0 @@
+-// Copyright 2012 The Chromium Authors
+-// Use of this source code is governed by a BSD-style license that can be
+-// found in the LICENSE file.
+-
+-#include <jni.h>
+-
+-#include "base/android/jni_string.h"
+-#include "content/public/browser/navigation_controller.h"
+-#include "content/public/common/url_constants.h"
+-#include "url/gurl.h"
+-
+-// Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "content/public/android/content_jni_headers/LoadUrlParams_jni.h"
+-
+-using base::android::JavaRef;
+-
+-namespace content {
+-
+-static bool JNI_LoadUrlParams_IsDataScheme(JNIEnv* env,
+-                                           const JavaRef<jstring>& jurl) {
+-  GURL url(base::android::ConvertJavaStringToUTF8(env, jurl));
+-  return url.SchemeIs(url::kDataScheme);
+-}
+-
+-}  // namespace content
+-
+-DEFINE_JNI(LoadUrlParams)
+diff --git a/content/public/android/BUILD.gn b/content/public/android/BUILD.gn
+index af551511b391a785eab2e17601e25a11b34e80f4..609020879f54d6fd5fc0a9f4ba035800f0ec88e2 100644
+--- a/content/public/android/BUILD.gn
++++ b/content/public/android/BUILD.gn
+@@ -4,6 +4,7 @@
+ 
+ import("//build/config/android/config.gni")
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//content/public/common/features.gni")
+ import("//device/vr/buildflags/buildflags.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+@@ -69,13 +70,17 @@ java_group("content_java") {
+ 
+ generate_jni("content_main_dex_jni") {
+   sources = [
+-    "java/src/org/chromium/content/browser/BrowserStartupControllerImpl.java",
+-    "java/src/org/chromium/content/browser/TracingControllerAndroidImpl.java",
+-    "java/src/org/chromium/content/common/SurfaceWrapper.java",
+-    "java/src/org/chromium/content_public/browser/ContentFeatureMap.java",
+     "java/src/org/chromium/content_public/common/ChildProcessId.java",
+-    "java/src/org/chromium/content_public/common/ResourceRequestBody.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/content/browser/BrowserStartupControllerImpl.java",
++      "java/src/org/chromium/content/browser/TracingControllerAndroidImpl.java",
++      "java/src/org/chromium/content/common/SurfaceWrapper.java",
++      "java/src/org/chromium/content_public/browser/ContentFeatureMap.java",
++      "java/src/org/chromium/content_public/common/ResourceRequestBody.java",
++    ]
++  }
+ }
+ 
+ generate_jni("content_app_jni") {
+@@ -89,11 +94,10 @@ generate_jni("content_app_jni") {
+ # needed in child processes.
+ android_library("content_main_dex_java") {
+   deps = [
+-    ":content_app_jni_java",
+     ":content_java_resources",
+     ":content_main_dex_jni_java",
+     "//base:base_java",
+-    "//base:process_launcher_java",
++    "//base:service_loader_java",
+     "//base:tristate_java",
+     "//base/version_info/android:version_constants_java",
+     "//build/android:build_java",
+@@ -108,37 +112,10 @@ android_library("content_main_dex_java") {
+     "//ui/android:ui_no_recycler_view_java",
+   ]
+   sources = [
+-    "java/src/org/chromium/content/app/ContentChildProcessService.java",
+-    "java/src/org/chromium/content/app/ContentChildProcessServiceDelegate.java",
+-    "java/src/org/chromium/content/app/ContentMain.java",
+-    "java/src/org/chromium/content/app/KillChildUncaughtExceptionHandler.java",
+-    "java/src/org/chromium/content/app/PrivilegedProcessService.java",
+-    "java/src/org/chromium/content/app/PrivilegedProcessService0.java",
+-    "java/src/org/chromium/content/app/PrivilegedProcessService1.java",
+-    "java/src/org/chromium/content/app/PrivilegedProcessService2.java",
+-    "java/src/org/chromium/content/app/PrivilegedProcessService3.java",
+-    "java/src/org/chromium/content/app/PrivilegedProcessService4.java",
+-    "java/src/org/chromium/content/app/PrivilegedProcessService5.java",
+-    "java/src/org/chromium/content/app/PrivilegedProcessService6.java",
+-    "java/src/org/chromium/content/app/PrivilegedProcessService7.java",
+-    "java/src/org/chromium/content/app/PrivilegedProcessService8.java",
+-    "java/src/org/chromium/content/app/PrivilegedProcessService9.java",
+-    "java/src/org/chromium/content/app/SandboxedGpuProcessService.java",
+-    "java/src/org/chromium/content/app/SandboxedGpuProcessService0.java",
+-    "java/src/org/chromium/content/app/SandboxedGpuProcessService1.java",
+-    "java/src/org/chromium/content/app/SandboxedProcessService.java",
+-    "java/src/org/chromium/content/browser/BrowserStartupControllerImpl.java",
+-    "java/src/org/chromium/content/browser/ChildProcessCreationParamsImpl.java",
+     "java/src/org/chromium/content/browser/DeviceUtilsImpl.java",
+     "java/src/org/chromium/content/browser/ServicificationStartupUma.java",
+-    "java/src/org/chromium/content/browser/TracingControllerAndroidImpl.java",
+     "java/src/org/chromium/content/common/ContentSwitchUtils.java",
+-    "java/src/org/chromium/content/common/InputTransferTokenWrapper.java",
+-    "java/src/org/chromium/content/common/SurfaceWrapper.java",
+-    "java/src/org/chromium/content_public/app/ChildProcessServiceFactory.java",
+-    "java/src/org/chromium/content_public/app/ZygotePreload.java",
+     "java/src/org/chromium/content_public/browser/BrowserStartupController.java",
+-    "java/src/org/chromium/content_public/browser/ChildProcessCreationParams.java",
+     "java/src/org/chromium/content_public/browser/ContentFeatureList.java",
+     "java/src/org/chromium/content_public/browser/ContentFeatureMap.java",
+     "java/src/org/chromium/content_public/browser/DeviceUtils.java",
+@@ -154,64 +131,100 @@ android_library("content_main_dex_java") {
+   ]
+   resources_package = "org.chromium.content"
+   srcjar_deps = [
+-    ":common_aidl",
+     ":content_public_android_java_enums_srcjar",
+     ":content_public_android_java_switches_srcjar",
+-    ":generate_sandboxed_service_srcjar",
+   ]
++  if (vium_webview_apk) {
++    sources += [
++      "webview/java/src/org/chromium/content/browser/TracingControllerAndroidImpl.java",
++      "webview/java/src/org/chromium/content_public/browser/BrowserStartupControllerProvider.java",
++    ]
++  } else {
++    deps += [
++      ":content_app_jni_java",
++      "//base:process_launcher_java",
++    ]
++    srcjar_deps += [
++      ":common_aidl",
++      ":generate_sandboxed_service_srcjar",
++    ]
++    sources += [
++      "java/src/org/chromium/content/browser/TracingControllerAndroidImpl.java",
++      "java/src/org/chromium/content/app/ContentChildProcessService.java",
++      "java/src/org/chromium/content/app/ContentChildProcessServiceDelegate.java",
++      "java/src/org/chromium/content/app/ContentMain.java",
++      "java/src/org/chromium/content/app/KillChildUncaughtExceptionHandler.java",
++      "java/src/org/chromium/content/app/PrivilegedProcessService.java",
++      "java/src/org/chromium/content/app/PrivilegedProcessService0.java",
++      "java/src/org/chromium/content/app/PrivilegedProcessService1.java",
++      "java/src/org/chromium/content/app/PrivilegedProcessService2.java",
++      "java/src/org/chromium/content/app/PrivilegedProcessService3.java",
++      "java/src/org/chromium/content/app/PrivilegedProcessService4.java",
++      "java/src/org/chromium/content/app/PrivilegedProcessService5.java",
++      "java/src/org/chromium/content/app/PrivilegedProcessService6.java",
++      "java/src/org/chromium/content/app/PrivilegedProcessService7.java",
++      "java/src/org/chromium/content/app/PrivilegedProcessService8.java",
++      "java/src/org/chromium/content/app/PrivilegedProcessService9.java",
++      "java/src/org/chromium/content/app/SandboxedGpuProcessService.java",
++      "java/src/org/chromium/content/app/SandboxedGpuProcessService0.java",
++      "java/src/org/chromium/content/app/SandboxedGpuProcessService1.java",
++      "java/src/org/chromium/content/app/SandboxedProcessService.java",
++      "java/src/org/chromium/content/browser/BrowserStartupControllerImpl.java",
++      "java/src/org/chromium/content/browser/ChildProcessCreationParamsImpl.java",
++      "java/src/org/chromium/content/common/InputTransferTokenWrapper.java",
++      "java/src/org/chromium/content/common/SurfaceWrapper.java",
++      "java/src/org/chromium/content_public/app/ChildProcessServiceFactory.java",
++      "java/src/org/chromium/content_public/app/ZygotePreload.java",
++      "java/src/org/chromium/content_public/browser/ChildProcessCreationParams.java",
++      "java/src/org/chromium/content_public/browser/BrowserStartupControllerProvider.java",
++      "java/src/org/chromium/content_public/browser/ChromiumContentFeatureMap.java",
++      "java/src/org/chromium/content_public/common/ChromiumResourceRequestBody.java",
++    ]
++  }
+ }
+ 
+-android_library("content_full_java") {
++android_library("browser_context_handle_java") {
++  sources = [
++    "java/src/org/chromium/content_public/browser/BrowserContextHandle.java",
++    "java/src/org/chromium/content_public/browser/HostZoomPreferences.java",
++    "java/src/org/chromium/content_public/browser/SiteZoomInfo.java",
++    "java/src/org/chromium/content_public/browser/WebContentsHandle.java",
++  ]
++  deps = [
++    "//base:callback_java",
++    "//build/android:build_java",
++  ]
++}
++
++vium_android_library("content_full_java") {
+   deps = [
+     ":content_java_resources",
+     ":content_main_dex_java",
+     ":content_util_java",
+-    "$google_play_services_package:google_play_services_auth_api_phone_java",
+-    "$google_play_services_package:google_play_services_base_java",
+-    "$google_play_services_package:google_play_services_basement_java",
+-    "$google_play_services_package:google_play_services_tasks_java",
+     "//base:base_java",
+     "//base:flagged_apis_java",
+-    "//base:process_launcher_java",
+     "//base:service_loader_java",
+     "//base:tristate_java",
+     "//build/android:build_java",
+-    "//cc:cc_java",
+     "//cc/mojom:android_mojo_bindings_java",
+     "//components/cached_flags:java",
+     "//components/download/public/common:public_java",
+     "//components/origin_matcher/android:java",
+     "//components/payments/mojom:mojom_java",
+-    "//content/common:common_java",
+     "//content/public/common:common_java",
+-    "//device/bluetooth:java",
+-    "//device/gamepad:java",
+-    "//device/vr/public:java",
+-    "//media/base/android:media_java",
+-    "//media/capture/video/android:capture_java",
+-    "//media/midi:midi_java",
+-    "//media/mojo/mojom:mojom_java",
+-    "//media/mojo/mojom:web_speech_recognition_java",
+     "//mojo/public/java:bindings_java",
+     "//mojo/public/java:system_java",
+     "//mojo/public/java/system:system_impl_java",
+     "//mojo/public/mojom/base:base_java",
+     "//net/android:net_java",
+-    "//services/device:java",
+-    "//services/device/public/java:nfc_java",
+     "//services/device/public/mojom:mojom_java",
+     "//services/media_session/public/cpp/android:media_session_java",
+     "//services/media_session/public/mojom:mojom_java",
+     "//services/network/public/mojom:mojom_permissions_policy_java",
+     "//services/network/public/mojom:url_loader_base_java",
+     "//services/service_manager/public/java:service_manager_java",
+-    "//services/service_manager/public/mojom:mojom_java",
+-    "//services/shape_detection:shape_detection_java",
+-    "//services/shape_detection/public/mojom:mojom_java",
+-    "//skia/public/mojom:mojom_java",
+     "//third_party/android_deps:com_google_code_findbugs_jsr305_java",
+     "//third_party/android_deps:guava_android_java",
+-    "//third_party/android_sdk:android_window_extensions_java",
+     "//third_party/androidx:androidx_annotation_annotation_experimental_java",
+     "//third_party/androidx:androidx_annotation_annotation_java",
+     "//third_party/androidx:androidx_appcompat_appcompat_resources_java",
+@@ -219,19 +232,12 @@ android_library("content_full_java") {
+     "//third_party/androidx:androidx_core_core_java",
+     "//third_party/androidx:androidx_privacysandbox_ads_ads_adservices_java",
+     "//third_party/androidx:androidx_privacysandbox_ads_ads_adservices_java_java",
+-    "//third_party/androidx/local_modifications/window:window_util_java",
+     "//third_party/blink/public:blink_headers_java",
+     "//third_party/blink/public/common:common_java",
+     "//third_party/blink/public/mojom:android_mojo_bindings_java",
+     "//third_party/blink/public/mojom:authenticator_mojo_bindings_java",
+-    "//third_party/blink/public/mojom:web_feature_mojo_bindings_java",
+     "//third_party/jni_zero:jni_zero_java",
+     "//ui/accessibility:accessibility_features_java",
+-    "//ui/accessibility:accessibility_features_native_map_java",
+-    "//ui/accessibility:accessibility_switches_java",
+-    "//ui/accessibility:ax_base_java",
+-    "//ui/accessibility:ax_enums_mojo_java",
+-    "//ui/accessibility/android:accessibility_node_info_compat_dumper_java",
+     "//ui/android:ui_no_recycler_view_java",
+     "//ui/android:ui_utils_java",
+     "//ui/base/ime/mojom:mojom_java",
+@@ -241,9 +247,6 @@ android_library("content_full_java") {
+   srcjar_deps = [
+     ":content_jni_headers",
+     ":is_ready_to_pay_service_aidl",
+-    "//content/browser:client_data_json_generated_enum",
+-    "//content/browser/accessibility:content_browser_accessibility_java_enums_srcjar",
+-    "//content/browser/sms:sms_provider_gms_backend_enum",
+     "//content/public/browser:bluetooth_chooser_event_javagen",
+     "//content/public/browser:digital_identity_enum",
+     "//content/public/browser:transfer_input_to_viz_result_enum",
+@@ -253,149 +256,23 @@ android_library("content_full_java") {
+   resources_package = "org.chromium.content"
+ 
+   sources = [
+-    "java/src/org/chromium/content/browser/AdditionalNavigationParamsImpl.java",
+-    "java/src/org/chromium/content/browser/AppWebMessagePort.java",
+-    "java/src/org/chromium/content/browser/AudioFocusDelegate.java",
+-    "java/src/org/chromium/content/browser/BackgroundSyncNetworkObserver.java",
+-    "java/src/org/chromium/content/browser/BindingManager.java",
+-    "java/src/org/chromium/content/browser/BrowserContextHandleImpl.java",
+-    "java/src/org/chromium/content/browser/ChildProcessConnectionMetrics.java",
+-    "java/src/org/chromium/content/browser/ChildProcessLauncherHelperImpl.java",
+-    "java/src/org/chromium/content/browser/ChildProcessRanking.java",
+-    "java/src/org/chromium/content/browser/ClientDataJsonImpl.java",
+     "java/src/org/chromium/content/browser/ContentClassFactory.java",
+-    "java/src/org/chromium/content/browser/ContentNfcDelegate.java",
+-    "java/src/org/chromium/content/browser/ContentUiEventHandler.java",
+-    "java/src/org/chromium/content/browser/ContentViewStaticsImpl.java",
+-    "java/src/org/chromium/content/browser/Gamepad.java",
+-    "java/src/org/chromium/content/browser/GestureListenerManagerImpl.java",
+-    "java/src/org/chromium/content/browser/GpuProcessCallback.java",
+-    "java/src/org/chromium/content/browser/HostZoomMapImpl.java",
+-    "java/src/org/chromium/content/browser/InterfaceRegistrarImpl.java",
+-    "java/src/org/chromium/content/browser/JavascriptInjectorImpl.java",
+-    "java/src/org/chromium/content/browser/JavascriptInterface.java",
+-    "java/src/org/chromium/content/browser/JoystickHandler.java",
+-    "java/src/org/chromium/content/browser/LauncherThread.java",
+-    "java/src/org/chromium/content/browser/MediaSessionImpl.java",
+     "java/src/org/chromium/content/browser/MessagePayloadJni.java",
+     "java/src/org/chromium/content/browser/MotionEventSynthesizerImpl.java",
+-    "java/src/org/chromium/content/browser/NfcHost.java",
+-    "java/src/org/chromium/content/browser/PopupController.java",
+-    "java/src/org/chromium/content/browser/RenderCoordinatesImpl.java",
+-    "java/src/org/chromium/content/browser/RenderWidgetHostViewImpl.java",
+     "java/src/org/chromium/content/browser/ScreenOrientationProviderImpl.java",
+-    "java/src/org/chromium/content/browser/SpareChildConnection.java",
+-    "java/src/org/chromium/content/browser/SpeechRecognitionImpl.java",
+-    "java/src/org/chromium/content/browser/SyntheticGestureTarget.java",
+-    "java/src/org/chromium/content/browser/TtsPlatformImpl.java",
+-    "java/src/org/chromium/content/browser/UnboundedSurfacePopupWindow.java",
+-    "java/src/org/chromium/content/browser/ViewEventSinkImpl.java",
+-    "java/src/org/chromium/content/browser/WindowEventObserver.java",
+-    "java/src/org/chromium/content/browser/WindowEventObserverManager.java",
+-    "java/src/org/chromium/content/browser/accessibility/AccessibilityActionAndEventTracker.java",
+-    "java/src/org/chromium/content/browser/accessibility/AccessibilityDelegate.java",
+-    "java/src/org/chromium/content/browser/accessibility/AccessibilityEventDispatcher.java",
+-    "java/src/org/chromium/content/browser/accessibility/AccessibilityHistogramRecorder.java",
+-    "java/src/org/chromium/content/browser/accessibility/AccessibilityNodeInfoBuilder.java",
+-    "java/src/org/chromium/content/browser/accessibility/AccessibilityNodeInfoUtils.java",
+-    "java/src/org/chromium/content/browser/accessibility/AutoDisableAccessibilityHandler.java",
+-    "java/src/org/chromium/content/browser/accessibility/FakeAndroidCache.java",
+-    "java/src/org/chromium/content/browser/accessibility/ViewStructureBuilder.java",
+-    "java/src/org/chromium/content/browser/accessibility/WebContentsAccessibilityDelegate.java",
+-    "java/src/org/chromium/content/browser/accessibility/WebContentsAccessibilityImpl.java",
+-    "java/src/org/chromium/content/browser/accessibility/captioning/CaptioningBridge.java",
+-    "java/src/org/chromium/content/browser/accessibility/captioning/CaptioningChangeDelegate.java",
+-    "java/src/org/chromium/content/browser/accessibility/captioning/CaptioningController.java",
+-    "java/src/org/chromium/content/browser/accessibility/captioning/CaptioningStyle.java",
+-    "java/src/org/chromium/content/browser/accessibility/captioning/SystemCaptioningBridge.java",
+-    "java/src/org/chromium/content/browser/accessibility/captioning/TextTrackSettings.java",
+-    "java/src/org/chromium/content/browser/androidoverlay/AndroidOverlayProviderImpl.java",
+-    "java/src/org/chromium/content/browser/androidoverlay/DialogOverlayCore.java",
+-    "java/src/org/chromium/content/browser/androidoverlay/DialogOverlayImpl.java",
+-    "java/src/org/chromium/content/browser/device_posture/DevicePosturePlatformProviderAndroid.java",
+-    "java/src/org/chromium/content/browser/device_posture/WindowLayoutInfoListener.java",
+-    "java/src/org/chromium/content/browser/font/AndroidFontLookupImpl.java",
+-    "java/src/org/chromium/content/browser/font/FontsContractWrapper.java",
+-    "java/src/org/chromium/content/browser/framehost/NavigationControllerImpl.java",
+     "java/src/org/chromium/content/browser/framehost/PageImpl.java",
+-    "java/src/org/chromium/content/browser/framehost/RenderFrameHostDelegate.java",
+-    "java/src/org/chromium/content/browser/framehost/RenderFrameHostImpl.java",
+-    "java/src/org/chromium/content/browser/input/AutocorrectManager.java",
+-    "java/src/org/chromium/content/browser/input/ChromiumBaseInputConnection.java",
+-    "java/src/org/chromium/content/browser/input/CursorAnchorInfoController.java",
+-    "java/src/org/chromium/content/browser/input/DateTimeChooserAndroid.java",
+-    "java/src/org/chromium/content/browser/input/ImeAdapterImpl.java",
+-    "java/src/org/chromium/content/browser/input/ImeKeyEventReplayer.java",
+-    "java/src/org/chromium/content/browser/input/ImeMetricsUtils.java",
+-    "java/src/org/chromium/content/browser/input/ImeTextSpan.java",
+-    "java/src/org/chromium/content/browser/input/ImeUtils.java",
+     "java/src/org/chromium/content/browser/input/InputMethodManagerWrapperImpl.java",
+-    "java/src/org/chromium/content/browser/input/InputTokenForwarderManager.java",
+-    "java/src/org/chromium/content/browser/input/OngoingGesture.java",
+-    "java/src/org/chromium/content/browser/input/Range.java",
+-    "java/src/org/chromium/content/browser/input/SelectPopup.java",
+-    "java/src/org/chromium/content/browser/input/SelectPopupAdapter.java",
+-    "java/src/org/chromium/content/browser/input/SelectPopupDialog.java",
+-    "java/src/org/chromium/content/browser/input/SelectPopupDropdown.java",
+-    "java/src/org/chromium/content/browser/input/SelectPopupItem.java",
+-    "java/src/org/chromium/content/browser/input/SpellCheckPopupWindow.java",
+     "java/src/org/chromium/content/browser/input/StylusGestureConverter.java",
+-    "java/src/org/chromium/content/browser/input/SuggestionInfo.java",
+-    "java/src/org/chromium/content/browser/input/SuggestionsPopupWindow.java",
+-    "java/src/org/chromium/content/browser/input/TextInputState.java",
+-    "java/src/org/chromium/content/browser/input/TextSuggestionHost.java",
+-    "java/src/org/chromium/content/browser/input/TextSuggestionPopupController.java",
+-    "java/src/org/chromium/content/browser/input/TextSuggestionsPopupWindow.java",
+-    "java/src/org/chromium/content/browser/input/ThreadedInputConnection.java",
+-    "java/src/org/chromium/content/browser/input/ThreadedInputConnectionFactory.java",
+-    "java/src/org/chromium/content/browser/input/ThreadedInputConnectionProxyView.java",
+-    "java/src/org/chromium/content/browser/navigation_transitions/BackForwardTransitionAnimationManagerImpl.java",
+-    "java/src/org/chromium/content/browser/picker/DateDialogNormalizer.java",
+-    "java/src/org/chromium/content/browser/picker/DatePickerDialogCompat.java",
+-    "java/src/org/chromium/content/browser/picker/DateTimePickerDialog.java",
+-    "java/src/org/chromium/content/browser/picker/DateTimeSuggestion.java",
+-    "java/src/org/chromium/content/browser/picker/DateTimeSuggestionListAdapter.java",
+-    "java/src/org/chromium/content/browser/picker/InputDialogContainer.java",
+-    "java/src/org/chromium/content/browser/picker/MonthPicker.java",
+-    "java/src/org/chromium/content/browser/picker/MonthPickerDialog.java",
+-    "java/src/org/chromium/content/browser/picker/MultiFieldTimePickerDialog.java",
+-    "java/src/org/chromium/content/browser/picker/TwoFieldDatePicker.java",
+-    "java/src/org/chromium/content/browser/picker/TwoFieldDatePickerDialog.java",
+-    "java/src/org/chromium/content/browser/picker/WeekPicker.java",
+-    "java/src/org/chromium/content/browser/picker/WeekPickerDialog.java",
+-    "java/src/org/chromium/content/browser/selection/MagnifierAnimator.java",
+-    "java/src/org/chromium/content/browser/selection/MagnifierSurfaceControl.java",
+-    "java/src/org/chromium/content/browser/selection/MagnifierWrapper.java",
+-    "java/src/org/chromium/content/browser/selection/MagnifierWrapperImpl.java",
+     "java/src/org/chromium/content/browser/selection/SelectActionMenuHelper.java",
+-    "java/src/org/chromium/content/browser/selection/SelectionIndicesConverter.java",
+-    "java/src/org/chromium/content/browser/selection/SelectionMenuCachedResult.java",
+-    "java/src/org/chromium/content/browser/selection/SelectionPopupControllerImpl.java",
+-    "java/src/org/chromium/content/browser/selection/SmartSelectionClient.java",
+-    "java/src/org/chromium/content/browser/selection/SmartSelectionEventProcessor.java",
+-    "java/src/org/chromium/content/browser/selection/SmartSelectionProvider.java",
+-    "java/src/org/chromium/content/browser/sms/SmsProviderGms.java",
+-    "java/src/org/chromium/content/browser/sms/SmsUserConsentReceiver.java",
+-    "java/src/org/chromium/content/browser/sms/SmsVerificationReceiver.java",
+-    "java/src/org/chromium/content/browser/sms/Wrappers.java",
+-    "java/src/org/chromium/content/browser/webcontents/EmptyInternalAccessDelegate.java",
+-    "java/src/org/chromium/content/browser/webcontents/WebContentsImpl.java",
+-    "java/src/org/chromium/content/browser/webcontents/WebContentsObserverProxy.java",
+     "java/src/org/chromium/content_public/browser/ActionModeCallback.java",
+     "java/src/org/chromium/content_public/browser/ActionModeCallbackHelper.java",
+     "java/src/org/chromium/content_public/browser/AdditionalNavigationParams.java",
+     "java/src/org/chromium/content_public/browser/BackForwardTransitionAnimationManager.java",
+-    "java/src/org/chromium/content_public/browser/BrowserContextHandle.java",
+-    "java/src/org/chromium/content_public/browser/ChildProcessLauncherHelper.java",
+-    "java/src/org/chromium/content_public/browser/ClientDataJson.java",
+-    "java/src/org/chromium/content_public/browser/ContactsDialogHost.java",
+     "java/src/org/chromium/content_public/browser/ContactsFetcher.java",
+     "java/src/org/chromium/content_public/browser/ContactsPermissionProvider.java",
+     "java/src/org/chromium/content_public/browser/ContactsPicker.java",
+     "java/src/org/chromium/content_public/browser/ContactsPickerDelegate.java",
+     "java/src/org/chromium/content_public/browser/ContactsPickerListener.java",
+-    "java/src/org/chromium/content_public/browser/ContentViewStatics.java",
+-    "java/src/org/chromium/content_public/browser/ContentWebFeatureUsageUtils.java",
+     "java/src/org/chromium/content_public/browser/GestureListenerManager.java",
+     "java/src/org/chromium/content_public/browser/GestureStateListener.java",
+     "java/src/org/chromium/content_public/browser/GlobalRenderFrameHostId.java",
+@@ -437,15 +314,14 @@ android_library("content_full_java") {
+     "java/src/org/chromium/content_public/browser/SelectionMenuItem.java",
+     "java/src/org/chromium/content_public/browser/SelectionPopupController.java",
+     "java/src/org/chromium/content_public/browser/SharedArrayBuffer.java",
+-    "java/src/org/chromium/content_public/browser/SiteZoomInfo.java",
+     "java/src/org/chromium/content_public/browser/SmartClipProvider.java",
+-    "java/src/org/chromium/content_public/browser/SpeechRecognition.java",
+     "java/src/org/chromium/content_public/browser/StylusWritingHandler.java",
+     "java/src/org/chromium/content_public/browser/StylusWritingImeCallback.java",
+     "java/src/org/chromium/content_public/browser/SurfaceInputTransferHandlerMap.java",
+     "java/src/org/chromium/content_public/browser/ViewEventSink.java",
+     "java/src/org/chromium/content_public/browser/ViewFocusChangeSuppression.java",
+     "java/src/org/chromium/content_public/browser/WebContents.java",
++    "java/src/org/chromium/content_public/browser/WebContentsServices.java",
+     "java/src/org/chromium/content_public/browser/WebContentsAccessibility.java",
+     "java/src/org/chromium/content_public/browser/WebContentsInternals.java",
+     "java/src/org/chromium/content_public/browser/WebContentsObserver.java",
+@@ -460,10 +336,183 @@ android_library("content_full_java") {
+       "java/src/org/chromium/content_public/browser/media/capture/ImageHandler.java",
+       "java/src/org/chromium/content_public/browser/media/capture/ScreenCapture.java",
+     ]
++    chromium_bindings = [
++      "org.chromium.content_public.browser.media.capture.ScreenCapture",
++    ]
+     deps += [ "//third_party/androidx:androidx_activity_activity_java" ]
+   }
+ 
+-  public_deps = [ "//ui/base/mojom:ui_base_types_java" ]
++  public_deps = [
++    ":browser_context_handle_java",
++    "//ui/base/mojom:ui_base_types_java",
++  ]
++  if (!vium_webview_apk) {
++    srcjar_deps += [
++      "//content/browser/accessibility:content_browser_accessibility_java_enums_srcjar",
++      "//content/browser:client_data_json_generated_enum",
++      "//content/browser/sms:sms_provider_gms_backend_enum",
++    ]
++    deps += [
++      "$google_play_services_package:google_play_services_base_java",
++      "$google_play_services_package:google_play_services_basement_java",
++      "$google_play_services_package:google_play_services_tasks_java",
++      "//base:process_launcher_java",
++      "//cc:cc_java",
++      "//content/common:common_java",
++      "//device/vr/public:java",
++      "//media/mojo/mojom:mojom_java",
++      "//services/service_manager/public/mojom:mojom_java",
++      "//services/shape_detection/public/mojom:mojom_java",
++      "//skia/public/mojom:mojom_java",
++      "//third_party/android_sdk:android_window_extensions_java",
++      "//third_party/androidx/local_modifications/window:window_util_java",
++      "//third_party/blink/public/mojom:web_feature_mojo_bindings_java",
++      "//ui/accessibility/android:accessibility_node_info_compat_dumper_java",
++      "//ui/accessibility:accessibility_features_native_map_java",
++      "//ui/accessibility:accessibility_switches_java",
++      "//ui/accessibility:ax_base_java",
++      "//ui/accessibility:ax_enums_mojo_java",
++      "$google_play_services_package:google_play_services_auth_api_phone_java",
++      "//device/bluetooth:java",
++      "//device/gamepad:java",
++      "//media/base/android:media_java",
++      "//media/capture/video/android:capture_java",
++      "//media/midi:midi_java",
++      "//media/mojo/mojom:web_speech_recognition_java",
++      "//services/device:java",
++      "//services/device/public/java:nfc_java",
++      "//services/shape_detection:shape_detection_java",
++    ]
++    sources += [
++      "java/src/org/chromium/content/browser/AdditionalNavigationParamsImpl.java",
++      "java/src/org/chromium/content/browser/AppWebMessagePort.java",
++      "java/src/org/chromium/content/browser/BrowserContextHandleImpl.java",
++      "java/src/org/chromium/content/browser/ContentUiEventHandler.java",
++      "java/src/org/chromium/content/browser/Gamepad.java",
++      "java/src/org/chromium/content/browser/GestureListenerManagerImpl.java",
++      "java/src/org/chromium/content/browser/JavascriptInterface.java",
++      "java/src/org/chromium/content/browser/JoystickHandler.java",
++      "java/src/org/chromium/content/browser/PopupController.java",
++      "java/src/org/chromium/content/browser/RenderCoordinatesImpl.java",
++      "java/src/org/chromium/content/browser/RenderWidgetHostViewImpl.java",
++      "java/src/org/chromium/content/browser/SyntheticGestureTarget.java",
++      "java/src/org/chromium/content/browser/UnboundedSurfacePopupWindow.java",
++      "java/src/org/chromium/content/browser/ViewEventSinkImpl.java",
++      "java/src/org/chromium/content/browser/WindowEventObserver.java",
++      "java/src/org/chromium/content/browser/WindowEventObserverManager.java",
++      "java/src/org/chromium/content/browser/accessibility/AccessibilityActionAndEventTracker.java",
++      "java/src/org/chromium/content/browser/accessibility/AccessibilityDelegate.java",
++      "java/src/org/chromium/content/browser/accessibility/AccessibilityEventDispatcher.java",
++      "java/src/org/chromium/content/browser/accessibility/AccessibilityHistogramRecorder.java",
++      "java/src/org/chromium/content/browser/accessibility/AccessibilityNodeInfoBuilder.java",
++      "java/src/org/chromium/content/browser/accessibility/AccessibilityNodeInfoUtils.java",
++      "java/src/org/chromium/content/browser/accessibility/AutoDisableAccessibilityHandler.java",
++      "java/src/org/chromium/content/browser/accessibility/FakeAndroidCache.java",
++      "java/src/org/chromium/content/browser/accessibility/ViewStructureBuilder.java",
++      "java/src/org/chromium/content/browser/accessibility/WebContentsAccessibilityDelegate.java",
++      "java/src/org/chromium/content/browser/accessibility/WebContentsAccessibilityImpl.java",
++      "java/src/org/chromium/content/browser/accessibility/captioning/CaptioningBridge.java",
++      "java/src/org/chromium/content/browser/accessibility/captioning/CaptioningChangeDelegate.java",
++      "java/src/org/chromium/content/browser/accessibility/captioning/CaptioningController.java",
++      "java/src/org/chromium/content/browser/accessibility/captioning/CaptioningStyle.java",
++      "java/src/org/chromium/content/browser/accessibility/captioning/SystemCaptioningBridge.java",
++      "java/src/org/chromium/content/browser/accessibility/captioning/TextTrackSettings.java",
++      "java/src/org/chromium/content/browser/font/FontsContractWrapper.java",
++      "java/src/org/chromium/content/browser/framehost/RenderFrameHostDelegate.java",
++      "java/src/org/chromium/content/browser/framehost/RenderFrameHostImpl.java",
++      "java/src/org/chromium/content/browser/input/AutocorrectManager.java",
++      "java/src/org/chromium/content/browser/input/ChromiumBaseInputConnection.java",
++      "java/src/org/chromium/content/browser/input/CursorAnchorInfoController.java",
++      "java/src/org/chromium/content/browser/input/ImeAdapterImpl.java",
++      "java/src/org/chromium/content/browser/input/ImeKeyEventReplayer.java",
++      "java/src/org/chromium/content/browser/input/ImeMetricsUtils.java",
++      "java/src/org/chromium/content/browser/input/ImeTextSpan.java",
++      "java/src/org/chromium/content/browser/input/ImeUtils.java",
++      "java/src/org/chromium/content/browser/input/InputTokenForwarderManager.java",
++      "java/src/org/chromium/content/browser/input/OngoingGesture.java",
++      "java/src/org/chromium/content/browser/input/Range.java",
++      "java/src/org/chromium/content/browser/input/SelectPopup.java",
++      "java/src/org/chromium/content/browser/input/SelectPopupAdapter.java",
++      "java/src/org/chromium/content/browser/input/SelectPopupDialog.java",
++      "java/src/org/chromium/content/browser/input/SelectPopupDropdown.java",
++      "java/src/org/chromium/content/browser/input/SelectPopupItem.java",
++      "java/src/org/chromium/content/browser/input/SpellCheckPopupWindow.java",
++      "java/src/org/chromium/content/browser/input/SuggestionInfo.java",
++      "java/src/org/chromium/content/browser/input/SuggestionsPopupWindow.java",
++      "java/src/org/chromium/content/browser/input/TextInputState.java",
++      "java/src/org/chromium/content/browser/input/TextSuggestionHost.java",
++      "java/src/org/chromium/content/browser/input/TextSuggestionPopupController.java",
++      "java/src/org/chromium/content/browser/input/TextSuggestionsPopupWindow.java",
++      "java/src/org/chromium/content/browser/input/ThreadedInputConnection.java",
++      "java/src/org/chromium/content/browser/input/ThreadedInputConnectionFactory.java",
++      "java/src/org/chromium/content/browser/input/ThreadedInputConnectionProxyView.java",
++      "java/src/org/chromium/content/browser/picker/DateDialogNormalizer.java",
++      "java/src/org/chromium/content/browser/picker/DatePickerDialogCompat.java",
++      "java/src/org/chromium/content/browser/picker/DateTimePickerDialog.java",
++      "java/src/org/chromium/content/browser/picker/DateTimeSuggestion.java",
++      "java/src/org/chromium/content/browser/picker/DateTimeSuggestionListAdapter.java",
++      "java/src/org/chromium/content/browser/picker/InputDialogContainer.java",
++      "java/src/org/chromium/content/browser/picker/MonthPicker.java",
++      "java/src/org/chromium/content/browser/picker/MonthPickerDialog.java",
++      "java/src/org/chromium/content/browser/picker/MultiFieldTimePickerDialog.java",
++      "java/src/org/chromium/content/browser/picker/TwoFieldDatePicker.java",
++      "java/src/org/chromium/content/browser/picker/TwoFieldDatePickerDialog.java",
++      "java/src/org/chromium/content/browser/picker/WeekPicker.java",
++      "java/src/org/chromium/content/browser/picker/WeekPickerDialog.java",
++      "java/src/org/chromium/content/browser/selection/MagnifierAnimator.java",
++      "java/src/org/chromium/content/browser/selection/MagnifierSurfaceControl.java",
++      "java/src/org/chromium/content/browser/selection/MagnifierWrapper.java",
++      "java/src/org/chromium/content/browser/selection/MagnifierWrapperImpl.java",
++      "java/src/org/chromium/content/browser/selection/SelectionIndicesConverter.java",
++      "java/src/org/chromium/content/browser/selection/SelectionMenuCachedResult.java",
++      "java/src/org/chromium/content/browser/selection/SelectionPopupControllerImpl.java",
++      "java/src/org/chromium/content/browser/selection/SmartSelectionClient.java",
++      "java/src/org/chromium/content/browser/selection/SmartSelectionEventProcessor.java",
++      "java/src/org/chromium/content/browser/selection/SmartSelectionProvider.java",
++      "java/src/org/chromium/content/browser/webcontents/EmptyInternalAccessDelegate.java",
++      "java/src/org/chromium/content/browser/webcontents/WebContentsImpl.java",
++      "java/src/org/chromium/content/browser/webcontents/WebContentsObserverProxy.java",
++      "java/src/org/chromium/content_public/browser/ContactsDialogHost.java",
++      "java/src/org/chromium/content/browser/ChromiumWebContentsServices.java",
++      "java/src/org/chromium/content/browser/ContentNfcDelegate.java",
++      "java/src/org/chromium/content/browser/navigation_transitions/BackForwardTransitionAnimationManagerImpl.java",
++      "java/src/org/chromium/content/browser/MediaSessionImpl.java",
++      "java/src/org/chromium/content/browser/JavascriptInjectorImpl.java",
++      "java/src/org/chromium/content/browser/sms/SmsProviderGms.java",
++      "java/src/org/chromium/content/browser/sms/SmsUserConsentReceiver.java",
++      "java/src/org/chromium/content/browser/sms/SmsVerificationReceiver.java",
++      "java/src/org/chromium/content/browser/sms/Wrappers.java",
++      "java/src/org/chromium/content/browser/InterfaceRegistrarImpl.java",
++      "java/src/org/chromium/content/browser/NfcHost.java",
++      "java/src/org/chromium/content/browser/androidoverlay/AndroidOverlayProviderImpl.java",
++      "java/src/org/chromium/content/browser/androidoverlay/DialogOverlayCore.java",
++      "java/src/org/chromium/content/browser/androidoverlay/DialogOverlayImpl.java",
++      "java/src/org/chromium/content/browser/font/AndroidFontLookupImpl.java",
++      "java/src/org/chromium/content/browser/AudioFocusDelegate.java",
++      "java/src/org/chromium/content/browser/BackgroundSyncNetworkObserver.java",
++      "java/src/org/chromium/content/browser/BindingManager.java",
++      "java/src/org/chromium/content/browser/ChildProcessConnectionMetrics.java",
++      "java/src/org/chromium/content/browser/ChildProcessLauncherHelperImpl.java",
++      "java/src/org/chromium/content/browser/ChildProcessRanking.java",
++      "java/src/org/chromium/content/browser/ClientDataJsonImpl.java",
++      "java/src/org/chromium/content/browser/ContentViewStaticsImpl.java",
++      "java/src/org/chromium/content/browser/GpuProcessCallback.java",
++      "java/src/org/chromium/content/browser/HostZoomMapImpl.java",
++      "java/src/org/chromium/content/browser/LauncherThread.java",
++      "java/src/org/chromium/content/browser/SpareChildConnection.java",
++      "java/src/org/chromium/content/browser/SpeechRecognitionImpl.java",
++      "java/src/org/chromium/content/browser/TtsPlatformImpl.java",
++      "java/src/org/chromium/content/browser/device_posture/DevicePosturePlatformProviderAndroid.java",
++      "java/src/org/chromium/content/browser/device_posture/WindowLayoutInfoListener.java",
++      "java/src/org/chromium/content/browser/framehost/NavigationControllerImpl.java",
++      "java/src/org/chromium/content/browser/input/DateTimeChooserAndroid.java",
++      "java/src/org/chromium/content_public/browser/ChildProcessLauncherHelper.java",
++      "java/src/org/chromium/content_public/browser/ClientDataJson.java",
++      "java/src/org/chromium/content_public/browser/ContentViewStatics.java",
++      "java/src/org/chromium/content_public/browser/ContentWebFeatureUsageUtils.java",
++      "java/src/org/chromium/content_public/browser/SpeechRecognition.java",
++    ]
++  }
+ }
+ 
+ android_library("content_util_java") {
+@@ -513,71 +562,74 @@ generate_jar_jni("jar_jni") {
+ 
+ generate_jni("content_jni_headers") {
+   sources = [
+-    "java/src/org/chromium/content/browser/AdditionalNavigationParamsImpl.java",
+-    "java/src/org/chromium/content/browser/AppWebMessagePort.java",
+-    "java/src/org/chromium/content/browser/AudioFocusDelegate.java",
+-    "java/src/org/chromium/content/browser/BackgroundSyncNetworkObserver.java",
+-    "java/src/org/chromium/content/browser/BrowserContextHandleImpl.java",
+-    "java/src/org/chromium/content/browser/ChildProcessLauncherHelperImpl.java",
+-    "java/src/org/chromium/content/browser/ClientDataJsonImpl.java",
+-    "java/src/org/chromium/content/browser/ContentNfcDelegate.java",
+-    "java/src/org/chromium/content/browser/ContentUiEventHandler.java",
+-    "java/src/org/chromium/content/browser/ContentViewStaticsImpl.java",
+-    "java/src/org/chromium/content/browser/GestureListenerManagerImpl.java",
+-    "java/src/org/chromium/content/browser/GpuProcessCallback.java",
+-    "java/src/org/chromium/content/browser/HostZoomMapImpl.java",
+-    "java/src/org/chromium/content/browser/InterfaceRegistrarImpl.java",
+-    "java/src/org/chromium/content/browser/JavascriptInjectorImpl.java",
+-    "java/src/org/chromium/content/browser/LauncherThread.java",
+-    "java/src/org/chromium/content/browser/MediaSessionImpl.java",
+     "java/src/org/chromium/content/browser/MessagePayloadJni.java",
+-    "java/src/org/chromium/content/browser/NfcHost.java",
+-    "java/src/org/chromium/content/browser/RenderWidgetHostViewImpl.java",
+     "java/src/org/chromium/content/browser/ScreenOrientationProviderImpl.java",
+-    "java/src/org/chromium/content/browser/SpeechRecognitionImpl.java",
+-    "java/src/org/chromium/content/browser/SyntheticGestureTarget.java",
+-    "java/src/org/chromium/content/browser/TtsPlatformImpl.java",
+-    "java/src/org/chromium/content/browser/UnboundedSurfacePopupWindow.java",
+-    "java/src/org/chromium/content/browser/accessibility/AccessibilityNodeInfoBuilder.java",
+-    "java/src/org/chromium/content/browser/accessibility/AccessibilityNodeInfoUtils.java",
+-    "java/src/org/chromium/content/browser/accessibility/FakeAndroidCache.java",
+-    "java/src/org/chromium/content/browser/accessibility/ViewStructureBuilder.java",
+-    "java/src/org/chromium/content/browser/accessibility/WebContentsAccessibilityImpl.java",
+-    "java/src/org/chromium/content/browser/accessibility/captioning/CaptioningController.java",
+-    "java/src/org/chromium/content/browser/androidoverlay/AndroidOverlayProviderImpl.java",
+-    "java/src/org/chromium/content/browser/androidoverlay/DialogOverlayImpl.java",
+-    "java/src/org/chromium/content/browser/device_posture/DevicePosturePlatformProviderAndroid.java",
+-    "java/src/org/chromium/content/browser/framehost/NavigationControllerImpl.java",
+     "java/src/org/chromium/content/browser/framehost/PageImpl.java",
+-    "java/src/org/chromium/content/browser/framehost/RenderFrameHostImpl.java",
+-    "java/src/org/chromium/content/browser/input/DateTimeChooserAndroid.java",
+-    "java/src/org/chromium/content/browser/input/ImeAdapterImpl.java",
+-    "java/src/org/chromium/content/browser/input/ImeTextSpan.java",
+-    "java/src/org/chromium/content/browser/input/InputTokenForwarderManager.java",
+-    "java/src/org/chromium/content/browser/input/SelectPopup.java",
+-    "java/src/org/chromium/content/browser/input/SuggestionInfo.java",
+-    "java/src/org/chromium/content/browser/input/TextSuggestionHost.java",
+-    "java/src/org/chromium/content/browser/input/TextSuggestionPopupController.java",
+-    "java/src/org/chromium/content/browser/navigation_transitions/BackForwardTransitionAnimationManagerImpl.java",
+-    "java/src/org/chromium/content/browser/selection/MagnifierSurfaceControl.java",
+-    "java/src/org/chromium/content/browser/selection/SelectionPopupControllerImpl.java",
+-    "java/src/org/chromium/content/browser/selection/SmartSelectionClient.java",
+-    "java/src/org/chromium/content/browser/sms/SmsProviderGms.java",
+-    "java/src/org/chromium/content/browser/webcontents/WebContentsImpl.java",
+-    "java/src/org/chromium/content/browser/webcontents/WebContentsObserverProxy.java",
+-    "java/src/org/chromium/content_public/browser/ContactsDialogHost.java",
+-    "java/src/org/chromium/content_public/browser/ContentWebFeatureUsageUtils.java",
+     "java/src/org/chromium/content_public/browser/InputTransferHandler.java",
+     "java/src/org/chromium/content_public/browser/LoadCommittedDetails.java",
+-    "java/src/org/chromium/content_public/browser/LoadUrlParams.java",
+     "java/src/org/chromium/content_public/browser/NavigationHandle.java",
+     "java/src/org/chromium/content_public/browser/NavigationResult.java",
+     "java/src/org/chromium/content_public/browser/SharedArrayBuffer.java",
+   ]
+ 
+-  if (enable_screen_capture) {
++  if (enable_screen_capture && !vium_webview_apk) {
+     sources += [ "java/src/org/chromium/content_public/browser/media/capture/ScreenCapture.java" ]
+   }
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/content/browser/AdditionalNavigationParamsImpl.java",
++      "java/src/org/chromium/content/browser/AppWebMessagePort.java",
++      "java/src/org/chromium/content/browser/BrowserContextHandleImpl.java",
++      "java/src/org/chromium/content/browser/ContentUiEventHandler.java",
++      "java/src/org/chromium/content/browser/GestureListenerManagerImpl.java",
++      "java/src/org/chromium/content/browser/RenderWidgetHostViewImpl.java",
++      "java/src/org/chromium/content/browser/SyntheticGestureTarget.java",
++      "java/src/org/chromium/content/browser/UnboundedSurfacePopupWindow.java",
++      "java/src/org/chromium/content/browser/accessibility/AccessibilityNodeInfoBuilder.java",
++      "java/src/org/chromium/content/browser/accessibility/AccessibilityNodeInfoUtils.java",
++      "java/src/org/chromium/content/browser/accessibility/FakeAndroidCache.java",
++      "java/src/org/chromium/content/browser/accessibility/ViewStructureBuilder.java",
++      "java/src/org/chromium/content/browser/accessibility/WebContentsAccessibilityImpl.java",
++      "java/src/org/chromium/content/browser/accessibility/captioning/CaptioningController.java",
++      "java/src/org/chromium/content/browser/framehost/RenderFrameHostImpl.java",
++      "java/src/org/chromium/content/browser/input/ImeAdapterImpl.java",
++      "java/src/org/chromium/content/browser/input/ImeTextSpan.java",
++      "java/src/org/chromium/content/browser/input/InputTokenForwarderManager.java",
++      "java/src/org/chromium/content/browser/input/SelectPopup.java",
++      "java/src/org/chromium/content/browser/input/SuggestionInfo.java",
++      "java/src/org/chromium/content/browser/input/TextSuggestionHost.java",
++      "java/src/org/chromium/content/browser/input/TextSuggestionPopupController.java",
++      "java/src/org/chromium/content/browser/selection/MagnifierSurfaceControl.java",
++      "java/src/org/chromium/content/browser/selection/SelectionPopupControllerImpl.java",
++      "java/src/org/chromium/content/browser/selection/SmartSelectionClient.java",
++      "java/src/org/chromium/content/browser/webcontents/WebContentsImpl.java",
++      "java/src/org/chromium/content/browser/webcontents/WebContentsObserverProxy.java",
++      "java/src/org/chromium/content_public/browser/ContactsDialogHost.java",
++      "java/src/org/chromium/content/browser/ContentNfcDelegate.java",
++      "java/src/org/chromium/content/browser/navigation_transitions/BackForwardTransitionAnimationManagerImpl.java",
++      "java/src/org/chromium/content/browser/MediaSessionImpl.java",
++      "java/src/org/chromium/content/browser/JavascriptInjectorImpl.java",
++      "java/src/org/chromium/content/browser/sms/SmsProviderGms.java",
++      "java/src/org/chromium/content/browser/InterfaceRegistrarImpl.java",
++      "java/src/org/chromium/content/browser/NfcHost.java",
++      "java/src/org/chromium/content/browser/androidoverlay/AndroidOverlayProviderImpl.java",
++      "java/src/org/chromium/content/browser/androidoverlay/DialogOverlayImpl.java",
++      "java/src/org/chromium/content/browser/AudioFocusDelegate.java",
++      "java/src/org/chromium/content/browser/BackgroundSyncNetworkObserver.java",
++      "java/src/org/chromium/content/browser/ChildProcessLauncherHelperImpl.java",
++      "java/src/org/chromium/content/browser/ClientDataJsonImpl.java",
++      "java/src/org/chromium/content/browser/ContentViewStaticsImpl.java",
++      "java/src/org/chromium/content/browser/GpuProcessCallback.java",
++      "java/src/org/chromium/content/browser/HostZoomMapImpl.java",
++      "java/src/org/chromium/content/browser/LauncherThread.java",
++      "java/src/org/chromium/content/browser/SpeechRecognitionImpl.java",
++      "java/src/org/chromium/content/browser/TtsPlatformImpl.java",
++      "java/src/org/chromium/content/browser/device_posture/DevicePosturePlatformProviderAndroid.java",
++      "java/src/org/chromium/content/browser/framehost/NavigationControllerImpl.java",
++      "java/src/org/chromium/content/browser/input/DateTimeChooserAndroid.java",
++      "java/src/org/chromium/content_public/browser/ContentWebFeatureUsageUtils.java",
++    ]
++  }
+ }
+ 
+ group("browser_jni") {
+@@ -716,10 +768,13 @@ android_library("content_javatests") {
+     "javatests/src/org/chromium/content/browser/scheduler/UiThreadSchedulerTest.java",
+     "javatests/src/org/chromium/content/browser/scheduler/UncaughtExceptionTest.java",
+     "javatests/src/org/chromium/content/browser/webcontents/WebContentsTest.java",
+-    "javatests/src/org/chromium/content_public/browser/ClientDataJsonTest.java",
+     "javatests/src/org/chromium/content_public/browser/SharedArrayBufferTest.java",
+   ]
+ 
++  if (!vium_webview_apk) {
++    sources += [ "javatests/src/org/chromium/content_public/browser/ClientDataJsonTest.java" ]
++  }
++
+   data = [
+     "//content/test/data/accessibility/accname/",
+     "//content/test/data/accessibility/aria/",
+@@ -747,7 +802,6 @@ robolectric_binary("content_junit_tests") {
+     "junit/src/org/chromium/content/browser/GestureListenerManagerImplUnitTest.java",
+     "junit/src/org/chromium/content/browser/ScreenOrientationProviderImplTest.java",
+     "junit/src/org/chromium/content/browser/SpareChildConnectionTest.java",
+-    "junit/src/org/chromium/content/browser/SpeechRecognitionImplTest.java",
+     "junit/src/org/chromium/content/browser/WindowEventObserverManagerTest.java",
+     "junit/src/org/chromium/content/browser/accessibility/AccessibilityNodeInfoBuilderTest.java",
+     "junit/src/org/chromium/content/browser/accessibility/AccessibilityNodeInfoUtilsUnitTest.java",
+@@ -792,6 +846,10 @@ robolectric_binary("content_junit_tests") {
+     "junit/src/org/chromium/content_public/browser/media/capture/ScreenCaptureTest.java",
+   ]
+ 
++  if (!vium_webview_apk) {
++    sources += [ "junit/src/org/chromium/content/browser/SpeechRecognitionImplTest.java" ]
++  }
++
+   deps = [
+     ":content_java",
+     "//base:base_java",
+diff --git a/content/public/android/java/src/org/chromium/content/browser/HostZoomMapImpl.java b/content/public/android/java/src/org/chromium/content/browser/HostZoomMapImpl.java
+index 90cccd3de8cacbc9bc5ff251a2fff0638d2dec10..9016db04d9941abcae9db444acf20eeacd5acd61 100644
+--- a/content/public/android/java/src/org/chromium/content/browser/HostZoomMapImpl.java
++++ b/content/public/android/java/src/org/chromium/content/browser/HostZoomMapImpl.java
+@@ -4,11 +4,6 @@
+ 
+ package org.chromium.content.browser;
+ 
+-import static org.chromium.content_public.browser.HostZoomMap.TEXT_SIZE_MULTIPLIER_RATIO;
+-import static org.chromium.content_public.browser.HostZoomMap.getSystemFontScale;
+-import static org.chromium.content_public.browser.HostZoomMap.getTransparentZoomAdjustment;
+-import static org.chromium.content_public.browser.HostZoomMap.setSystemFontScale;
+-
+ import org.jni_zero.CalledByNative;
+ import org.jni_zero.CalledByNativeForTesting;
+ import org.jni_zero.JNINamespace;
+@@ -16,11 +11,9 @@ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.Callback;
+-import org.chromium.base.MathUtils;
+-import org.chromium.base.ResettersForTesting;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.ServiceImpl;
+ import org.chromium.content_public.browser.BrowserContextHandle;
+-import org.chromium.content_public.browser.ContentFeatureList;
+ import org.chromium.content_public.browser.HostZoomMap;
+ import org.chromium.content_public.browser.SiteZoomInfo;
+ import org.chromium.content_public.browser.WebContents;
+@@ -30,11 +23,8 @@ import java.util.HashMap;
+ /** Implementations of {@link HostZoomMap} */
+ @JNINamespace("content")
+ @NullMarked
+-public class HostZoomMapImpl {
+-    // Private constructor to prevent unwanted construction.
+-    private HostZoomMapImpl() {}
+-
+-    private static boolean sShouldAdjustForOSLevelForTesting;
++@ServiceImpl(HostZoomMap.Backend.class)
++public final class HostZoomMapImpl implements HostZoomMap.Backend {
+ 
+     /**
+      * Set a new zoom level for the given web contents.
+@@ -42,7 +32,8 @@ public class HostZoomMapImpl {
+      * @param webContents WebContents to update
+      * @param newZoomLevel double - new zoom level
+      */
+-    public static void setZoomLevel(
++    @Override
++    public void setZoomLevel(
+             WebContents webContents, double newZoomLevel, double adjustedZoomLevel) {
+         HostZoomMapImplJni.get().setZoomLevel(webContents, newZoomLevel, adjustedZoomLevel);
+     }
+@@ -53,7 +44,8 @@ public class HostZoomMapImpl {
+      * @param level  double - new zoom level.
+      * @param browserContextHandle BrowserContextHandle to update host zoom for.
+      */
+-    public static void setZoomLevelForHost(
++    @Override
++    public void setZoomLevelForHost(
+             BrowserContextHandle browserContextHandle, String host, double level) {
+         HostZoomMapImplJni.get().setZoomLevelForHost(browserContextHandle, host, level);
+     }
+@@ -62,7 +54,8 @@ public class HostZoomMapImpl {
+      * Gets zoom levels for all hosts.
+      * @param browserContextHandle BrowserContextHandle to get host zooms for.
+      */
+-    public static HashMap<String, Double> getAllHostZoomLevels(
++    @Override
++    public HashMap<String, Double> getAllHostZoomLevels(
+             BrowserContextHandle browserContextHandle) {
+         SiteZoomInfo[] siteZoomInfoList =
+                 HostZoomMapImplJni.get().getAllHostZoomLevels(browserContextHandle);
+@@ -78,7 +71,8 @@ public class HostZoomMapImpl {
+      * @param webContents   WebContents to get zoom level for
+      * @return double       current zoom level
+      */
+-    public static double getZoomLevel(WebContents webContents) {
++    @Override
++    public double getZoomLevel(WebContents webContents) {
+         return HostZoomMapImplJni.get().getZoomLevel(webContents);
+     }
+ 
+@@ -87,7 +81,8 @@ public class HostZoomMapImpl {
+      * @param context       BrowserContextHandle to update default for.
+      * @param newDefaultZoomLevel   double, new default value.
+      */
+-    public static void setDefaultZoomLevel(
++    @Override
++    public void setDefaultZoomLevel(
+             BrowserContextHandle context, double newDefaultZoomLevel) {
+         HostZoomMapImplJni.get().setDefaultZoomLevel(context, newDefaultZoomLevel);
+     }
+@@ -97,19 +92,14 @@ public class HostZoomMapImpl {
+      * @param context       BrowserContextHandle to get default for.
+      * @return double       default zoom level.
+      */
+-    public static double getDefaultZoomLevel(BrowserContextHandle context) {
++    @Override
++    public double getDefaultZoomLevel(BrowserContextHandle context) {
+         return HostZoomMapImplJni.get().getDefaultZoomLevel(context);
+     }
+ 
+     @CalledByNative
+     public static double getAdjustedZoomLevel(double zoomLevel) {
+-        float systemFontScale = getSystemFontScale();
+-        // The OS |fontScale| will not be factored in by default; a value of 1 will be instead.
+-        if (!shouldAdjustForOSLevel()) {
+-            systemFontScale = 1;
+-        }
+-
+-        return adjustZoomLevel(zoomLevel, systemFontScale, getTransparentZoomAdjustment());
++        return HostZoomMap.getAdjustedZoomLevel(zoomLevel);
+     }
+ 
+     @CalledByNative
+@@ -118,63 +108,6 @@ public class HostZoomMapImpl {
+         return new SiteZoomInfo(host, zoomLevel);
+     }
+ 
+-    /**
+-     * Returns true when the field trial param to adjust zoom for OS-level font setting is true,
+-     * false otherwise.
+-     *
+-     * <p>Note: The former text-autoscaling feature takes the OS-level font setting into account, so
+-     * this will be included in any text-size-adjust changes. We default to false here so that we do
+-     * not double-apply the setting.
+-     *
+-     * @return bool True if zoom should be adjusted.
+-     */
+-    public static boolean shouldAdjustForOSLevel() {
+-        // The Accessibility Page Zoom feature shipped with an AdjustForOsLevel parameter of false.
+-        // This method has been kept for posterity and for convenience for future experiments that
+-        // may alter the default behavior of adjusting zoom based on OS-level settings.
+-        return /* FeatureParam: AdjustForOSLevel=false || */ sShouldAdjustForOSLevelForTesting;
+-    }
+-
+-    /**
+-     * Adjust a given zoom level to account for the OS-level |fontScale| configuration on Android.
+-     *
+-     * @param zoomLevel The zoom level to adjust.
+-     * @param systemFontScale User selected font scale value.
+-     * @param platformAdjustment Platform/hardware-specific additional scaling factor.
+-     * @return double The adjusted zoom level.
+-     */
+-    public static double adjustZoomLevel(
+-            double zoomLevel, float systemFontScale, float platformAdjustment) {
+-        // If we are not supposed to adjust for OS-level font scale, set the effective scale to 1.
+-        float effectiveSystemFontScale = systemFontScale;
+-        if (!shouldAdjustForOSLevel()) {
+-            effectiveSystemFontScale = 1.0f;
+-        }
+-
+-        // When the Desktop zoom scaling flag is not enabled, set the effective adjustment to 1.
+-        float effectivePlatformAdjustment = platformAdjustment;
+-        if (!ContentFeatureList.sAndroidDesktopZoomScaling.isEnabled()) {
+-            effectivePlatformAdjustment = 1.0f;
+-        }
+-
+-        float scaleAdjustment = effectiveSystemFontScale * effectivePlatformAdjustment;
+-
+-        // No calculation to do if the |scaleAdjustment| is 1.0 (default).
+-        if (MathUtils.areFloatsEqual(scaleAdjustment, 1.0f)) {
+-            return zoomLevel;
+-        }
+-
+-        // Convert the zoom factor to a level, e.g. factor = 0.0 should translate to 1.0 (100%).
+-        // Multiply the level by the OS-level |fontScale|. For example, if the user has chosen a
+-        // Chrome-level zoom of 150%, and a OS-level setting of XL (130%), then we want to continue
+-        // to display 150% to the user but actually render 1.5 * 1.3 = 1.95 (195%) zoom. We must
+-        // apply this at the zoom level (not factor) to compensate for logarithmic scale.
+-        double adjustedLevel = scaleAdjustment * Math.pow(TEXT_SIZE_MULTIPLIER_RATIO, zoomLevel);
+-
+-        // We do not pass levels to the backend, but factors. So convert back and round.
+-        return Math.log10(adjustedLevel) / Math.log10(TEXT_SIZE_MULTIPLIER_RATIO);
+-    }
+-
+     /**
+      * Add a callback to be notified when the zoom level changes.
+      *
+@@ -182,7 +115,8 @@ public class HostZoomMapImpl {
+      * @param callback Callback to be notified when the zoom level changes.
+      * @return The key for the native subscription object.
+      */
+-    public static long addZoomLevelObserver(
++    @Override
++    public long addZoomLevelObserver(
+             BrowserContextHandle browserContextHandle, Callback<SiteZoomInfo> callback) {
+         return HostZoomMapImplJni.get().addZoomLevelObserver(browserContextHandle, callback);
+     }
+@@ -193,23 +127,20 @@ public class HostZoomMapImpl {
+      * @param browserContextHandle BrowserContextHandle to get the HostZoomMap object.
+      * @param subscriptionKey The key for the native subscription object.
+      */
+-    public static void removeZoomLevelObserver(
++    @Override
++    public void removeZoomLevelObserver(
+             BrowserContextHandle browserContextHandle, long subscriptionKey) {
+         HostZoomMapImplJni.get().removeZoomLevelObserver(browserContextHandle, subscriptionKey);
+     }
+ 
+     @CalledByNativeForTesting
+     public static void setSystemFontScaleForTesting(float scale) {
+-        var oldValue = getSystemFontScale();
+-        setSystemFontScale(scale);
+-        ResettersForTesting.register(() -> setSystemFontScale(oldValue));
++        HostZoomMap.setSystemFontScaleForTesting(scale);
+     }
+ 
+     @CalledByNativeForTesting
+     public static void setShouldAdjustForOSLevelForTesting(boolean shouldAdjustForOSLevel) {
+-        var oldValue = sShouldAdjustForOSLevelForTesting;
+-        sShouldAdjustForOSLevelForTesting = shouldAdjustForOSLevel;
+-        ResettersForTesting.register(() -> sShouldAdjustForOSLevelForTesting = oldValue);
++        HostZoomMap.setShouldAdjustForOSLevelForTesting(shouldAdjustForOSLevel);
+     }
+ 
+     @NativeMethods
+diff --git a/content/public/android/java/src/org/chromium/content/browser/ScreenOrientationProviderImpl.java b/content/public/android/java/src/org/chromium/content/browser/ScreenOrientationProviderImpl.java
+index fec844f11b5d252e149537ae734226df8e9eb697..9a144addb699aa04ff2df4db0b3c769a9e4b814c 100644
+--- a/content/public/android/java/src/org/chromium/content/browser/ScreenOrientationProviderImpl.java
++++ b/content/public/android/java/src/org/chromium/content/browser/ScreenOrientationProviderImpl.java
+@@ -27,6 +27,7 @@ import org.chromium.content_public.browser.ContentFeatureMap;
+ import org.chromium.content_public.browser.ScreenOrientationDelegate;
+ import org.chromium.content_public.browser.ScreenOrientationProvider;
+ import org.chromium.content_public.browser.WebContents;
++import org.chromium.content_public.browser.WebContentsServices;
+ import org.chromium.content_public.common.ContentFeatures;
+ import org.chromium.device.mojom.ScreenOrientationLockType;
+ import org.chromium.ui.base.EventForwarder;
+@@ -75,42 +76,39 @@ public class ScreenOrientationProviderImpl
+      */
+     private final Map<Activity, Pair<Boolean, Integer>> mDelayedRequests = new WeakHashMap<>();
+ 
+-    private static final class PendingRequest implements WindowEventObserver {
++    private static final class PendingRequest {
+         private final ScreenOrientationProviderImpl mProvider;
+-        private final WindowEventObserverManager mWindowEventManager;
++        private final Runnable mRemoveObserver;
+         private final boolean mLockOrUnlock;
+         private final byte mWebScreenOrientation;
+         private boolean mObserverRemoved;
+ 
+         public PendingRequest(
+                 ScreenOrientationProviderImpl provider,
+-                WindowEventObserverManager windowEventManager,
++                WebContents webContents,
+                 boolean lockOrUnlock,
+                 byte webScreenOrientation) {
+             mProvider = provider;
+-            mWindowEventManager = windowEventManager;
+             mLockOrUnlock = lockOrUnlock;
+             mWebScreenOrientation = webScreenOrientation;
+-            mWindowEventManager.addObserver(this);
++            mRemoveObserver =
++                    WebContentsServices.requireInstance()
++                            .addTopLevelWindowObserver(webContents, this::apply);
+         }
+ 
+         public void cancel() {
+             if (mObserverRemoved) return;
+-            mWindowEventManager.removeObserver(this);
++            mRemoveObserver.run();
+             mObserverRemoved = true;
+         }
+ 
+-        @Override
+-        public void onWindowAndroidChanged(@Nullable WindowAndroid newWindowAndroid) {
+-            if (newWindowAndroid == null) return;
+-
++        private void apply(WindowAndroid newWindowAndroid) {
+             if (mLockOrUnlock) {
+                 mProvider.lockOrientation(newWindowAndroid, mWebScreenOrientation);
+             } else {
+                 mProvider.unlockOrientation(newWindowAndroid);
+             }
+-            mWindowEventManager.removeObserver(this);
+-            mObserverRemoved = true;
++            cancel();
+         }
+     }
+ 
+@@ -221,13 +219,11 @@ public class ScreenOrientationProviderImpl
+ 
+     private void addPendingRequest(
+             WebContents webContents, boolean lockOrUnlock, byte webScreenOrientation) {
+-        WindowEventObserverManager windowEventManager =
+-                WindowEventObserverManager.from(webContents);
+         PendingRequest existingRequest = mPendingRequests.get(webContents);
+         if (existingRequest != null) existingRequest.cancel();
+         mPendingRequests.put(
+                 webContents,
+-                new PendingRequest(this, windowEventManager, lockOrUnlock, webScreenOrientation));
++                new PendingRequest(this, webContents, lockOrUnlock, webScreenOrientation));
+     }
+ 
+     @VisibleForTesting
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/BackForwardTransitionAnimationManager.java b/content/public/android/java/src/org/chromium/content_public/browser/BackForwardTransitionAnimationManager.java
+index 3768e7890971826a3e418db210a424c8f9823b33..929c4d784daa2c195d2764a61506169c2fd5e762 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/BackForwardTransitionAnimationManager.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/BackForwardTransitionAnimationManager.java
+@@ -5,7 +5,6 @@
+ package org.chromium.content_public.browser;
+ 
+ import org.chromium.build.annotations.NullMarked;
+-import org.chromium.content.browser.navigation_transitions.BackForwardTransitionAnimationManagerImpl;
+ import org.chromium.content_public.browser.back_forward_transition.AnimationStage;
+ import org.chromium.ui.base.BackGestureEventSwipeEdge;
+ 
+@@ -22,13 +21,14 @@ public interface BackForwardTransitionAnimationManager {
+     /** Whether the requested direction and swipe edge should trigger an animated transition. */
+     static boolean shouldAnimateNavigationTransition(
+             boolean forward, @BackGestureEventSwipeEdge int edge) {
+-        return BackForwardTransitionAnimationManagerImpl.shouldAnimateNavigationTransition(
+-                forward, edge);
++        var services = WebContentsServices.INSTANCE;
++        return services != null && services.shouldAnimateNavigationTransition(forward, edge);
+     }
+ 
+     /** Whether back/forward transitions are supported on this device. */
+     static boolean shouldAnimateBackForwardTransitions() {
+-        return BackForwardTransitionAnimationManagerImpl.shouldAnimateBackForwardTransitions();
++        var services = WebContentsServices.INSTANCE;
++        return services != null && services.shouldAnimateBackForwardTransitions();
+     }
+ 
+     /**
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/BrowserStartupController.java b/content/public/android/java/src/org/chromium/content_public/browser/BrowserStartupController.java
+index a9a03e3c0f5f2213a5f35ce4e06cef89795da656..1f6f4402ea362362eb8abe67f45f8a2060acb5f3 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/BrowserStartupController.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/BrowserStartupController.java
+@@ -4,10 +4,10 @@
+ 
+ package org.chromium.content_public.browser;
+ 
++import org.chromium.base.ResettersForTesting;
+ import org.chromium.base.library_loader.LibraryProcessType;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+-import org.chromium.content.browser.BrowserStartupControllerImpl;
+ 
+ /**
+  * This class controls how C++ browser main loop is started and ensures it happens only once.
+@@ -70,7 +70,20 @@ public interface BrowserStartupController {
+      * @return BrowserStartupController instance.
+      */
+     static BrowserStartupController getInstance() {
+-        return BrowserStartupControllerImpl.getInstance();
++        var override = TestOverride.sController;
++        return override != null ? override : BrowserStartupControllerProvider.getInstance();
++    }
++
++    static void setInstanceForTesting(BrowserStartupController controller) {
++        var previous = TestOverride.sController;
++        TestOverride.sController = controller;
++        ResettersForTesting.register(() -> TestOverride.sController = previous);
++    }
++
++    final class TestOverride {
++        private static @Nullable BrowserStartupController sController;
++
++        private TestOverride() {}
+     }
+ 
+     /**
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/ContactsDialogHost.java b/content/public/android/java/src/org/chromium/content_public/browser/ContactsDialogHost.java
+index 89bdc340ba1fd7873ea25e48c509a73a9b092463..8662dbef172522880ef489fb685068b122cb06ff 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/ContactsDialogHost.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/ContactsDialogHost.java
+@@ -38,8 +38,6 @@ public class ContactsDialogHost implements ContactsPickerListener {
+     private final WebContents mWebContents;
+     private boolean mFlowActive = true;
+ 
+-    private static @Nullable ContactsPermissionProvider sContactsPermissionProvider;
+-
+     /**
+      * Allows setting a {@link ContactsPermissionProvider}.
+      *
+@@ -47,7 +45,7 @@ public class ContactsDialogHost implements ContactsPickerListener {
+      */
+     public static void setPermissionProvider(
+             ContactsPermissionProvider contactsPermissionProvider) {
+-        sContactsPermissionProvider = contactsPermissionProvider;
++        ContactsPicker.setPermissionProvider(contactsPermissionProvider);
+     }
+ 
+     @CalledByNative
+@@ -87,7 +85,8 @@ public class ContactsDialogHost implements ContactsPickerListener {
+             boolean includeIcons,
+             String formattedOrigin) {
+         mFlowActive = true;
+-        if (sContactsPermissionProvider == null) {
++        ContactsPermissionProvider permissionProvider = ContactsPicker.getPermissionProvider();
++        if (permissionProvider == null) {
+             Log.e(TAG, "Permission provider not set");
+             assumeNonNull(mNativeContactsProviderAndroid);
+             ContactsDialogHostJni.get().endWithPermissionDenied(mNativeContactsProviderAndroid);
+@@ -95,7 +94,7 @@ public class ContactsDialogHost implements ContactsPickerListener {
+         } else {
+             ContactsPickerListener listener = this;
+ 
+-            sContactsPermissionProvider.run(
++            permissionProvider.run(
+                     mWebContents,
+                     new ContactsPermissionProvider.Callback() {
+                         @Override
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/ContactsPicker.java b/content/public/android/java/src/org/chromium/content_public/browser/ContactsPicker.java
+index 9bd6a9b0dfaf876a4dd69ca9c30b1019961b02b3..6d452f4d363e6bf8475027092502e5e20bba02ef 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/ContactsPicker.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/ContactsPicker.java
+@@ -19,6 +19,7 @@ public final class ContactsPicker {
+      * supported.
+      */
+     private static @Nullable ContactsPickerDelegate sContactsPickerDelegate;
++    private static @Nullable ContactsPermissionProvider sPermissionProvider;
+ 
+     /**
+      * The object that represents the currently visible contacts picker UI, or null if none is
+@@ -38,6 +39,14 @@ public final class ContactsPicker {
+         sContactsPickerDelegate = delegate;
+     }
+ 
++    public static void setPermissionProvider(ContactsPermissionProvider provider) {
++        sPermissionProvider = provider;
++    }
++
++    static @Nullable ContactsPermissionProvider getPermissionProvider() {
++        return sPermissionProvider;
++    }
++
+     /**
+      * @param webContents The web contents using the contacts API.
+      * @return Whether the contacts picker should be shown.
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/ContentFeatureMap.java b/content/public/android/java/src/org/chromium/content_public/browser/ContentFeatureMap.java
+index cffdff19887302492ed32214da86028422ca72ba..fcb60398cbfd779255946845cbcdbf6fde3f4299 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/ContentFeatureMap.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/ContentFeatureMap.java
+@@ -8,12 +8,17 @@ import org.jni_zero.JNINamespace;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.FeatureMap;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ 
+ /** Java accessor for base::Features listed in content/browser/android/content_feature_map.cc. */
+ @JNINamespace("content::android")
+ @NullMarked
+ public class ContentFeatureMap extends FeatureMap {
++    public interface NativeBindings {
++        long getNativeMap();
++    }
++
+     private static final ContentFeatureMap sInstance = new ContentFeatureMap();
+ 
+     // Do not instantiate this class.
+@@ -31,7 +36,11 @@ public class ContentFeatureMap extends FeatureMap {
+ 
+     @Override
+     protected long getNativeMap() {
+-        return ContentFeatureMapJni.get().getNativeMap();
++        var bindings = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++        if (bindings == null) {
++            throw new IllegalStateException("ContentFeatureMap requires installed local defaults");
++        }
++        return bindings.getNativeMap();
+     }
+ 
+     @NativeMethods
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/GestureListenerManager.java b/content/public/android/java/src/org/chromium/content_public/browser/GestureListenerManager.java
+index fb1c4a85c32bcb41361087ca7226f3ed95985c3b..e1d1008fca3a9aed5df0b8758bf9790a82ad4337 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/GestureListenerManager.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/GestureListenerManager.java
+@@ -7,7 +7,6 @@ package org.chromium.content_public.browser;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.cc.mojom.RootScrollOffsetUpdateFrequency;
+-import org.chromium.content.browser.GestureListenerManagerImpl;
+ 
+ /**
+  * Manages the {@link GestureStateListener} instances observing various gesture event notifications
+@@ -22,7 +21,8 @@ public interface GestureListenerManager {
+      * @param webContents {@link WebContents} object.
+      */
+     static @Nullable GestureListenerManager fromWebContents(WebContents webContents) {
+-        return GestureListenerManagerImpl.fromWebContents(webContents);
++        var services = WebContentsServices.INSTANCE;
++        return services != null ? services.getGestureListenerManager(webContents) : null;
+     }
+ 
+     /**
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/HostZoomMap.java b/content/public/android/java/src/org/chromium/content_public/browser/HostZoomMap.java
+index 85fcc67b1043b19c3e2f57d72f0a95709f9df301..31b80b34c84af5bfb295ea2054d74c37e8c59355 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/HostZoomMap.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/HostZoomMap.java
+@@ -5,14 +5,39 @@
+ package org.chromium.content_public.browser;
+ 
+ import org.chromium.base.Callback;
++import org.chromium.base.MathUtils;
++import org.chromium.base.ResettersForTesting;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+-import org.chromium.content.browser.HostZoomMapImpl;
++import org.chromium.build.annotations.Nullable;
+ 
+ import java.util.Map;
+ 
+ /** Implementations of various static methods related to page zoom. */
+ @NullMarked
+ public class HostZoomMap {
++    public interface Backend {
++        void setZoomLevel(WebContents contents, double level, double adjustedLevel);
++
++        double getZoomLevel(WebContents contents);
++
++        Map<String, Double> getAllHostZoomLevels(BrowserContextHandle context);
++
++        void setZoomLevelForHost(BrowserContextHandle context, String host, double level);
++
++        void setDefaultZoomLevel(BrowserContextHandle context, double level);
++
++        double getDefaultZoomLevel(BrowserContextHandle context);
++
++        long addZoomLevelObserver(BrowserContextHandle context, Callback<SiteZoomInfo> callback);
++
++        void removeZoomLevelObserver(BrowserContextHandle context, long subscriptionKey);
++    }
++
++    private static final class BackendHolder {
++        private static final @Nullable Backend INSTANCE = ServiceLoaderUtil.maybeCreate(Backend.class);
++    }
++
+     // Preset zoom factors that the +/- buttons can "snap" the zoom level to if user chooses to
+     // not use the slider. These zoom factors correspond to the zoom levels that are used on
+     // desktop, i.e. {0.50, 0.67, ... 3.00}, excluding the smallest/largest two, since they are
+@@ -45,6 +70,8 @@ public class HostZoomMap {
+     // XL, then Page Zoom will behave as if it is at 130% while displaying 100% to the user.
+     // TODO(crbug.com/461528057): Combine with above and move any existing logic into //chrome.
+     private static float sSystemFontScale = 1.0f;
++    private static boolean sShouldAdjustForOSLevelForTesting;
++    private static @Nullable Backend sBackendForTesting;
+ 
+     // Private constructor to prevent unwanted construction.
+     private HostZoomMap() {}
+@@ -65,11 +92,21 @@ public class HostZoomMap {
+         // settings with font set to XL, then really that choice is 195%. If the user then switches
+         // to default |fontScale|, we would still want the value to be 150% shown to the user, and
+         // not the 195%. The same logic applies for the platform scaling.
+-        HostZoomMapImpl.setZoomLevel(
+-                webContents,
+-                newZoomLevel,
+-                HostZoomMapImpl.adjustZoomLevel(
+-                        newZoomLevel, sSystemFontScale, sTransparentZoomAdjustment));
++        getBackend().setZoomLevel(webContents, newZoomLevel, getAdjustedZoomLevel(newZoomLevel));
++    }
++
++    public static double getAdjustedZoomLevel(double level) {
++        return adjustZoomLevel(level, sSystemFontScale, sTransparentZoomAdjustment);
++    }
++
++    private static double adjustZoomLevel(double level, float systemFontScale, float platformScale) {
++        float effectiveFontScale = shouldAdjustForOSLevel() ? systemFontScale : 1.0f;
++        float effectivePlatformScale =
++                ContentFeatureList.sAndroidDesktopZoomScaling.isEnabled() ? platformScale : 1.0f;
++        float scale = effectiveFontScale * effectivePlatformScale;
++        if (MathUtils.areFloatsEqual(scale, 1.0f)) return level;
++        double adjusted = scale * Math.pow(TEXT_SIZE_MULTIPLIER_RATIO, level);
++        return Math.log10(adjusted) / Math.log10(TEXT_SIZE_MULTIPLIER_RATIO);
+     }
+ 
+     /** Get the current zoom adjustment. */
+@@ -111,8 +148,8 @@ public class HostZoomMap {
+         // system level setting. Here we need to do the reverse operation of the above, effectively
+         // divide rather than multiply, so we will pass the reciprocal of |sSystemFontScale| and
+         // the |sPlatformScale| as the adjustments.
+-        return HostZoomMapImpl.adjustZoomLevel(
+-                HostZoomMapImpl.getZoomLevel(webContents),
++        return adjustZoomLevel(
++                getBackend().getZoomLevel(webContents),
+                 (1.0f / sSystemFontScale),
+                 (1.0f / sTransparentZoomAdjustment));
+     }
+@@ -125,7 +162,10 @@ public class HostZoomMap {
+      */
+     public static Map<String, Double> getAllHostZoomLevels(
+             BrowserContextHandle browserContextHandle) {
+-        return HostZoomMapImpl.getAllHostZoomLevels(browserContextHandle);
++        var preferences = getHostZoomPreferences(browserContextHandle);
++        return preferences == null
++                ? getBackend().getAllHostZoomLevels(browserContextHandle)
++                : preferences.getAllHostZoomLevels();
+     }
+ 
+     /**
+@@ -136,7 +176,12 @@ public class HostZoomMap {
+      */
+     public static void setZoomLevelForHost(
+             BrowserContextHandle browserContextHandle, String host, double level) {
+-        HostZoomMapImpl.setZoomLevelForHost(browserContextHandle, host, level);
++        var preferences = getHostZoomPreferences(browserContextHandle);
++        if (preferences == null) {
++            getBackend().setZoomLevelForHost(browserContextHandle, host, level);
++        } else {
++            preferences.setZoomLevelForHost(host, level);
++        }
+     }
+ 
+     /**
+@@ -146,7 +191,12 @@ public class HostZoomMap {
+      */
+     public static void setDefaultZoomLevel(
+             BrowserContextHandle context, double newDefaultZoomLevel) {
+-        HostZoomMapImpl.setDefaultZoomLevel(context, newDefaultZoomLevel);
++        var preferences = getHostZoomPreferences(context);
++        if (preferences == null) {
++            getBackend().setDefaultZoomLevel(context, newDefaultZoomLevel);
++        } else {
++            preferences.setDefaultZoomLevel(newDefaultZoomLevel);
++        }
+     }
+ 
+     /**
+@@ -155,7 +205,7 @@ public class HostZoomMap {
+      * @return bool True if zoom should be adjusted.
+      */
+     public static boolean shouldAdjustForOSLevel() {
+-        return HostZoomMapImpl.shouldAdjustForOSLevel();
++        return sShouldAdjustForOSLevelForTesting;
+     }
+ 
+     /**
+@@ -164,15 +214,28 @@ public class HostZoomMap {
+      * @return double       default zoom level.
+      */
+     public static double getDefaultZoomLevel(BrowserContextHandle context) {
+-        return HostZoomMapImpl.getDefaultZoomLevel(context);
++        var preferences = getHostZoomPreferences(context);
++        return preferences == null
++                ? getBackend().getDefaultZoomLevel(context)
++                : preferences.getDefaultZoomLevel();
+     }
+ 
+     public static void setSystemFontScaleForTesting(float systemFontScale) {
+-        HostZoomMapImpl.setSystemFontScaleForTesting(systemFontScale);
++        float oldValue = sSystemFontScale;
++        setSystemFontScale(systemFontScale);
++        ResettersForTesting.register(() -> setSystemFontScale(oldValue));
+     }
+ 
+     public static void setShouldAdjustForOSLevelForTesting(boolean shouldAdjustForOSLevel) {
+-        HostZoomMapImpl.setShouldAdjustForOSLevelForTesting(shouldAdjustForOSLevel);
++        boolean oldValue = sShouldAdjustForOSLevelForTesting;
++        sShouldAdjustForOSLevelForTesting = shouldAdjustForOSLevel;
++        ResettersForTesting.register(() -> sShouldAdjustForOSLevelForTesting = oldValue);
++    }
++
++    public static void setBackendForTesting(Backend backend) {
++        var previous = sBackendForTesting;
++        sBackendForTesting = backend;
++        ResettersForTesting.register(() -> sBackendForTesting = previous);
+     }
+ 
+     /**
+@@ -187,7 +250,10 @@ public class HostZoomMap {
+      */
+     public static long addZoomLevelObserver(
+             BrowserContextHandle browserContextHandle, Callback<SiteZoomInfo> callback) {
+-        return HostZoomMapImpl.addZoomLevelObserver(browserContextHandle, callback);
++        var preferences = getHostZoomPreferences(browserContextHandle);
++        return preferences == null
++                ? getBackend().addZoomLevelObserver(browserContextHandle, callback)
++                : preferences.addZoomLevelObserver(callback);
+     }
+ 
+     /**
+@@ -198,6 +264,27 @@ public class HostZoomMap {
+      */
+     public static void removeZoomLevelObserver(
+             BrowserContextHandle browserContextHandle, long subscriptionKey) {
+-        HostZoomMapImpl.removeZoomLevelObserver(browserContextHandle, subscriptionKey);
++        var preferences = getHostZoomPreferences(browserContextHandle);
++        if (preferences == null) {
++            getBackend().removeZoomLevelObserver(browserContextHandle, subscriptionKey);
++        } else {
++            preferences.removeZoomLevelObserver(subscriptionKey);
++        }
++    }
++
++    private static Backend getBackend() {
++        var testBackend = sBackendForTesting;
++        if (testBackend != null) return testBackend;
++        var backend = BackendHolder.INSTANCE;
++        if (backend == null) {
++            throw new UnsupportedOperationException("This browser has no Chromium zoom backend");
++        }
++        return backend;
++    }
++
++    private static @Nullable HostZoomPreferences getHostZoomPreferences(BrowserContextHandle context) {
++        return context instanceof HostZoomPreferences.Provider provider
++                ? provider.getHostZoomPreferences()
++                : null;
+     }
+ }
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/ImeAdapter.java b/content/public/android/java/src/org/chromium/content_public/browser/ImeAdapter.java
+index e185bec20d32c4c004eb83d69b8f6f1c1be8c190..f2d151971e834f89b009a39aba42b697cf13bcae 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/ImeAdapter.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/ImeAdapter.java
+@@ -14,7 +14,7 @@ import androidx.annotation.VisibleForTesting;
+ 
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+-import org.chromium.content.browser.input.ImeAdapterImpl;
++import org.chromium.content.browser.input.InputMethodManagerWrapperImpl;
+ import org.chromium.ui.base.WindowAndroid;
+ 
+ /** Adapts and plumbs android IME service onto the chrome text input API. */
+@@ -29,7 +29,8 @@ public interface ImeAdapter {
+      *     available.
+      */
+     static @Nullable ImeAdapter fromWebContents(WebContents webContents) {
+-        return ImeAdapterImpl.fromWebContents(webContents);
++        var services = WebContentsServices.INSTANCE;
++        return services != null ? services.getImeAdapter(webContents) : null;
+     }
+ 
+     /**
+@@ -40,8 +41,7 @@ public interface ImeAdapter {
+             Context context,
+             WindowAndroid windowAndroid,
+             InputMethodManagerWrapper.@Nullable Delegate delegate) {
+-        return ImeAdapterImpl.createDefaultInputMethodManagerWrapper(
+-                context, windowAndroid, delegate);
++        return new InputMethodManagerWrapperImpl(context, windowAndroid, delegate);
+     }
+ 
+     /**
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/JavascriptInjector.java b/content/public/android/java/src/org/chromium/content_public/browser/JavascriptInjector.java
+index 6dea0ed13c0eb3374f1a8d8b1c98c22388d24423..b59bbec36ebd90c22659c7cea489a3008d8f7f8b 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/JavascriptInjector.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/JavascriptInjector.java
+@@ -7,7 +7,6 @@ package org.chromium.content_public.browser;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.origin_matcher.OriginMatcher;
+-import org.chromium.content.browser.JavascriptInjectorImpl;
+ 
+ import java.lang.annotation.Annotation;
+ import java.util.List;
+@@ -25,7 +24,8 @@ public interface JavascriptInjector {
+      *     present.
+      */
+     static @Nullable JavascriptInjector fromWebContents(WebContents webContents) {
+-        return JavascriptInjectorImpl.fromWebContents(webContents);
++        var services = WebContentsServices.INSTANCE;
++        return services == null ? null : services.getJavascriptInjector(webContents);
+     }
+ 
+     /**
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/LoadUrlParams.java b/content/public/android/java/src/org/chromium/content_public/browser/LoadUrlParams.java
+index 17003e60f776c755475b76ca2177f3bb708ab4a7..8a1813e0ebd5a26868af47e31d929629e62a3b49 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/LoadUrlParams.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/LoadUrlParams.java
+@@ -6,14 +6,12 @@ package org.chromium.content_public.browser;
+ 
+ import androidx.annotation.VisibleForTesting;
+ 
+-import org.jni_zero.JNINamespace;
+-import org.jni_zero.NativeMethods;
+-
+ import org.chromium.base.UserDataHost;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.content_public.browser.navigation_controller.LoadURLType;
+ import org.chromium.content_public.browser.navigation_controller.UserAgentOverrideOption;
++import org.chromium.content_public.common.ContentUrlConstants;
+ import org.chromium.content_public.common.Referrer;
+ import org.chromium.content_public.common.ResourceRequestBody;
+ import org.chromium.ui.base.PageTransition;
+@@ -29,7 +27,6 @@ import java.util.function.LongSupplier;
+  * Holds parameters for NavigationController.LoadUrl. Parameters should match counterparts in
+  * NavigationController::LoadURLParams, including default values.
+  */
+-@JNINamespace("content")
+ @NullMarked
+ public class LoadUrlParams {
+     // Fields with counterparts in NavigationController::LoadURLParams.
+@@ -268,6 +265,10 @@ public class LoadUrlParams {
+      * @param url The URL to be loaded.
+      */
+     public static LoadUrlParams createOpaqueRendererInitiatedParams(GURL url) {
++        return createOpaqueRendererInitiatedParams(url.getSpec());
++    }
++
++    public static LoadUrlParams createOpaqueRendererInitiatedParams(String url) {
+         LoadUrlParams params = new LoadUrlParams(url);
+         params.setIsRendererInitiated(true);
+         params.setInitiatorOrigin(Origin.createOpaqueOrigin());
+@@ -358,6 +359,10 @@ public class LoadUrlParams {
+         return mNavigationHandleUserDataHost;
+     }
+ 
++    public boolean hasNavigationHandleUserData() {
++        return mNavigationHandleUserDataHost != null;
++    }
++
+     /**
+      * Returns the user data to be added to the navigation handle. Clears out the existing user data
+      * host on each call.  May return null if there is no data. This is not part of the content API.
+@@ -651,7 +656,7 @@ public class LoadUrlParams {
+         if (mBaseUrlForDataUrl == null && mLoadUrlType == LoadURLType.DATA) {
+             return true;
+         }
+-        return LoadUrlParamsJni.get().isDataScheme(mBaseUrlForDataUrl);
++        return ContentUrlConstants.DATA_SCHEME.equals(new GURL(mBaseUrlForDataUrl).getScheme());
+     }
+ 
+     /** Set the {@link NavigationUIData}. */
+@@ -709,13 +714,4 @@ public class LoadUrlParams {
+     public void setInternalScrollToTextFragment(@Nullable String internalScrollToTextFragment) {
+         mInternalScrollToTextFragment = internalScrollToTextFragment;
+     }
+-
+-    @NativeMethods
+-    interface Natives {
+-        /**
+-         * Parses |url| as a GURL on the native side, and
+-         * returns true if it's scheme is data:.
+-         */
+-        boolean isDataScheme(@Nullable String url);
+-    }
+ }
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/MediaSession.java b/content/public/android/java/src/org/chromium/content_public/browser/MediaSession.java
+index 83c55a267db46dab49e784c026e0128f98c00577..d6968b501851282e91faf5b612c58df881a3fe21 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/MediaSession.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/MediaSession.java
+@@ -10,10 +10,11 @@ import org.chromium.base.Callback;
+ import org.chromium.base.ObserverList;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+-import org.chromium.content.browser.MediaSessionImpl;
+ import org.chromium.media_session.mojom.MediaSession.SuspendType;
+ import org.chromium.services.media_session.MediaImage;
+ 
++import java.util.Objects;
++
+ /** The MediaSession Java wrapper to allow communicating with the native MediaSession object. */
+ @NullMarked
+ public abstract class MediaSession {
+@@ -21,9 +22,7 @@ public abstract class MediaSession {
+      * @return The MediaSession associated with |contents|.
+      */
+     public static MediaSession fromWebContents(WebContents contents) {
+-        // TODO(zqzhang): directly call WebContentsImpl.getMediaSession() when WebContentsImpl
+-        // package restriction is removed.
+-        return MediaSessionImpl.fromWebContents(contents);
++        return Objects.requireNonNull(WebContentsServices.INSTANCE).getMediaSession(contents);
+     }
+ 
+     /**
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/MessagePort.java b/content/public/android/java/src/org/chromium/content_public/browser/MessagePort.java
+index 8e08fe8fd51ad9c381510b828179e20d65702547..32b85e5f6d2e61efcaf7dd7020bfe6454a2fa2b6 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/MessagePort.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/MessagePort.java
+@@ -9,7 +9,6 @@ import android.os.Handler;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.build.annotations.UsedByReflection;
+-import org.chromium.content.browser.AppWebMessagePort;
+ 
+ /** Interface for message ports that handle postMessage requests. */
+ @UsedByReflection("")
+@@ -41,7 +40,7 @@ public interface MessagePort {
+      * @return An array of a pair of {@link MessagePort} instances.
+      */
+     static MessagePort[] createPair() {
+-        return AppWebMessagePort.createPair();
++        return WebContentsServices.requireInstance().createMessagePortPair();
+     }
+ 
+     /** Close the port for use. */
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/RenderCoordinates.java b/content/public/android/java/src/org/chromium/content_public/browser/RenderCoordinates.java
+index 2bf3a5312074c43a20e421b3ca2cd719edde2144..d07acad0683d011baecdd074469c14be3a7c9d92 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/RenderCoordinates.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/RenderCoordinates.java
+@@ -5,14 +5,13 @@
+ package org.chromium.content_public.browser;
+ 
+ import org.chromium.build.annotations.NullMarked;
+-import org.chromium.content.browser.RenderCoordinatesImpl;
+ 
+ /** Provides dimension/coordinate information of the view rendered by content layer. */
+ @NullMarked
+ public interface RenderCoordinates {
+     /** Returns the {@link RenderCoordinates} associated with the given {@link WebContents}. */
+     static RenderCoordinates fromWebContents(WebContents webContents) {
+-        return RenderCoordinatesImpl.fromWebContents(webContents);
++        return WebContentsServices.requireInstance().getRenderCoordinates(webContents);
+     }
+ 
+     /** Returns the horizontal scroll offset in physical pixels (approx, integer). */
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/SelectionClient.java b/content/public/android/java/src/org/chromium/content_public/browser/SelectionClient.java
+index 62f2701046e1d80c7bd620d6a80b8f6d69a251d8..f4b573f6fc9217b4f5d390f2d252a5b90d7d4152 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/SelectionClient.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/SelectionClient.java
+@@ -11,7 +11,6 @@ import android.view.textclassifier.TextSelection;
+ 
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+-import org.chromium.content.browser.selection.SmartSelectionClient;
+ import org.chromium.ui.touch_selection.SelectionEventType;
+ 
+ import java.util.List;
+@@ -148,9 +147,7 @@ public interface SelectionClient {
+ 
+     /** Creates a {@link SelectionClient} instance. */
+     static @Nullable SelectionClient createSmartSelectionClient(WebContents webContents) {
+-        SelectionPopupController selectionPopupController =
+-                SelectionPopupController.fromWebContents(webContents);
+-        SelectionClient.ResultCallback callback = selectionPopupController.getResultCallback();
+-        return SmartSelectionClient.fromWebContents(callback, webContents);
++        var services = WebContentsServices.INSTANCE;
++        return services != null ? services.createSmartSelectionClient(webContents) : null;
+     }
+ }
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java b/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java
+index 2e50e001aa0495d31c6c20d6e83d39dfeae8c8ee..be4801b8c95bcf20de73a124fa1d43ba43becea7 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java
+@@ -12,7 +12,6 @@ import org.chromium.base.supplier.NonNullObservableSupplier;
+ import org.chromium.base.supplier.ObservableSuppliers;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+-import org.chromium.content.browser.selection.SelectionPopupControllerImpl;
+ import org.chromium.content_public.browser.selection.SelectionActionMenuDelegate;
+ import org.chromium.content_public.browser.selection.SelectionDropdownMenuDelegate;
+ import org.chromium.ui.base.WindowAndroid;
+@@ -36,9 +35,7 @@ public interface SelectionPopupController {
+      * @return {@link SelectionPopupController} object used for the give WebContents.
+      */
+     static SelectionPopupController fromWebContents(WebContents webContents) {
+-        var ret = SelectionPopupControllerImpl.fromWebContents(webContents);
+-        assert ret != null;
+-        return ret;
++        return WebContentsServices.requireInstance().getSelectionPopupController(webContents);
+     }
+ 
+     /**
+@@ -47,7 +44,8 @@ public interface SelectionPopupController {
+      *         {@code null} if not available.
+      */
+     static @Nullable SelectionPopupController fromWebContentsNoCreate(WebContents webContents) {
+-        return SelectionPopupControllerImpl.fromWebContentsNoCreate(webContents);
++        var services = WebContentsServices.INSTANCE;
++        return services != null ? services.getSelectionPopupControllerNoCreate(webContents) : null;
+     }
+ 
+     /**
+@@ -56,17 +54,20 @@ public interface SelectionPopupController {
+      * #setUseWindowReadbackView}.
+      */
+     static void setShouldGetReadbackViewFromWindowAndroid() {
+-        SelectionPopupControllerImpl.setShouldGetReadbackViewFromWindowAndroid();
++        var services = WebContentsServices.INSTANCE;
++        if (services != null) services.setShouldGetReadbackViewFromWindowAndroid();
+     }
+ 
+     /** Set allow using magnifer built using surface control instead of the system-proivded one. */
+     static void setAllowSurfaceControlMagnifier() {
+-        SelectionPopupControllerImpl.setAllowSurfaceControlMagnifier();
++        var services = WebContentsServices.INSTANCE;
++        if (services != null) services.setAllowSurfaceControlMagnifier();
+     }
+ 
+     /** Check if need to disable SurfaceControl during selection. */
+     static boolean needsSurfaceViewDuringSelection() {
+-        return !SelectionPopupControllerImpl.isMagnifierWithSurfaceControlSupported();
++        var services = WebContentsServices.INSTANCE;
++        return services != null && services.needsSurfaceViewDuringSelection();
+     }
+ 
+     /**
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/TracingControllerAndroid.java b/content/public/android/java/src/org/chromium/content_public/browser/TracingControllerAndroid.java
+index 1bae09bf5c1b575bbe5cfb52d3937e1618900fba..d2168aa21fb0880d7e354145570c2ee2c1285f3f 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/TracingControllerAndroid.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/TracingControllerAndroid.java
+@@ -28,6 +28,22 @@ public interface TracingControllerAndroid {
+         return new TracingControllerAndroidImpl(context);
+     }
+ 
++    default boolean supportsProtobuf() {
++        return true;
++    }
++
++    default boolean supportsTraceBufferUsage() {
++        return true;
++    }
++
++    default boolean supportsTracingMode(String mode) {
++        return true;
++    }
++
++    default boolean wasTraceSuccessful() {
++        return true;
++    }
++
+     /**
+      * @return true if a trace is being recorded.
+      */
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/ViewEventSink.java b/content/public/android/java/src/org/chromium/content_public/browser/ViewEventSink.java
+index f0ea7f7bf71b5464f48290a448d9a0038bb03c03..45dd7b0b0d503b011a6b8c67db5a72a30dcefc4c 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/ViewEventSink.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/ViewEventSink.java
+@@ -9,7 +9,6 @@ import android.view.KeyEvent;
+ import android.view.MotionEvent;
+ 
+ import org.chromium.build.annotations.NullMarked;
+-import org.chromium.content.browser.ViewEventSinkImpl;
+ 
+ /** Interface for updating content with view events. */
+ @NullMarked
+@@ -48,7 +47,7 @@ public interface ViewEventSink {
+      * @return {@link ViewEventSink} instance for a given {@link WebContents}.
+      */
+     static ViewEventSink from(WebContents webContents) {
+-        return ViewEventSinkImpl.from(webContents);
++        return WebContentsServices.requireInstance().getViewEventSink(webContents);
+     }
+ 
+     /**
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/WebContents.java b/content/public/android/java/src/org/chromium/content_public/browser/WebContents.java
+index c73431930189f3f5fac4b330b9d63b29c10a59a1..55faa7ed034c7e1c24037ff1b46177ecf3a2fc69 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/WebContents.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/WebContents.java
+@@ -44,7 +44,7 @@ import org.chromium.url.GURL;
+  * bundle.get("WEBCONTENTSKEY");
+  */
+ @NullMarked
+-public interface WebContents extends Parcelable {
++public interface WebContents extends Parcelable, WebContentsHandle {
+     /**
+      * Interface used to transfer the internal objects (but callers should own) from WebContents.
+      */
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/WebContentsAccessibility.java b/content/public/android/java/src/org/chromium/content_public/browser/WebContentsAccessibility.java
+index 3a9bacd16e0883d2d8178c0792b01efc76037fff..68c92c9a5482475e084ccb188183cfabb4d32327 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/WebContentsAccessibility.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/WebContentsAccessibility.java
+@@ -11,7 +11,6 @@ import android.view.accessibility.AccessibilityNodeProvider;
+ 
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+-import org.chromium.content.browser.accessibility.WebContentsAccessibilityImpl;
+ 
+ /**
+  * Interface providing native accessibility for a {@link WebContents}. Actual native
+@@ -26,7 +25,8 @@ public interface WebContentsAccessibility {
+      *         {@code null} if not available.
+      */
+     static @Nullable WebContentsAccessibility fromWebContents(WebContents webContents) {
+-        return WebContentsAccessibilityImpl.fromWebContents(webContents);
++        var services = WebContentsServices.INSTANCE;
++        return services != null ? services.getAccessibility(webContents) : null;
+     }
+ 
+     /**
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/WebContentsStatics.java b/content/public/android/java/src/org/chromium/content_public/browser/WebContentsStatics.java
+index 7573c385113b85fe44be6e25bfcf59d0ed979543..bd9154c2acf9a99606589a42ebe3960079554b31 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/WebContentsStatics.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/WebContentsStatics.java
+@@ -7,8 +7,6 @@ package org.chromium.content_public.browser;
+ import org.chromium.base.ResettersForTesting;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+-import org.chromium.content.browser.framehost.RenderFrameHostDelegate;
+-import org.chromium.content.browser.framehost.RenderFrameHostImpl;
+ 
+ import java.util.Optional;
+ 
+@@ -24,11 +22,8 @@ public class WebContentsStatics {
+         if (sWebContentsForTesting != null) {
+             return sWebContentsForTesting.orElse(null);
+         }
+-        RenderFrameHostDelegate delegate = ((RenderFrameHostImpl) rfh).getRenderFrameHostDelegate();
+-        if (delegate == null || !(delegate instanceof WebContents)) {
+-            return null;
+-        }
+-        return (WebContents) delegate;
++        var services = WebContentsServices.INSTANCE;
++        return services != null ? services.getWebContents(rfh) : null;
+     }
+ 
+     public static void setWebContentsForTesting(WebContents webContents) {
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/media/capture/ScreenCapture.java b/content/public/android/java/src/org/chromium/content_public/browser/media/capture/ScreenCapture.java
+index ac3fca7ba76dbd87d69d01995b46e101150bd60e..33c474f95b865e1af911cfc1e4de0441ae574d82 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/media/capture/ScreenCapture.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/media/capture/ScreenCapture.java
+@@ -34,6 +34,7 @@ import org.jni_zero.JniType;
+ import org.jni_zero.JniTypeToken;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+@@ -52,6 +53,16 @@ import java.util.concurrent.atomic.AtomicReference;
+ @NullMarked
+ @JNINamespace("content")
+ public class ScreenCapture implements ImageHandler.Delegate {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     private static final String TAG = "ScreenCapture";
+ 
+     private static class PickState {
+@@ -430,7 +441,7 @@ public class ScreenCapture implements ImageHandler.Delegate {
+             final var nativePtr = mNativeDesktopCapturerAndroid;
+             if (nativePtr == null) return;
+             mMediaProjection = null;
+-            ScreenCaptureJni.get().onStop(nativePtr);
++            nativeBindings().onStop(nativePtr);
+         }
+     }
+ 
+@@ -500,7 +511,7 @@ public class ScreenCapture implements ImageHandler.Delegate {
+         // to an older Surface from `ImageReader` it can.
+         closeImageHandlersBefore(imageHandler);
+ 
+-        ScreenCaptureJni.get()
++        nativeBindings()
+                 .onRgbaFrameAvailable(
+                         nativePtr,
+                         releaseCb,
+@@ -530,7 +541,7 @@ public class ScreenCapture implements ImageHandler.Delegate {
+         // to an older Surface from `ImageReader` it can.
+         closeImageHandlersBefore(imageHandler);
+ 
+-        ScreenCaptureJni.get()
++        nativeBindings()
+                 .onI420FrameAvailable(
+                         nativePtr,
+                         releaseCb,
+diff --git a/content/public/android/java/src/org/chromium/content_public/common/ResourceRequestBody.java b/content/public/android/java/src/org/chromium/content_public/common/ResourceRequestBody.java
+index 6b817e81911b73f6733b6504e98019e62c9dc612..35a0b970ab6d6fbeb9f6486afc98482306fdeb42 100644
+--- a/content/public/android/java/src/org/chromium/content_public/common/ResourceRequestBody.java
++++ b/content/public/android/java/src/org/chromium/content_public/common/ResourceRequestBody.java
+@@ -10,29 +10,44 @@ import org.jni_zero.CalledByNative;
+ import org.jni_zero.JNINamespace;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ResettersForTesting;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
++
++import java.util.Objects;
+ 
+ /** Wrapper around the native content::ResourceRequestBody. */
+ @JNINamespace("content")
+ @NullMarked
+ public final class ResourceRequestBody {
++    public interface NativeBindings {
++        Natives get();
++    }
++
++    private static final @Nullable NativeBindings sNativeBindings =
++            ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++    private static @Nullable Natives sNativesForTesting;
++
+     /**
+      * Result of EncodeResourceRequestBody call from page_state_serialization.h.
+      *
+-     * Note that this is *not* the content of HTTP body (i.e. format of the
+-     * value of mSerializedFormOfNativeResourceRequestBody is opaque and
+-     * different from the value passed as an argument of
+-     * ResourceRequestBody.createFromBytes method below).
++     * <p>Note that this is *not* the content of HTTP body (i.e. format of the value of
++     * mSerializedFormOfNativeResourceRequestBody is opaque and different from the value passed as
++     * an argument of ResourceRequestBody.createFromBytes method below).
+      */
+-    private final byte[] mEncodedNativeForm;
++    private byte @Nullable [] mEncodedNativeForm;
++
++    private final byte @Nullable [] mHttpBody;
+ 
+     // ResourceRequestBody Java objects can only be constructed by
+     // - ResourceRequestBody::createFromBytes(byte[])
+     //   (public - callable from other Java code)
+     // - ResourceRequestBody::createFromEncodedNativeForm(byte[])
+     //   (private - called only from native code)
+-    private ResourceRequestBody(byte[] encodedNativeForm) {
++    private ResourceRequestBody(byte @Nullable [] encodedNativeForm, byte @Nullable [] httpBody) {
+         mEncodedNativeForm = encodedNativeForm;
++        mHttpBody = httpBody;
+     }
+ 
+     /**
+@@ -42,29 +57,40 @@ public final class ResourceRequestBody {
+      */
+     @CalledByNative
+     private static ResourceRequestBody createFromEncodedNativeForm(byte[] encodedNativeForm) {
+-        return new ResourceRequestBody(encodedNativeForm);
++        return new ResourceRequestBody(encodedNativeForm, null);
+     }
+ 
+     @VisibleForTesting
+     @CalledByNative
+-    public byte[] getEncodedNativeForm() {
+-        return mEncodedNativeForm;
++    public synchronized byte[] getEncodedNativeForm() {
++        byte[] encoded = mEncodedNativeForm;
++        if (encoded == null) {
++            assert mHttpBody != null;
++            var natives = sNativesForTesting;
++            if (natives == null) natives = Objects.requireNonNull(sNativeBindings).get();
++            encoded = natives.createResourceRequestBodyFromBytes(mHttpBody);
++            mEncodedNativeForm = encoded;
++        }
++        return encoded;
++    }
++
++    public byte @Nullable [] copyHttpBody() {
++        return mHttpBody == null ? null : mHttpBody.clone();
+     }
+ 
+     /**
+-     * Creates an instance representing HTTP body where the payload
+-     * is a copy of the specified byte array.
++     * Creates an instance representing HTTP body where the payload is a copy of the specified byte
++     * array.
+      *
+      * @param body the HTTP body
+      */
+     public static ResourceRequestBody createFromBytes(byte[] httpBody) {
+-        byte[] encodedNativeForm =
+-                ResourceRequestBodyJni.get().createResourceRequestBodyFromBytes(httpBody);
+-        return createFromEncodedNativeForm(encodedNativeForm);
++        return new ResourceRequestBody(null, httpBody.clone());
+     }
+ 
+     public static void setNativesForTesting(Natives natives) {
+-        ResourceRequestBodyJni.setInstanceForTesting(natives);
++        sNativesForTesting = natives;
++        ResettersForTesting.register(() -> sNativesForTesting = null);
+     }
+ 
+     @VisibleForTesting(otherwise = VisibleForTesting.PACKAGE_PRIVATE)

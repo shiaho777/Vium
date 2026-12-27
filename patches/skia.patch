@@ -1,0 +1,61 @@
+diff --git a/skia/ext/draw_gainmap_image.cc b/skia/ext/draw_gainmap_image.cc
+index 152769affe7f29e02f970562bbc5e47061930cbf..911cb478f370dd8212edaeffecf6eaff08e1bf44 100644
+--- a/skia/ext/draw_gainmap_image.cc
++++ b/skia/ext/draw_gainmap_image.cc
+@@ -107,12 +107,17 @@ void DrawGainmapImageRect(SkCanvas* canvas,
+   const std::vector<SkRect> source_rects = {base_rect, gain_rect};
+   const std::vector<sk_sp<SkImage>> source_images = {base_image, gain_image};
+   int max_texture_size = 0;
++#if defined(SK_GANESH)
+   if (context) {
+     max_texture_size = context->maxTextureSize();
+-  } else if (recorder) {
++  }
++#endif
++#if defined(SK_GRAPHITE)
++  if (!context && recorder) {
+     // TODO(b/279234024): Retrieve correct max texture size for graphite.
+     max_texture_size = 8192;
+   }
++#endif
+   skia::Tiling tiling(dest_rect_clipped, source_rects, source_images,
+                       max_texture_size);
+ 
+diff --git a/skia/features.gni b/skia/features.gni
+index dfbebab88013e2643c2ce92c6461d4fa3d549d74..33f3b9845c744e38f8253089ee733225692ba13e 100644
+--- a/skia/features.gni
++++ b/skia/features.gni
+@@ -2,6 +2,7 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//build/config/android/vium.gni")
+ import("//build/config/features.gni")
+ import("//printing/buildflags/buildflags.gni")
+ 
+@@ -9,19 +10,20 @@ declare_args() {
+   # Enable Skia Graphite Dawn backend. Enabled on platforms where the team has
+   # verified that at least basic rendering to the screen is working.
+   skia_use_dawn =
+-      is_mac || is_win ||
+-      (is_android && target_cpu != "x86" && target_cpu != "x64") ||
+-      (is_ios && use_blink) || (is_linux && !is_castos) || is_desktop_android
++      !(is_android && vium_webview_apk) &&
++      (is_mac || is_win ||
++       (is_android && target_cpu != "x86" && target_cpu != "x64") ||
++       (is_ios && use_blink) || (is_linux && !is_castos) || is_desktop_android)
+ 
+   # Enable experimental Graphite Vulkan backend.
+   skia_use_graphite_vulkan =
+-      is_android && target_cpu != "x86" && target_cpu != "x64"
++      is_android && !vium_webview_apk && target_cpu != "x86" && target_cpu != "x64"
+ }
+ 
+ # Skia only needs to support GPU rasterization if we use the full Chromium
+ # rendering stack i.e. |use_blink| is true.
+ # TODO(crbug.com/40902173): Split out into separate enable_skia_ganesh flag.
+-skia_support_gpu = use_blink
++skia_support_gpu = use_blink && !(is_android && vium_webview_apk)
+ 
+ # Skia Ganesh GL backend is always enabled on all platforms - applies only when
+ # GPU rasterization is enabled.

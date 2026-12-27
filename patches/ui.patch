@@ -1,0 +1,2005 @@
+diff --git a/ui/android/BUILD.gn b/ui/android/BUILD.gn
+index a8eb297212f02fad8b10a0d6a4235360e4b417e0..a87cf2cd4552f85e65932a8865216ef6d4c44a20 100644
+--- a/ui/android/BUILD.gn
++++ b/ui/android/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//build/rust/rust_executable.gni")
+ import("//build/rust/rust_static_library.gni")
+ import("//testing/test.gni")
+@@ -14,13 +15,10 @@ assert(is_android)
+ component("android") {
+   output_name = "ui_android"
+   sources = [
+-    "accelerator_manager_android.cc",
+-    "accelerator_manager_android.h",
+     "animation_utils.h",
+     "browser_controls_offset_tag_constraints.h",
+     "browser_controls_offset_tag_definitions.cc",
+     "browser_controls_offset_tag_definitions.h",
+-    "bytes_formatting_android.cc",
+     "color_utils_android.cc",
+     "color_utils_android.h",
+     "delegated_frame_host_android.cc",
+@@ -33,10 +31,7 @@ component("android") {
+     "event_forwarder.h",
+     "handle_view_resources.cc",
+     "handle_view_resources.h",
+-    "modal_dialog_manager_bridge.cc",
+-    "modal_dialog_manager_bridge.h",
+-    "modal_dialog_wrapper.cc",
+-    "modal_dialog_wrapper.h",
++    "modal_dialog_wrapper_window_android.cc",
+     "overscroll_glow.cc",
+     "overscroll_glow.h",
+     "overscroll_refresh.cc",
+@@ -59,9 +54,6 @@ component("android") {
+     "resources/ui_resource_provider.h",
+     "screen_android.h",
+     "ui_android_export.h",
+-    "ui_android_feature_map.cc",
+-    "ui_android_features.cc",
+-    "ui_android_features.h",
+     "view_android.cc",
+     "view_android.h",
+     "view_android_observer.h",
+@@ -106,12 +98,83 @@ component("android") {
+   ]
+ 
+   public_deps = [
+-    ":ui_android_feature_map_jni",
++    ":accelerators",
++    ":application_ui",
++    ":compositor_resources_jni",
++    ":event_forwarder_jni",
++    ":modal_dialog_wrapper",
+     ":ui_android_jni_headers",
+     "//ui/color:color_headers",
+   ]
+ }
+ 
++source_set("accelerators") {
++  public = [ "accelerator_manager_android.h" ]
++  sources = [ "accelerator_manager_android.cc" ]
++  defines = [ "UI_ANDROID_IMPLEMENTATION" ]
++  deps = [
++    ":accelerator_manager_jni_headers",
++    "//base",
++    "//ui/base",
++    "//ui/events",
++    "//ui/events:platform_event_android",
++  ]
++}
++
++generate_jni("accelerator_manager_jni_headers") {
++  sources = [ "java/src/org/chromium/ui/base/AcceleratorManager.java" ]
++}
++
++source_set("application_ui") {
++  sources = [
++    "bytes_formatting_android.cc",
++    "modal_dialog_manager_bridge.cc",
++    "modal_dialog_manager_bridge.h",
++    "ui_android_feature_map.cc",
++    "ui_android_features.cc",
++    "ui_android_features.h",
++  ]
++  defines = [ "UI_ANDROID_IMPLEMENTATION" ]
++  public_deps = [
++    ":application_ui_jni_headers",
++    ":ui_android_feature_map_jni",
++  ]
++  deps = [
++    "//base",
++    "//ui/base",
++  ]
++}
++
++source_set("modal_dialog_wrapper") {
++  sources = [
++    "modal_dialog_wrapper.cc",
++    "modal_dialog_wrapper.h",
++    "ui_android_export.h",
++  ]
++  defines = [ "UI_ANDROID_IMPLEMENTATION" ]
++  public_deps = [
++    "//base",
++    "//ui/base",
++    "//ui/base/interaction",
++  ]
++  deps = [
++    ":modal_dialog_wrapper_jni",
++    "//skia",
++    "//ui/base/mojom:mojom",
++    "//ui/color",
++    "//ui/events",
++    "//ui/gfx",
++    "//ui/strings",
++  ]
++}
++
++generate_jni("application_ui_jni_headers") {
++  sources = [
++    "java/src/org/chromium/ui/base/BytesFormatting.java",
++    "java/src/org/chromium/ui/modaldialog/ModalDialogManagerBridge.java",
++  ]
++}
++
+ java_cpp_features("java_features_srcjar") {
+   # External code should depend on ":android_java" instead.
+   visibility = [ ":*" ]
+@@ -159,30 +222,45 @@ generate_jni("ui_android_feature_map_jni") {
+   sources = [ "java/src/org/chromium/ui/base/UiAndroidFeatureMap.java" ]
+ }
+ 
++generate_jni("modal_dialog_wrapper_jni") {
++  sources = [ "java/src/org/chromium/ui/ModalDialogWrapper.java" ]
++}
++
++generate_jni("event_forwarder_jni") {
++  sources = [ "java/src/org/chromium/ui/base/EventForwarder.java" ]
++}
++
++generate_jni("compositor_resources_jni") {
++  sources = [
++    "java/src/org/chromium/ui/resources/ResourceFactory.java",
++    "java/src/org/chromium/ui/resources/ResourceManager.java",
++  ]
++}
++
+ generate_jni("ui_android_jni_headers") {
++  public_deps = [
++    ":accelerator_manager_jni_headers",
++    ":application_ui_jni_headers",
++  ]
+   sources = [
+     "java/src/org/chromium/ui/BrowserControlsOffsetTagConstraints.java",
+     "java/src/org/chromium/ui/BrowserControlsOffsetTagDefinitions.java",
+-    "java/src/org/chromium/ui/ModalDialogWrapper.java",
+     "java/src/org/chromium/ui/OffsetTagConstraints.java",
+     "java/src/org/chromium/ui/OverscrollRefreshHandlerHolder.java",
+-    "java/src/org/chromium/ui/base/AcceleratorManager.java",
+-    "java/src/org/chromium/ui/base/BytesFormatting.java",
+-    "java/src/org/chromium/ui/base/EventForwarder.java",
+-    "java/src/org/chromium/ui/base/LocalizationUtils.java",
+     "java/src/org/chromium/ui/base/ViewAndroidDelegate.java",
+     "java/src/org/chromium/ui/base/WindowAndroid.java",
+     "java/src/org/chromium/ui/display/DisplayAndroidManager.java",
+     "java/src/org/chromium/ui/dragdrop/DropDataAndroid.java",
+-    "java/src/org/chromium/ui/events/devices/InputDeviceObserver.java",
+-    "java/src/org/chromium/ui/gfx/ViewConfigurationHelper.java",
+-    "java/src/org/chromium/ui/modaldialog/ModalDialogManagerBridge.java",
+     "java/src/org/chromium/ui/resources/HandleViewResources.java",
+-    "java/src/org/chromium/ui/resources/ResourceFactory.java",
+-    "java/src/org/chromium/ui/resources/ResourceManager.java",
+     "java/src/org/chromium/ui/resources/dynamics/CaptureResult.java",
+     "java/src/org/chromium/ui/xr/scenecore/XrMeshData.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/ui/base/WindowAndroidNative.java",
++      "java/src/org/chromium/ui/display/DisplayAndroidNative.java",
++    ]
++  }
+ }
+ 
+ generate_jar_jni("ui_jar_jni") {
+@@ -196,16 +274,21 @@ generate_jni("menu_model_bridge_jni_headers") {
+   sources = [ "java/src/org/chromium/ui/listmenu/MenuModelBridge.java" ]
+ }
+ 
++java_cpp_enum("platform_services_enums_srcjar") {
++  sources = [
++    "../base/pointer/pointer_device.h",
++    "../base/resource/resource_bundle.h",
++    "../gfx/android/java_bitmap.h",
++  ]
++}
++
+ java_cpp_enum("java_enums_srcjar") {
+   sources = [
+     "../base/ime/text_input_action.h",
+     "../base/ime/text_input_type.h",
+     "../base/page_transition_types.h",
+-    "../base/pointer/pointer_device.h",
+-    "../base/resource/resource_bundle.h",
+     "../events/android/gesture_event_type.h",
+     "../events/back_gesture_event.h",
+-    "../gfx/android/java_bitmap.h",
+     "../gfx/overlay_transform.h",
+     "accelerator_manager_android.h",
+     "overscroll_refresh.h",
+@@ -362,7 +445,34 @@ android_library("ui_utils_java") {
+   ]
+ }
+ 
++android_library("platform_services_java") {
++  sources = [
++    "java/src/org/chromium/ui/base/DeviceFormFactorResource.java",
++    "java/src/org/chromium/ui/base/IdleDetector.java",
++    "java/src/org/chromium/ui/base/LocalizationUtils.java",
++    "java/src/org/chromium/ui/base/ResourceBundle.java",
++    "java/src/org/chromium/ui/base/TouchDevice.java",
++    "java/src/org/chromium/ui/events/devices/InputDeviceObserver.java",
++    "java/src/org/chromium/ui/gfx/BitmapHelper.java",
++    "java/src/org/chromium/ui/gfx/ViewConfigurationHelper.java",
++  ]
++  srcjar_deps = [ ":platform_services_enums_srcjar" ]
++  deps = [
++    ":ui_java_resources",
++    "//base:base_java",
++    "//build/android:build_java",
++    "//third_party/androidx:androidx_annotation_annotation_jvm_java",
++    "//third_party/jni_zero:jni_zero_java",
++    "//ui/accessibility:ax_base_java",
++    "//ui/base:ui_base_jni_headers_java",
++    "//ui/events/devices:ui_events_devices_jni_headers_java",
++    "//ui/gfx:gfx_jni_headers_java",
++  ]
++  resources_package = "org.chromium.ui"
++}
++
+ android_library("ui_no_recycler_view_java") {
++  public_deps = [ ":platform_services_java" ]
+   sources = [
+     "java/src/org/chromium/ui/AsyncLayoutInflater.java",
+     "java/src/org/chromium/ui/AsyncViewProvider.java",
+@@ -414,12 +524,11 @@ android_library("ui_no_recycler_view_java") {
+     "java/src/org/chromium/ui/base/DeviceInput.java",
+     "java/src/org/chromium/ui/base/EventForwarder.java",
+     "java/src/org/chromium/ui/base/EventOffsetHandler.java",
+-    "java/src/org/chromium/ui/base/IdleDetector.java",
+     "java/src/org/chromium/ui/base/ImmutableWeakReference.java",
++    "java/src/org/chromium/ui/base/InputNativeBindings.java",
+     "java/src/org/chromium/ui/base/IntentRequestTracker.java",
+     "java/src/org/chromium/ui/base/IntentRequestTrackerImpl.java",
+     "java/src/org/chromium/ui/base/KeyNavigationUtil.java",
+-    "java/src/org/chromium/ui/base/LocalizationUtils.java",
+     "java/src/org/chromium/ui/base/MaterialDatePickerProvider.java",
+     "java/src/org/chromium/ui/base/MimeTypeUtils.java",
+     "java/src/org/chromium/ui/base/OverlayTransformApiHelper.java",
+@@ -427,10 +536,8 @@ android_library("ui_no_recycler_view_java") {
+     "java/src/org/chromium/ui/base/PhotoPickerDelegate.java",
+     "java/src/org/chromium/ui/base/PhotoPickerListener.java",
+     "java/src/org/chromium/ui/base/PointerLockEventHelper.java",
+-    "java/src/org/chromium/ui/base/ResourceBundle.java",
+     "java/src/org/chromium/ui/base/SPenSupport.java",
+     "java/src/org/chromium/ui/base/SelectFileDialog.java",
+-    "java/src/org/chromium/ui/base/TouchDevice.java",
+     "java/src/org/chromium/ui/base/ViewAndroidDelegate.java",
+     "java/src/org/chromium/ui/base/ViewUtils.java",
+     "java/src/org/chromium/ui/base/ViewportInsets.java",
+@@ -459,11 +566,6 @@ android_library("ui_no_recycler_view_java") {
+     "java/src/org/chromium/ui/drawable/BorderDrawable.java",
+     "java/src/org/chromium/ui/drawable/DirtyDotDrawableWrapper.java",
+     "java/src/org/chromium/ui/drawable/StateListDrawableBuilder.java",
+-    "java/src/org/chromium/ui/events/devices/InputDeviceObserver.java",
+-    "java/src/org/chromium/ui/gfx/BitmapHelper.java",
+-    "java/src/org/chromium/ui/gfx/ViewConfigurationHelper.java",
+-    "java/src/org/chromium/ui/gl/ChromeSurfaceTexture.java",
+-    "java/src/org/chromium/ui/gl/ScopedJavaSurfaceControl.java",
+     "java/src/org/chromium/ui/hierarchicalmenu/FlyoutController.java",
+     "java/src/org/chromium/ui/hierarchicalmenu/HierarchicalMenuController.java",
+     "java/src/org/chromium/ui/hierarchicalmenu/HierarchicalMenuKeyProvider.java",
+@@ -530,6 +632,7 @@ android_library("ui_no_recycler_view_java") {
+     "java/src/org/chromium/ui/permissions/ContextualNotificationPermissionRequester.java",
+     "java/src/org/chromium/ui/permissions/PermissionCallback.java",
+     "java/src/org/chromium/ui/permissions/PermissionPrefs.java",
++    "java/src/org/chromium/ui/resources/CompositorResourceBindings.java",
+     "java/src/org/chromium/ui/resources/HandleViewResources.java",
+     "java/src/org/chromium/ui/resources/Resource.java",
+     "java/src/org/chromium/ui/resources/ResourceFactory.java",
+@@ -642,7 +745,6 @@ android_library("ui_no_recycler_view_java") {
+     "//build/android:build_java",
+     "//cc:cc_java",
+     "//components/cached_flags:java",
+-    "//components/input/android:java",
+     "//components/url_formatter/android:url_formatter_java",
+     "//third_party/android_deps:com_google_code_findbugs_jsr305_java",
+     "//third_party/android_deps:com_google_errorprone_error_prone_annotations_java",
+@@ -659,17 +761,47 @@ android_library("ui_no_recycler_view_java") {
+     "//third_party/jni_zero:jni_zero_java",
+     "//ui/accessibility:ax_base_java",
+     "//ui/base:clipboard_jni_headers_java",
+-    "//ui/base:select_file_dialog_jni_headers_java",
+     "//ui/base/cursor/mojom:cursor_type_java",
+     "//ui/base/ime/mojom:mojom_java",
+-    "//ui/gl:gl_jni_headers_java",
+     "//url:gurl_java",
+   ]
+ 
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/ui/gl/ChromeSurfaceTexture.java",
++      "java/src/org/chromium/ui/gl/ScopedJavaSurfaceControl.java",
++    ]
++    deps += [ "//ui/gl:gl_jni_headers_java" ]
++  }
++
+   srcjar_deps = [
+     ":java_enums_srcjar",
+     ":ui_android_jni_headers",
+   ]
++  if (vium_webview_apk) {
++    sources += [
++      "webview/java/src/org/chromium/ui/base/WindowAndroidNative.java",
++      "webview/java/src/org/chromium/ui/display/DisplayAndroidNative.java",
++    ]
++  } else {
++    sources += [
++      "java/src/org/chromium/ui/base/ChromiumInputNativeBindings.java",
++      "java/src/org/chromium/ui/base/WindowAndroidNative.java",
++      "java/src/org/chromium/ui/display/DisplayAndroidNative.java",
++      "java/src/org/chromium/ui/resources/ChromiumCompositorResourceBindings.java",
++    ]
++    deps += [
++      ":compositor_resources_jni_java",
++      ":event_forwarder_jni_java",
++      "//components/input/android:java",
++      "//ui/base:select_file_dialog_jni_headers_java",
++    ]
++  }
++  deps += [
++    ":accelerator_manager_jni_headers_java",
++    ":application_ui_jni_headers_java",
++    ":modal_dialog_wrapper_jni_java",
++  ]
+   resources_package = "org.chromium.ui"
+ }
+ 
+diff --git a/ui/android/accelerator_manager_android.cc b/ui/android/accelerator_manager_android.cc
+index e9999f6e92ba752e910ee9fada65db46ee8e24bb..5b4f1c4d114a4d80e766b8897b6c3e10c54c0b6b 100644
+--- a/ui/android/accelerator_manager_android.cc
++++ b/ui/android/accelerator_manager_android.cc
+@@ -11,27 +11,25 @@
+ #include "base/android/jni_android.h"
+ #include "base/android/scoped_java_ref.h"
+ #include "third_party/jni_zero/jni_zero.h"
+-#include "ui/android/window_android.h"
+ #include "ui/base/accelerators/accelerator.h"
+ #include "ui/base/accelerators/accelerator_manager.h"
+ #include "ui/events/android/key_event_android.h"
+ #include "ui/events/event.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "ui/android/ui_android_jni_headers/AcceleratorManager_jni.h"
++#include "ui/android/accelerator_manager_jni_headers/AcceleratorManager_jni.h"
+ 
+ namespace ui {
+ 
+ using base::android::AttachCurrentThread;
+ 
+-AcceleratorManagerAndroid* AcceleratorManagerAndroid::FromWindow(
+-    WindowAndroid* window) {
+-  if (!window) {
++AcceleratorManagerAndroid* AcceleratorManagerAndroid::FromJavaWindow(
++    const base::android::JavaRef<jobject>& window) {
++  if (window.is_null()) {
+     return nullptr;
+   }
+-  JNIEnv* env = AttachCurrentThread();
+-  return Java_AcceleratorManager_getNativePointerFromWindow(
+-      env, window->GetJavaObject());
++  return Java_AcceleratorManager_getNativePointerFromWindow(AttachCurrentThread(),
++                                                          window);
+ }
+ 
+ // static
+diff --git a/ui/android/accelerator_manager_android.h b/ui/android/accelerator_manager_android.h
+index b25b44f317ddeeed4fd24f23a561a1ca2b326582..b3e4dfbffc6736be4fd55f52ae3897de2a9dcac0 100644
+--- a/ui/android/accelerator_manager_android.h
++++ b/ui/android/accelerator_manager_android.h
+@@ -35,6 +35,8 @@ class UI_ANDROID_EXPORT AcceleratorManagerAndroid {
+   // Returns the AcceleratorManagerAndroid for the given WindowAndroid. Returns
+   // nullptr if it doesn't exist.
+   static AcceleratorManagerAndroid* FromWindow(WindowAndroid* window);
++  static AcceleratorManagerAndroid* FromJavaWindow(
++      const base::android::JavaRef<jobject>& window);
+ 
+   // Converts an Android KeyEvent into a ui::Accelerator for ACTION_DOWN and
+   // ACTION_UP events, or returns std::nullopt for other actions.
+diff --git a/ui/android/bytes_formatting_android.cc b/ui/android/bytes_formatting_android.cc
+index 5e578fa7e7e555a6e466a3d587789fbeede4ca50..cf0998bc04c3bba687a58f3929244759b364593d 100644
+--- a/ui/android/bytes_formatting_android.cc
++++ b/ui/android/bytes_formatting_android.cc
+@@ -11,7 +11,7 @@
+ #include "base/numerics/safe_conversions.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "ui/android/ui_android_jni_headers/BytesFormatting_jni.h"
++#include "ui/android/application_ui_jni_headers/BytesFormatting_jni.h"
+ 
+ namespace ui {
+ 
+diff --git a/ui/android/display_android_manager.cc b/ui/android/display_android_manager.cc
+index 415a2980529208ee6001eb16c1e4300bcdd7e533..43a23125f34ca568ffe9cf3d2bf77db7bcdc55bf 100644
+--- a/ui/android/display_android_manager.cc
++++ b/ui/android/display_android_manager.cc
+@@ -33,6 +33,7 @@
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+ #include "ui/android/ui_android_jni_headers/DisplayAndroidManager_jni.h"
++#include "ui/android/ui_android_jni_headers/DisplayAndroidNative_jni.h"
+ 
+ namespace ui {
+ 
+@@ -276,3 +277,4 @@ int32_t DisplayAndroidManager::GetDisplaySdkMatching(JNIEnv* env,
+ }  // namespace ui
+ 
+ DEFINE_JNI(DisplayAndroidManager)
++DEFINE_JNI(DisplayAndroidNative)
+diff --git a/ui/android/event_forwarder.cc b/ui/android/event_forwarder.cc
+index 388323ac428626b0995f9fc5b3b3364150a20cd6..462efa4399582dc5128191f018721c74134b2371 100644
+--- a/ui/android/event_forwarder.cc
++++ b/ui/android/event_forwarder.cc
+@@ -19,7 +19,7 @@
+ #include "ui/events/android/motion_event_android_source_java.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "ui/android/ui_android_jni_headers/EventForwarder_jni.h"
++#include "ui/android/event_forwarder_jni/EventForwarder_jni.h"
+ #include "ui/events/motionevent_jni_headers/MotionEvent_jni.h"
+ 
+ namespace ui {
+diff --git a/ui/android/java/src/org/chromium/ui/ModalDialogWrapper.java b/ui/android/java/src/org/chromium/ui/ModalDialogWrapper.java
+index 1154ea284950ed5576081181d0cad5e5ccfdad33..f16c831444404da5bef6997daf4add7050a5588f 100644
+--- a/ui/android/java/src/org/chromium/ui/ModalDialogWrapper.java
++++ b/ui/android/java/src/org/chromium/ui/ModalDialogWrapper.java
+@@ -186,6 +186,23 @@ public class ModalDialogWrapper implements ModalDialogProperties.Controller {
+         ModalDialogWrapperJni.get().checkboxToggled(mNativeDelegatePtr, isChecked);
+     }
+ 
++    @CalledByNative
++    private static boolean hasDialogManager(WindowAndroid window) {
++        return window.getModalDialogManager() != null;
++    }
++
++    @CalledByNative
++    private void showTabModal() {
++        assumeNonNull(mModalDialogManager)
++                .showDialog(getPropertyModel(), ModalDialogManager.ModalDialogType.TAB);
++    }
++
++    @CalledByNative
++    private void dismissFromNative() {
++        assumeNonNull(mModalDialogManager)
++                .dismissDialog(getPropertyModel(), DialogDismissalCause.DISMISSED_BY_NATIVE);
++    }
++
+     @Override
+     public void onClick(PropertyModel model, int buttonType) {
+         ModalDialogManager modalDialogManager = assumeNonNull(mModalDialogManager);
+diff --git a/ui/android/java/src/org/chromium/ui/base/DeviceFormFactor.java b/ui/android/java/src/org/chromium/ui/base/DeviceFormFactor.java
+index b3bdf38196dd2f2944bab4f3600678ece50237c1..58baff613929c0c9aceb304bb396fcb994ca157f 100644
+--- a/ui/android/java/src/org/chromium/ui/base/DeviceFormFactor.java
++++ b/ui/android/java/src/org/chromium/ui/base/DeviceFormFactor.java
+@@ -9,15 +9,9 @@ import android.content.Context;
+ import androidx.annotation.UiThread;
+ import androidx.annotation.VisibleForTesting;
+ 
+-import org.jni_zero.CalledByNative;
+-
+-import org.chromium.base.ContextUtils;
+ import org.chromium.base.DeviceInfo;
+-import org.chromium.base.ResettersForTesting;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.build.annotations.NullMarked;
+-import org.chromium.build.annotations.Nullable;
+-import org.chromium.ui.R;
+ import org.chromium.ui.display.DisplayAndroid;
+ import org.chromium.ui.display.DisplayUtil;
+ 
+@@ -89,27 +83,20 @@ public class DeviceFormFactor {
+             DeviceInfo.LARGE_DISPLAY_MIN_SCREEN_WIDTH_600_DP;
+ 
+     /** Matches the value set in res/values-sw600dp/values.xml */
+-    @VisibleForTesting public static final int SCREEN_BUCKET_TABLET = 2;
++    @VisibleForTesting
++    public static final int SCREEN_BUCKET_TABLET = DeviceFormFactorResource.SCREEN_BUCKET_TABLET;
+ 
+     /** Matches the value set in res/values-sw1200dp/values.xml */
+     private static final int SCREEN_BUCKET_LARGE_TABLET = 3;
+ 
+-    /** See {@link #setIsTabletForTesting(boolean)}. */
+-    private static @Nullable Boolean sIsTabletForTesting;
+-
+     /**
+      * Each activity could be on a different display, and this will just tell you whether the
+      * display associated with the application context is "tablet sized". Use {@link
+      * #isNonMultiDisplayContextOnTablet} or {@link #isWindowOnTablet} instead.
+      */
+-    @CalledByNative
+     @Deprecated
+     public static boolean isTablet() {
+-        if (sIsTabletForTesting != null) {
+-            return sIsTabletForTesting;
+-        }
+-        return detectScreenWidthBucket(ContextUtils.getApplicationContext())
+-                >= SCREEN_BUCKET_TABLET;
++        return DeviceFormFactorResource.isTablet();
+     }
+ 
+     /**
+@@ -119,8 +106,7 @@ public class DeviceFormFactor {
+      * to do so, e.g. when device form factor is parameterized in a test suite.
+      */
+     public static void setIsTabletForTesting(Boolean isTablet) {
+-        sIsTabletForTesting = isTablet;
+-        ResettersForTesting.register(() -> sIsTabletForTesting = null);
++        DeviceFormFactorResource.setIsTabletForTesting(isTablet);
+     }
+ 
+     /**
+@@ -170,14 +156,14 @@ public class DeviceFormFactor {
+      * @return The screen width bucket the device is in (see constants at the top of this class).
+      */
+     private static int detectScreenWidthBucket(Context context) {
+-        return context.getResources().getInteger(R.integer.min_screen_width_bucket);
++        return DeviceFormFactorResource.getScreenWidthBucket(context);
+     }
+ 
+     private static int detectScreenWidthBucket(WindowAndroid windowAndroid) {
+         ThreadUtils.assertOnUiThread();
+         Context context = windowAndroid.getContext().get();
+         if (context == null) return 0;
+-        return context.getResources().getInteger(R.integer.min_screen_width_bucket);
++        return detectScreenWidthBucket(context);
+     }
+ 
+     /**
+diff --git a/ui/android/java/src/org/chromium/ui/base/EventForwarder.java b/ui/android/java/src/org/chromium/ui/base/EventForwarder.java
+index c70b92581298b0eb90767d335a91491588408bb1..0a1fc1ad761ec4b23fbe9f046212b09d71face3d 100644
+--- a/ui/android/java/src/org/chromium/ui/base/EventForwarder.java
++++ b/ui/android/java/src/org/chromium/ui/base/EventForwarder.java
+@@ -34,12 +34,12 @@ import org.chromium.base.ContentUriUtils;
+ import org.chromium.base.ContextUtils;
+ import org.chromium.base.Log;
+ import org.chromium.base.ObserverList;
++import org.chromium.base.ResettersForTesting;
+ import org.chromium.base.StrictModeContext;
+ import org.chromium.base.TraceEvent;
+ import org.chromium.base.metrics.RecordHistogram;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+-import org.chromium.components.input.InputFeatureMap;
+ import org.chromium.ui.dragdrop.DropDataAndroid;
+ import org.chromium.ui.dragdrop.DropDataProviderUtils;
+ import org.chromium.ui.util.MotionEventUtils;
+@@ -55,6 +55,7 @@ import java.util.Map;
+ @NullMarked
+ public class EventForwarder {
+     private static final String TAG = "EventForwarder";
++    private static @Nullable Natives sNativesForTesting;
+ 
+     // Using ScopedJavaGlobalRef in the owning C++ object to keep the Java object alive consumes an
+     // entry per instance in the finite global ref table. This scales poorly with a large number of
+@@ -185,7 +186,7 @@ public class EventForwarder {
+         final boolean convertTrackpadEventsToMouse =
+                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE;
+         final boolean useBufferedInput =
+-                InputFeatureMap.isEnabled(InputFeatureMap.USE_ANDROID_BUFFERED_INPUT_DISPATCH);
++                InputNativeBindings.require().isBufferedInputDispatchEnabled();
+         return new EventForwarder(
+                 nativeEventForwarder,
+                 isDragDropEnabled,
+@@ -450,7 +451,7 @@ public class EventForwarder {
+             int gestureClassification = event.getClassification();
+ 
+             final boolean consumed =
+-                    EventForwarderJni.get()
++                    getNativeBindings()
+                             .onTouchEvent(
+                                     mNativeEventForwarder,
+                                     event,
+@@ -573,7 +574,7 @@ public class EventForwarder {
+             int eventAction = event.getActionMasked();
+             if (eventAction == MotionEvent.ACTION_HOVER_ENTER) {
+                 if (mLastMouseButtonState == MotionEvent.BUTTON_PRIMARY) {
+-                    EventForwarderJni.get()
++                    getNativeBindings()
+                             .onMouseEvent(
+                                     mNativeEventForwarder,
+                                     event,
+@@ -655,7 +656,7 @@ public class EventForwarder {
+         mPointerLockEventHelper.onNonCapturedPointerEvent(
+                 event.getX(), event.getY(), event.getRawX(), event.getRawY());
+ 
+-        EventForwarderJni.get()
++        getNativeBindings()
+                 .onMouseEvent(
+                         mNativeEventForwarder,
+                         event,
+@@ -716,7 +717,7 @@ public class EventForwarder {
+             cancelFling(event.getEventTime(), true);
+         }
+ 
+-        EventForwarderJni.get()
++        getNativeBindings()
+                 .onMouseWheelEvent(
+                         mNativeEventForwarder,
+                         event,
+@@ -992,7 +993,7 @@ public class EventForwarder {
+                     "Android.DragDrop.Files.Count", filenames.size());
+         }
+ 
+-        EventForwarderJni.get()
++        getNativeBindings()
+                 .onDragEvent(
+                         mNativeEventForwarder,
+                         action,
+@@ -1025,7 +1026,7 @@ public class EventForwarder {
+      */
+     public boolean onGestureEvent(@GestureEventType int type, long timeMs, float delta) {
+         if (mNativeEventForwarder == 0) return false;
+-        return EventForwarderJni.get().onGestureEvent(mNativeEventForwarder, type, timeMs, delta);
++        return getNativeBindings().onGestureEvent(mNativeEventForwarder, type, timeMs, delta);
+     }
+ 
+     /**
+@@ -1050,7 +1051,7 @@ public class EventForwarder {
+             event = createOffsetMotionEventIfNeeded(event);
+         }
+ 
+-        return EventForwarderJni.get()
++        return getNativeBindings()
+                 .onGenericMotionEvent(
+                         mNativeEventForwarder,
+                         event,
+@@ -1123,14 +1124,14 @@ public class EventForwarder {
+                 event.getX(), event.getY(), event.getRawX(), event.getRawY());
+ 
+         if (event.getAction() == MotionEvent.ACTION_SCROLL) {
+-            return EventForwarderJni.get()
++            return getNativeBindings()
+                     .onGenericMotionEvent(
+                             mNativeEventForwarder,
+                             event,
+                             MotionEventUtils.getEventTimeNanos(event),
+                             event.getDownTime());
+         } else {
+-            EventForwarderJni.get()
++            getNativeBindings()
+                     .onMouseEvent(
+                             mNativeEventForwarder,
+                             event,
+@@ -1151,7 +1152,7 @@ public class EventForwarder {
+      */
+     public boolean onKeyUp(KeyEvent event) {
+         if (mNativeEventForwarder == 0) return false;
+-        return EventForwarderJni.get().onKeyUp(mNativeEventForwarder, event);
++        return getNativeBindings().onKeyUp(mNativeEventForwarder, event);
+     }
+ 
+     /**
+@@ -1159,7 +1160,7 @@ public class EventForwarder {
+      */
+     public boolean dispatchKeyEvent(KeyEvent event) {
+         if (mNativeEventForwarder == 0) return false;
+-        return EventForwarderJni.get().dispatchKeyEvent(mNativeEventForwarder, event);
++        return getNativeBindings().dispatchKeyEvent(mNativeEventForwarder, event);
+     }
+ 
+     /**
+@@ -1167,7 +1168,7 @@ public class EventForwarder {
+      */
+     public void scrollBy(float dxPix, float dyPix) {
+         if (mNativeEventForwarder == 0) return;
+-        EventForwarderJni.get().scrollBy(mNativeEventForwarder, dxPix, dyPix);
++        getNativeBindings().scrollBy(mNativeEventForwarder, dxPix, dyPix);
+     }
+ 
+     /**
+@@ -1175,12 +1176,12 @@ public class EventForwarder {
+      */
+     public void scrollTo(float xPix, float yPix) {
+         if (mNativeEventForwarder == 0) return;
+-        EventForwarderJni.get().scrollTo(mNativeEventForwarder, xPix, yPix);
++        getNativeBindings().scrollTo(mNativeEventForwarder, xPix, yPix);
+     }
+ 
+     public void doubleTapForTest(long timeMs, int x, int y) {
+         if (mNativeEventForwarder == 0) return;
+-        EventForwarderJni.get().doubleTap(mNativeEventForwarder, timeMs, x, y);
++        getNativeBindings().doubleTap(mNativeEventForwarder, timeMs, x, y);
+     }
+ 
+     /**
+@@ -1213,7 +1214,7 @@ public class EventForwarder {
+             boolean isTouchpadEvent,
+             boolean targetViewport) {
+         if (mNativeEventForwarder == 0) return;
+-        EventForwarderJni.get()
++        getNativeBindings()
+                 .startFling(
+                         mNativeEventForwarder,
+                         timeMs,
+@@ -1238,7 +1239,7 @@ public class EventForwarder {
+      */
+     public void cancelFling(long timeMs, boolean isTouchpadEvent) {
+         if (mNativeEventForwarder == 0) return;
+-        EventForwarderJni.get()
++        getNativeBindings()
+                 .cancelFling(
+                         mNativeEventForwarder,
+                         timeMs,
+@@ -1276,6 +1277,18 @@ public class EventForwarder {
+         return (dx * dx + dy * dy) > (slopThreshold * slopThreshold);
+     }
+ 
++    private static Natives getNativeBindings() {
++        var bindings = sNativesForTesting;
++        return bindings != null ? bindings : InputNativeBindings.require().getEventForwarder();
++    }
++
++    @VisibleForTesting
++    static void setNativesForTesting(Natives bindings) {
++        var previous = sNativesForTesting;
++        sNativesForTesting = bindings;
++        ResettersForTesting.register(() -> sNativesForTesting = previous);
++    }
++
+     @VisibleForTesting(otherwise = VisibleForTesting.PACKAGE_PRIVATE)
+     @NativeMethods
+     interface Natives {
+diff --git a/ui/android/java/src/org/chromium/ui/base/SelectFileDialog.java b/ui/android/java/src/org/chromium/ui/base/SelectFileDialog.java
+index 00d0576da3105ec162f26b9b50c827b18fc7e132..c5029a5a4c33641ffc75c41b6bee6fc505c1bca6 100644
+--- a/ui/android/java/src/org/chromium/ui/base/SelectFileDialog.java
++++ b/ui/android/java/src/org/chromium/ui/base/SelectFileDialog.java
+@@ -65,10 +65,12 @@ import java.nio.file.Paths;
+ import java.time.LocalDate;
+ import java.util.ArrayList;
+ import java.util.Arrays;
++import java.util.Collections;
+ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
+ import java.util.concurrent.TimeUnit;
++import java.util.function.Consumer;
+ 
+ /**
+  * A dialog that is triggered from a file input field that allows a user to select a file based on a
+@@ -270,6 +272,9 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+     private static @Nullable WindowAndroid sWindowAndroidForTesting;
+ 
+     private @Nullable JniRawPtr<NativeSelectFileDialogImpl> mNativeSelectFileDialog;
++    private boolean mIsJavaSelection;
++    private @Nullable Consumer<@Nullable List<Uri>> mJavaSelectionCallback;
++    private @Nullable PhotoPicker mOwnedPhotoPicker;
+     private String mIntentAction;
+ 
+     // File types may contain both file extensions and MIME types.
+@@ -361,6 +366,52 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+         mNativeSelectFileDialog = nativeSelectFileDialog;
+     }
+ 
++    public static SelectFileDialog showForJava(
++            String intentAction,
++            String[] fileTypes,
++            boolean capture,
++            boolean multiple,
++            String suggestedName,
++            WindowAndroid window,
++            Consumer<@Nullable List<Uri>> callback) {
++        var dialog = new SelectFileDialog(null);
++        dialog.mIsJavaSelection = true;
++        dialog.mJavaSelectionCallback = callback;
++        try {
++            dialog.selectFile(intentAction, fileTypes, capture, multiple, "", suggestedName, window);
++        } catch (RuntimeException failure) {
++            Log.w(TAG, "Could not show the file chooser", failure);
++            dialog.cancelJavaSelection();
++        }
++        return dialog;
++    }
++
++    public void cancelJavaSelection() {
++        var callback = mJavaSelectionCallback;
++        if (callback == null) return;
++        mJavaSelectionCallback = null;
++        onFileSelectionEnded();
++        mWindowAndroid.removeIntentCallback(this);
++        if (mOwnedPhotoPicker != null && mOwnedPhotoPicker == sPhotoPicker) {
++            mOwnedPhotoPicker.onExternalIntentCompleted();
++        }
++        callback.accept(null);
++    }
++
++    private boolean isEndedJavaSelection() {
++        return mIsJavaSelection && mJavaSelectionCallback == null;
++    }
++
++    private void finishJavaSelection(@Nullable List<Uri> selection) {
++        var callback = mJavaSelectionCallback;
++        mJavaSelectionCallback = null;
++        if (callback != null) callback.accept(selection);
++    }
++
++    private static Uri asSelectedUri(String path) {
++        return path.startsWith("/") ? Uri.fromFile(new File(path)) : Uri.parse(path);
++    }
++
+     /** Overrides the WindowAndroid passed in {@link selectFile()}. */
+     public static void setWindowAndroidForTests(WindowAndroid window) {
+         sWindowAndroidForTesting = window;
+@@ -398,12 +449,12 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+             @JniType("std::string") String defaultDirectory,
+             @JniType("std::string") String suggestedName,
+             WindowAndroid window) {
++        mWindowAndroid = (sWindowAndroidForTesting == null) ? window : sWindowAndroidForTesting;
+         mIntentAction = intentAction;
+         mFileTypes = new ArrayList<>(Arrays.asList(fileTypes));
+         mMimeTypes = convertToSupportedMimeTypes(mFileTypes);
+         mCapture = capture;
+         mAllowMultiple = multiple;
+-        mWindowAndroid = (sWindowAndroidForTesting == null) ? window : sWindowAndroidForTesting;
+ 
+         if (!sWindowsSelectingFile.add(mWindowAndroid)) {
+             onFileNotSelected();
+@@ -511,6 +562,7 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+             window.requestPermissions(
+                     requestPermissions,
+                     (permissions, grantResults) -> {
++                        if (isEndedJavaSelection()) return;
+                         for (int i = 0; i < grantResults.length; i++) {
+                             if (grantResults[i] == PackageManager.PERMISSION_DENIED) {
+                                 if (mCapture) {
+@@ -557,6 +609,7 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+ 
+     /** Called to launch an intent to allow user to select files. */
+     private void launchSelectFileIntent() {
++        if (isEndedJavaSelection()) return;
+         if (shouldBlockFilePicker(mWindowAndroid)) {
+             onFileNotSelected();
+             return;
+@@ -620,6 +673,7 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+      * @param camera Intent for selecting files from camera.
+      */
+     private void launchSelectFileWithCameraIntent(@Nullable Intent camera) {
++        if (isEndedJavaSelection()) return;
+         if (shouldBlockFilePicker(mWindowAndroid)) {
+             onFileNotSelected();
+             return;
+@@ -652,6 +706,7 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+                         mAllowMultiple,
+                         mMimeTypes)) {
+             mMediaPickerWasUsed = true;
++            if (mIsJavaSelection && !preferAndroidMediaPicker()) mOwnedPhotoPicker = sPhotoPicker;
+             return;
+         } else {
+             mMediaPickerWasUsed = false;
+@@ -740,9 +795,10 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+         }
+ 
+         boolean isSupportedVideoType =
+-                !UiAndroidFeatureMap.isEnabled(
+-                                UiAndroidFeatures.DISABLE_PHOTO_PICKER_FOR_VIDEO_CAPTURE)
+-                        || !captureVideo();
++                !captureVideo()
++                        || (!mIsJavaSelection
++                                && !UiAndroidFeatureMap.isEnabled(
++                                        UiAndroidFeatures.DISABLE_PHOTO_PICKER_FOR_VIDEO_CAPTURE));
+         return !captureImage()
+                 && isSupportedVideoType
+                 && isSupportedPhotoPickerTypes(mMimeTypes)
+@@ -818,6 +874,7 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+ 
+     @Override
+     public void onPhotoPickerUserAction(@PhotoPickerAction int action, Uri @Nullable [] photos) {
++        if (isEndedJavaSelection()) return;
+         switch (action) {
+             case PhotoPickerAction.CANCEL:
+                 onFileNotSelected();
+@@ -847,6 +904,7 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+                     mWindowAndroid.requestPermissions(
+                             new String[] {Manifest.permission.CAMERA},
+                             (permissions, grantResults) -> {
++                                if (isEndedJavaSelection()) return;
+                                 if (grantResults.length == 0
+                                         || grantResults[0] == PackageManager.PERMISSION_DENIED) {
+                                     return;
+@@ -896,6 +954,7 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+ 
+         @Override
+         protected void onPostExecute(@Nullable Uri result) {
++            if (isEndedJavaSelection()) return;
+             if (shouldBlockFilePicker(mWindow)) {
+                 onFileNotSelected();
+                 return;
+@@ -968,11 +1027,20 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+      * absolute path that names an existing regular file outside procfs and virtual document paths.
+      * Returns null otherwise.
+      */
+-    private static @Nullable String resolveRegularFilePath(@Nullable String path) {
++    private @Nullable String resolveRegularFilePath(@Nullable String path) {
+         if (TextUtils.isEmpty(path) || !path.startsWith("/") || isVirtualDocumentPath(path)) {
+             return null;
+         }
+-        String resolved = FileUtils.getAbsoluteFilePath(path);
++        String resolved;
++        if (mIsJavaSelection) {
++            try {
++                resolved = Paths.get(path).toRealPath().toString();
++            } catch (IOException | RuntimeException invalid) {
++                return null;
++            }
++        } else {
++            resolved = FileUtils.getAbsoluteFilePath(path);
++        }
+         // Reject paths such as /proc/self/maps that resolve into procfs.
+         if (resolved.isEmpty()
+                 || resolved.startsWith("/proc/")
+@@ -1023,7 +1091,8 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+      */
+     @Override
+     public void onIntentCompleted(int resultCode, @Nullable Intent results) {
+-        if (sPhotoPicker != null) {
++        if (isEndedJavaSelection()) return;
++        if (sPhotoPicker != null && (!mIsJavaSelection || sPhotoPicker == mOwnedPhotoPicker)) {
+             sPhotoPicker.onExternalIntentCompleted();
+         }
+ 
+@@ -1035,7 +1104,10 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+         if (results == null || (results.getData() == null && (results.getClipData() == null))) {
+             // If we have a successful return but no data, then assume this is the camera returning
+             // the photo that we requested.
+-            assumeNonNull(mCameraOutputUri);
++            if (mCameraOutputUri == null) {
++                onFileNotSelected();
++                return;
++            }
+             // If the uri is a file, we need to convert it to the absolute path or otherwise
+             // android cannot handle it correctly on some earlier versions.
+             // http://crbug.com/423338.
+@@ -1287,6 +1359,7 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+ 
+         @Override
+         protected void onPostExecute(Boolean result) {
++            if (isEndedJavaSelection()) return;
+             if (result) {
+                 onFileSelected(mNativeSelectFileDialog, assumeNonNull(mResolvedPath), "");
+                 WindowAndroid.showError(R.string.opening_file_error);
+@@ -1456,10 +1529,14 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+             @Nullable JniRawPtr<NativeSelectFileDialogImpl> nativeSelectFileDialogImpl,
+             @Nullable String filePath,
+             @Nullable String displayName) {
++        if (isEndedJavaSelection()) return;
+         onFileSelectionEnded();
+         recordImageCountHistograms(new String[] {filePath});
+-        if (nativeSelectFileDialogImpl != null) {
+-            SelectFileDialogJni.get()
++        if (mIsJavaSelection) {
++            finishJavaSelection(
++                    filePath == null ? null : Collections.singletonList(asSelectedUri(filePath)));
++        } else if (nativeSelectFileDialogImpl != null) {
++            InputNativeBindings.require().getSelectFileDialog()
+                     .onFileSelected(nativeSelectFileDialogImpl, filePath, displayName);
+         }
+     }
+@@ -1468,10 +1545,15 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+             @Nullable JniRawPtr<NativeSelectFileDialogImpl> nativeSelectFileDialogImpl,
+             String[] filePathArray,
+             String[] displayNameArray) {
++        if (isEndedJavaSelection()) return;
+         onFileSelectionEnded();
+         recordImageCountHistograms(filePathArray);
+-        if (nativeSelectFileDialogImpl != null) {
+-            SelectFileDialogJni.get()
++        if (mIsJavaSelection) {
++            var files = new ArrayList<Uri>(filePathArray.length);
++            for (String path : filePathArray) files.add(asSelectedUri(path));
++            finishJavaSelection(Collections.unmodifiableList(files));
++        } else if (nativeSelectFileDialogImpl != null) {
++            InputNativeBindings.require().getSelectFileDialog()
+                     .onMultipleFilesSelected(
+                             nativeSelectFileDialogImpl, filePathArray, displayNameArray);
+         }
+@@ -1479,10 +1561,14 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+ 
+     protected void onFileNotSelected(
+             @Nullable JniRawPtr<NativeSelectFileDialogImpl> nativeSelectFileDialogImpl) {
++        if (isEndedJavaSelection()) return;
+         onFileSelectionEnded();
+         recordImageCountHistograms(new String[] {});
+-        if (nativeSelectFileDialogImpl != null) {
+-            SelectFileDialogJni.get().onFileNotSelected(nativeSelectFileDialogImpl);
++        if (mIsJavaSelection) {
++            finishJavaSelection(null);
++        } else if (nativeSelectFileDialogImpl != null) {
++            InputNativeBindings.require().getSelectFileDialog()
++                    .onFileNotSelected(nativeSelectFileDialogImpl);
+         }
+     }
+ 
+@@ -1775,8 +1861,10 @@ public class SelectFileDialog implements WindowAndroid.IntentCallback, PhotoPick
+     public boolean doesCallerHavePermissionForUri(Uri uri) {
+         assert ThreadUtils.runningOnUiThread();
+ 
+-        if (!UiAndroidFeatureMap.isEnabled(UiAndroidFeatures.CHECK_INTENT_CALLER_PERMISSION)
+-                || Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
++        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM
++                || (!mIsJavaSelection
++                        && !UiAndroidFeatureMap.isEnabled(
++                                UiAndroidFeatures.CHECK_INTENT_CALLER_PERMISSION))) {
+             return true;
+         }
+         if ((Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA
+diff --git a/ui/android/java/src/org/chromium/ui/base/WindowAndroid.java b/ui/android/java/src/org/chromium/ui/base/WindowAndroid.java
+index 4c1b26d9d7c81e31245a6d9aa77aad10beec0273..bac49f1098932333fa12d7edc4bc6052162f2341 100644
+--- a/ui/android/java/src/org/chromium/ui/base/WindowAndroid.java
++++ b/ui/android/java/src/org/chromium/ui/base/WindowAndroid.java
+@@ -45,7 +45,6 @@ import org.jni_zero.CalledByNativeForTesting;
+ import org.jni_zero.JNINamespace;
+ import org.jni_zero.JniPtr;
+ import org.jni_zero.JniType;
+-import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.AconfigFlaggedApiDelegate;
+ import org.chromium.base.ActivityState;
+@@ -56,6 +55,7 @@ import org.chromium.base.DeviceInfo;
+ import org.chromium.base.Log;
+ import org.chromium.base.ObserverList;
+ import org.chromium.base.PackageManagerUtils;
++import org.chromium.base.ResettersForTesting;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.base.TraceEvent;
+ import org.chromium.base.UnownedUserDataHost;
+@@ -623,7 +623,7 @@ public class WindowAndroid
+         if (UiAndroidFeatureList.sAndroidWindowOcclusionOptimizations.getValue()) {
+             mOcclusionSupplier.set(isOccluded);
+             if (mNativeWindowAndroid != 0) {
+-                WindowAndroidJni.get().onOcclusionChanged(mNativeWindowAndroid, isOccluded);
++                nativeMethods().onOcclusionChanged(mNativeWindowAndroid, isOccluded);
+             }
+         }
+ 
+@@ -947,7 +947,7 @@ public class WindowAndroid
+      */
+     public void onVisibilityChanged(boolean visible) {
+         if (mNativeWindowAndroid == 0) return;
+-        WindowAndroidJni.get().onVisibilityChanged(mNativeWindowAndroid, visible);
++        nativeMethods().onVisibilityChanged(mNativeWindowAndroid, visible);
+     }
+ 
+     /**
+@@ -955,9 +955,9 @@ public class WindowAndroid
+      * has been stopped.
+      */
+     protected void onActivityStopped() {
+-        if (mNativeWindowAndroid == 0) return;
++        if (mNativeWindowAndroid == 0 && WindowAndroidNative.hasNativeWindow()) return;
+         for (ActivityStateObserver observer : mActivityStateObservers) observer.onActivityStopped();
+-        WindowAndroidJni.get().onActivityStopped(mNativeWindowAndroid);
++        if (mNativeWindowAndroid != 0) nativeMethods().onActivityStopped(mNativeWindowAndroid);
+     }
+ 
+     /**
+@@ -966,7 +966,7 @@ public class WindowAndroid
+      */
+     protected void onActivityStarted() {
+         if (mNativeWindowAndroid == 0) return;
+-        WindowAndroidJni.get().onActivityStarted(mNativeWindowAndroid);
++        nativeMethods().onActivityStarted(mNativeWindowAndroid);
+     }
+ 
+     protected void onActivityPaused() {
+@@ -1245,7 +1245,7 @@ public class WindowAndroid
+         // Destroys the c++ WindowAndroid object if one has been created.
+         if (mNativeWindowAndroid != 0) {
+             // Native code clears |mNativeWindowAndroid|.
+-            WindowAndroidJni.get().destroy(mNativeWindowAndroid);
++            nativeMethods().destroy(mNativeWindowAndroid);
+         }
+ 
+         mUnownedUserDataHost.destroy();
+@@ -1280,13 +1280,14 @@ public class WindowAndroid
+     @CalledByNative
+     private long getNativePointer() {
+         if (mNativeWindowAndroid == 0) {
++            WindowAndroidNative.Natives methods = getNativeMethods();
++            if (methods == null) return 0;
+             mNativeWindowAndroid =
+-                    WindowAndroidJni.get()
+-                            .init(
+-                                    this,
+-                                    mDisplayAndroid.getDisplayId(),
+-                                    getMouseWheelScrollFactor(),
+-                                    getWindowIsWideColorGamut());
++                    methods.init(
++                            this,
++                            mDisplayAndroid.getDisplayId(),
++                            getMouseWheelScrollFactor(),
++                            getWindowIsWideColorGamut());
+             onAdaptiveRefreshRateInfoChanged(mDisplayAndroid.getAdaptiveRefreshRateInfo());
+         }
+         return mNativeWindowAndroid;
+@@ -1476,7 +1477,7 @@ public class WindowAndroid
+     @Override
+     public void onRefreshRateChanged(float refreshRate) {
+         if (mNativeWindowAndroid != 0) {
+-            WindowAndroidJni.get().onUpdateRefreshRate(mNativeWindowAndroid, refreshRate);
++            nativeMethods().onUpdateRefreshRate(mNativeWindowAndroid, refreshRate);
+         }
+     }
+ 
+@@ -1520,7 +1521,7 @@ public class WindowAndroid
+             mDisplayAndroid = newDisplay;
+             mDisplayAndroid.addObserver(this);
+             if (mNativeWindowAndroid != 0) {
+-                WindowAndroidJni.get()
++                nativeMethods()
+                         .onUpdateDisplayId(mNativeWindowAndroid, mDisplayAndroid.getDisplayId());
+                 onAdaptiveRefreshRateInfoChanged(mDisplayAndroid.getAdaptiveRefreshRateInfo());
+                 onRefreshRateChanged(mDisplayAndroid.getRefreshRate());
+@@ -1549,7 +1550,7 @@ public class WindowAndroid
+                 dpPerSecondArray[i] = point.getDpPerSecond();
+             }
+         }
+-        WindowAndroidJni.get()
++        nativeMethods()
+                 .onAdaptiveRefreshRateInfoChanged(
+                         mNativeWindowAndroid,
+                         arrInfo.supportsAdaptiveRefreshRate,
+@@ -1599,7 +1600,7 @@ public class WindowAndroid
+         if (changed) {
+             mSupportedRefreshRateModes = supportedRefreshRateModes;
+             if (mNativeWindowAndroid != 0) {
+-                WindowAndroidJni.get()
++                nativeMethods()
+                         .onSupportedRefreshRatesUpdated(
+                                 mNativeWindowAndroid, getSupportedRefreshRates());
+             }
+@@ -1678,7 +1679,7 @@ public class WindowAndroid
+ 
+     void onOverlayTransformUpdated() {
+         if (mNativeWindowAndroid != 0) {
+-            WindowAndroidJni.get().onOverlayTransformUpdated(mNativeWindowAndroid);
++            nativeMethods().onOverlayTransformUpdated(mNativeWindowAndroid);
+         }
+     }
+ 
+@@ -1710,7 +1711,7 @@ public class WindowAndroid
+     public void setUnfoldLatencyBeginTime(long beginTimestampMs) {
+         try (TraceEvent e = TraceEvent.scoped("setUnfoldLatencyBeginTime")) {
+             if (mNativeWindowAndroid != 0) {
+-                WindowAndroidJni.get()
++                nativeMethods()
+                         .sendUnfoldLatencyBeginTimestamp(mNativeWindowAndroid, beginTimestampMs);
+             }
+         }
+@@ -1788,7 +1789,7 @@ public class WindowAndroid
+             mPointerLockingView.releasePointerCapture();
+         }
+         if (callbackNativeWindow && mNativeWindowAndroid != 0) {
+-            WindowAndroidJni.get().onWindowPointerLockRelease(mNativeWindowAndroid);
++            nativeMethods().onWindowPointerLockRelease(mNativeWindowAndroid);
+         }
+ 
+         removePointerLockViews();
+@@ -1890,50 +1891,27 @@ public class WindowAndroid
+         }
+         mLastWindowBounds = boundsPx;
+ 
+-        WindowAndroidJni.get().onWindowPositionChanged(mNativeWindowAndroid);
++        nativeMethods().onWindowPositionChanged(mNativeWindowAndroid);
+ 
+         final long durationMs = SystemClock.elapsedRealtime() - startTimeMs;
+         RecordHistogram.recordTimesHistogram("Android.Window.TimeToUpdateWindowBounds", durationMs);
+     }
+ 
+-    @NativeMethods
+-    interface Natives {
+-        long init(
+-                WindowAndroid caller,
+-                int displayId,
+-                float scrollFactor,
+-                boolean windowIsWideColorGamut);
+-
+-        void onVisibilityChanged(long nativeWindowAndroid, boolean visible);
+-
+-        void onOcclusionChanged(long nativeWindowAndroid, boolean occluded);
+-
+-        void onActivityStopped(long nativeWindowAndroid);
+-
+-        void onActivityStarted(long nativeWindowAndroid);
+-
+-        void onUpdateRefreshRate(long nativeWindowAndroid, float refreshRate);
+-
+-        void onUpdateDisplayId(long nativeWindowAndroid, int displayId);
++    private static WindowAndroidNative.@Nullable Natives sNativeMethodsForTesting;
+ 
+-        void destroy(long nativeWindowAndroid);
+-
+-        void onSupportedRefreshRatesUpdated(
+-                long nativeWindowAndroid, float @Nullable [] supportedRefreshRates);
+-
+-        void onAdaptiveRefreshRateInfoChanged(
+-                long nativeWindowAndroid,
+-                boolean supportsAdaptiveRefreshRate,
+-                float suggestedFrameRateHigh,
+-                @JniType("std::vector<jfloat>") float[] framePerSecondArray,
+-                @JniType("std::vector<jfloat>") float[] dpPerSecondArray);
+-
+-        void onOverlayTransformUpdated(long nativeWindowAndroid);
+-
+-        void sendUnfoldLatencyBeginTimestamp(long nativeWindowAndroid, long beginTimestampMs);
++    static void setNativeMethodsForTesting(WindowAndroidNative.Natives methods) {
++        sNativeMethodsForTesting = methods;
++        ResettersForTesting.register(() -> sNativeMethodsForTesting = null);
++    }
+ 
+-        void onWindowPointerLockRelease(long nativeWindowAndroid);
++    private static WindowAndroidNative.@Nullable Natives getNativeMethods() {
++        return sNativeMethodsForTesting == null
++                ? WindowAndroidNative.get()
++                : sNativeMethodsForTesting;
++    }
+ 
+-        void onWindowPositionChanged(long nativeWindowAndroid);
++    private static WindowAndroidNative.Natives nativeMethods() {
++        return assumeNonNull(getNativeMethods());
+     }
++
+ }
+diff --git a/ui/android/java/src/org/chromium/ui/display/DisplayAndroidManager.java b/ui/android/java/src/org/chromium/ui/display/DisplayAndroidManager.java
+index dfdd605403ef2a502fe8780ed36a664ea35bf0f1..5dba9cf5b9519ceabac40cf49a889580809c7ff1 100644
+--- a/ui/android/java/src/org/chromium/ui/display/DisplayAndroidManager.java
++++ b/ui/android/java/src/org/chromium/ui/display/DisplayAndroidManager.java
+@@ -24,7 +24,6 @@ import androidx.annotation.VisibleForTesting;
+ 
+ import org.jni_zero.CalledByNative;
+ import org.jni_zero.JNINamespace;
+-import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.ContextUtils;
+ import org.chromium.base.Log;
+@@ -323,7 +322,7 @@ public class DisplayAndroidManager {
+ 
+     private void setNativePointer(long nativePointer) {
+         mNativePointer = nativePointer;
+-        DisplayAndroidManagerJni.get().setPrimaryDisplayId(mNativePointer, mMainSdkDisplayId);
++        nativeMethods().setPrimaryDisplayId(mNativePointer, mMainSdkDisplayId);
+ 
+         for (int i = 0; i < mIdMap.size(); ++i) {
+             updateDisplayOnNativeSide(mIdMap.valueAt(i));
+@@ -394,7 +393,7 @@ public class DisplayAndroidManager {
+ 
+         displayAndroid.onDisplayRemoved();
+         if (mNativePointer != 0) {
+-            DisplayAndroidManagerJni.get().removeDisplay(mNativePointer, sdkDisplayId);
++            nativeMethods().removeDisplay(mNativePointer, sdkDisplayId);
+         }
+         mIdMap.remove(sdkDisplayId);
+     }
+@@ -440,7 +439,7 @@ public class DisplayAndroidManager {
+     /* package */ void updateDisplayOnNativeSide(DisplayAndroid displayAndroid) {
+         if (mNativePointer == 0) return;
+ 
+-        DisplayAndroidManagerJni.get()
++        nativeMethods()
+                 .updateDisplay(
+                         mNativePointer,
+                         displayAndroid.getDisplayId(),
+@@ -471,11 +470,11 @@ public class DisplayAndroidManager {
+     @VisibleForTesting
+     public @Nullable DisplayAndroid getDisplayMatching(Rect matchRect) {
+         if (mNativePointer == 0) {
+-            return null;
++            return DisplayAndroidNative.hasNativeScreen() ? null : matchAndroidDisplay(matchRect);
+         }
+ 
+         int sdkDisplayId =
+-                DisplayAndroidManagerJni.get()
++                nativeMethods()
+                         .getDisplaySdkMatching(
+                                 mNativePointer,
+                                 matchRect.left,
+@@ -485,33 +484,39 @@ public class DisplayAndroidManager {
+         return mIdMap.get(sdkDisplayId);
+     }
+ 
+-    @NativeMethods
+-    interface Natives {
+-        void updateDisplay(
+-                long nativeDisplayAndroidManager,
+-                int sdkDisplayId,
+-                @Nullable String label,
+-                int[] bounds, // {left, top, right, bottom} in dip
+-                int[] workArea, // {left, top, right, bottom} in dip
+-                int wight, // in physical pixels
+-                int height, // in physical pixels
+-                float dipScale,
+-                float xDpi,
+-                float yDpi,
+-                int rotationDegrees,
+-                int bitsPerPixel,
+-                int bitsPerComponent,
+-                boolean isWideColorGamut,
+-                boolean isHdr,
+-                float hdrMaxLuminanceRatio,
+-                boolean isInternal);
+-
+-        void removeDisplay(long nativeDisplayAndroidManager, int sdkDisplayId);
+-
+-        void setPrimaryDisplayId(long nativeDisplayAndroidManager, int sdkDisplayId);
+-
+-        int getDisplaySdkMatching(
+-                long nativeDisplayAndroidManager, int x, int y, int width, int height);
++    @VisibleForTesting
++    @Nullable DisplayAndroid matchAndroidDisplay(Rect matchRect) {
++        DisplayAndroid primary = mIdMap.get(mMainSdkDisplayId);
++        if (!isDisplayTopologyAvailable()) return primary;
++
++        boolean isPoint = matchRect.isEmpty();
++        DisplayAndroid best = null;
++        long bestScore = Long.MIN_VALUE;
++        for (int i = 0; i < mIdMap.size(); i++) {
++            DisplayAndroid candidate = mIdMap.valueAt(i);
++            Rect bounds = candidate.getBounds();
++            long score;
++            if (isPoint) {
++                int x = matchRect.left;
++                int y = matchRect.top;
++                if (bounds.contains(x, y)) return candidate;
++                long dx = Math.max(0, Math.max((long) bounds.left - x, (long) x - bounds.right));
++                long dy = Math.max(0, Math.max((long) bounds.top - y, (long) y - bounds.bottom));
++                score = -(dx + dy);
++            } else {
++                if (!bounds.intersect(matchRect)) continue;
++                score = (long) bounds.width() * bounds.height();
++            }
++            if (score > bestScore) {
++                best = candidate;
++                bestScore = score;
++            }
++        }
++        return best == null ? primary : best;
++    }
++
++    private static DisplayAndroidNative.Natives nativeMethods() {
++        return assumeNonNull(DisplayAndroidNative.get());
+     }
+ 
+     public static void setInstanceForTesting(DisplayAndroidManager displayAndroidManager) {
+diff --git a/ui/android/java/src/org/chromium/ui/listmenu/MenuModelBridge.java b/ui/android/java/src/org/chromium/ui/listmenu/MenuModelBridge.java
+index e5490beaa412822b278981a11da67d4759c64d2b..386b412ef1b58d524020503d15f416c1b8604e79 100644
+--- a/ui/android/java/src/org/chromium/ui/listmenu/MenuModelBridge.java
++++ b/ui/android/java/src/org/chromium/ui/listmenu/MenuModelBridge.java
+@@ -46,6 +46,10 @@ public class MenuModelBridge {
+         return new MenuModelBridge(nativePtr);
+     }
+ 
++    public static MenuModelBridge createEmpty() {
++        return new MenuModelBridge(0);
++    }
++
+     @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+     /** Returns a {@link MenuModelBridge} instance. */
+     public MenuModelBridge(long nativePtr) {
+diff --git a/ui/android/java/src/org/chromium/ui/resources/ResourceFactory.java b/ui/android/java/src/org/chromium/ui/resources/ResourceFactory.java
+index dd17cb6c2eb8ed4ca70457d99edff6e8c378eb95..47afb34dd077934938ff770c0a3529355fc8cc1c 100644
+--- a/ui/android/java/src/org/chromium/ui/resources/ResourceFactory.java
++++ b/ui/android/java/src/org/chromium/ui/resources/ResourceFactory.java
+@@ -6,9 +6,12 @@ package org.chromium.ui.resources;
+ 
+ import android.graphics.Rect;
+ 
++import androidx.annotation.VisibleForTesting;
++
+ import org.jni_zero.JNINamespace;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ResettersForTesting;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.ui.resources.statics.NinePatchData;
+@@ -17,24 +20,34 @@ import org.chromium.ui.resources.statics.NinePatchData;
+ @JNINamespace("ui")
+ @NullMarked
+ public class ResourceFactory {
++    private static @Nullable Natives sNativesForTesting;
++
+     public static long createBitmapResource(@Nullable NinePatchData ninePatchData) {
+-        return ninePatchData == null
+-                ? ResourceFactoryJni.get().createBitmapResource()
+-                : createNinePatchBitmapResource(
+-                        ninePatchData.getPadding(), ninePatchData.getAperture());
++        var natives = sNativesForTesting;
++        if (natives == null) {
++            var bindings = CompositorResourceBindings.INSTANCE;
++            if (bindings == null) return 0;
++            natives = bindings.getFactory();
++        }
++        if (ninePatchData == null) return natives.createBitmapResource();
++        Rect padding = ninePatchData.getPadding();
++        Rect aperture = ninePatchData.getAperture();
++        return natives.createNinePatchBitmapResource(
++                padding.left,
++                padding.top,
++                padding.right,
++                padding.bottom,
++                aperture.left,
++                aperture.top,
++                aperture.right,
++                aperture.bottom);
+     }
+ 
+-    private static long createNinePatchBitmapResource(Rect padding, Rect aperture) {
+-        return ResourceFactoryJni.get()
+-                .createNinePatchBitmapResource(
+-                        padding.left,
+-                        padding.top,
+-                        padding.right,
+-                        padding.bottom,
+-                        aperture.left,
+-                        aperture.top,
+-                        aperture.right,
+-                        aperture.bottom);
++    @VisibleForTesting
++    public static void setNativesForTesting(Natives bindings) {
++        var previous = sNativesForTesting;
++        sNativesForTesting = bindings;
++        ResettersForTesting.register(() -> sNativesForTesting = previous);
+     }
+ 
+     @NativeMethods
+diff --git a/ui/android/java/src/org/chromium/ui/resources/ResourceManager.java b/ui/android/java/src/org/chromium/ui/resources/ResourceManager.java
+index 863d89a39c3061b60190b285542ecc7e5bd10e20..55d5360f8bfa61505a98bcbc5ef13d54dcdecc88 100644
+--- a/ui/android/java/src/org/chromium/ui/resources/ResourceManager.java
++++ b/ui/android/java/src/org/chromium/ui/resources/ResourceManager.java
+@@ -47,7 +47,7 @@ public class ResourceManager implements ResourceLoaderCallback {
+     private ResourceManager(
+             Resources resources,
+             int minScreenSideLength,
+-            JniRawPtr<NativeResourceManagerImpl> staticResourceManagerPtr) {
++            @Nullable JniRawPtr<NativeResourceManagerImpl> staticResourceManagerPtr) {
+         registerResourceLoader(
+                 new StaticResourceLoader(AndroidResourceType.STATIC, this, resources));
+         registerResourceLoader(new DynamicResourceLoader(AndroidResourceType.DYNAMIC, this));
+@@ -70,6 +70,16 @@ public class ResourceManager implements ResourceLoaderCallback {
+     static ResourceManager create(
+             WindowAndroid windowAndroid,
+             JniRawPtr<NativeResourceManagerImpl> staticResourceManagerPtr) {
++        return createWithLoaders(windowAndroid, staticResourceManagerPtr);
++    }
++
++    public static ResourceManager createForAndroidViews(WindowAndroid windowAndroid) {
++        return createWithLoaders(windowAndroid, null);
++    }
++
++    private static ResourceManager createWithLoaders(
++            WindowAndroid windowAndroid,
++            @Nullable JniRawPtr<NativeResourceManagerImpl> staticResourceManagerPtr) {
+         Context context = windowAndroid.getContext().get();
+         // This call should happen early enough (i.e. during construction) that this context should
+         // not yet have been released.
+@@ -146,7 +156,7 @@ public class ResourceManager implements ResourceLoaderCallback {
+         if (mNativeResourceManagerPtr == null) return;
+ 
+         Rect bitmapSize = resource.getBitmapSize();
+-        ResourceManagerJni.get()
++        CompositorResourceBindings.require().getManager()
+                 .onResourceReady(
+                         mNativeResourceManagerPtr,
+                         resType,
+@@ -167,13 +177,15 @@ public class ResourceManager implements ResourceLoaderCallback {
+ 
+         if (mNativeResourceManagerPtr == null) return;
+ 
+-        ResourceManagerJni.get().removeResource(mNativeResourceManagerPtr, resType, resId);
++        CompositorResourceBindings.require().getManager()
++                .removeResource(mNativeResourceManagerPtr, resType, resId);
+     }
+ 
+     /** Clear the cache of tinted assets that the native manager holds. */
+     public void clearTintedResourceCache() {
+         if (mNativeResourceManagerPtr == null) return;
+-        ResourceManagerJni.get().clearTintedResourceCache(mNativeResourceManagerPtr);
++        CompositorResourceBindings.require().getManager()
++                .clearTintedResourceCache(mNativeResourceManagerPtr);
+     }
+ 
+     @CalledByNative
+@@ -205,7 +217,14 @@ public class ResourceManager implements ResourceLoaderCallback {
+     }
+ 
+     public void assertResourceExists(int resType, int resId) {
+-        ResourceManagerJni.get()
++        if (mNativeResourceManagerPtr == null) {
++            ResourceLoader loader = mResourceLoaders.get(resType);
++            if (loader instanceof DynamicResourceLoader dynamicLoader) {
++                assert dynamicLoader.getResource(resId) != null;
++            }
++            return;
++        }
++        CompositorResourceBindings.require().getManager()
+                 .assertResourceExists(assumeNonNull(mNativeResourceManagerPtr), resType, resId);
+     }
+ 
+diff --git a/ui/android/javatests/src/org/chromium/ui/base/EventForwarderDeviceTest.java b/ui/android/javatests/src/org/chromium/ui/base/EventForwarderDeviceTest.java
+index 4441a5143685bf843a8beb386ec699db82ee8438..f5d840b61ebefd8ff79cef1fd5e9ef821a91c1ad 100644
+--- a/ui/android/javatests/src/org/chromium/ui/base/EventForwarderDeviceTest.java
++++ b/ui/android/javatests/src/org/chromium/ui/base/EventForwarderDeviceTest.java
+@@ -57,7 +57,7 @@ public class EventForwarderDeviceTest {
+ 
+     @Before
+     public void setUp() {
+-        EventForwarderJni.setInstanceForTesting(mNativeMock);
++        EventForwarder.setNativesForTesting(mNativeMock);
+     }
+ 
+     @After
+diff --git a/ui/android/junit/src/org/chromium/ui/base/EventForwarderTest.java b/ui/android/junit/src/org/chromium/ui/base/EventForwarderTest.java
+index 30718ed4d8337a9f77d4e7f8d5d385d4bc64bb5d..13df1840335b77f828a39c626098245b38cfca59 100644
+--- a/ui/android/junit/src/org/chromium/ui/base/EventForwarderTest.java
++++ b/ui/android/junit/src/org/chromium/ui/base/EventForwarderTest.java
+@@ -104,7 +104,7 @@ public class EventForwarderTest {
+ 
+     @Before
+     public void setUp() {
+-        EventForwarderJni.setInstanceForTesting(mNativeMock);
++        EventForwarder.setNativesForTesting(mNativeMock);
+         mDecorView.addView(mView);
+     }
+ 
+diff --git a/ui/android/junit/src/org/chromium/ui/base/PointerLockTest.java b/ui/android/junit/src/org/chromium/ui/base/PointerLockTest.java
+index c5499a82a1296471af67fa916ef1460b7bc8c33d..ca2b644f7ac6c33a0ce75d65e315c25b8979fa44 100644
+--- a/ui/android/junit/src/org/chromium/ui/base/PointerLockTest.java
++++ b/ui/android/junit/src/org/chromium/ui/base/PointerLockTest.java
+@@ -53,7 +53,7 @@ public class PointerLockTest {
+ 
+     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
+ 
+-    @Mock private WindowAndroid.Natives mWindowAndroidJniMock;
++    @Mock private WindowAndroidNative.Natives mWindowAndroidJniMock;
+     private final TestView mPointerLockView = new TestView();
+     private final View mView = new View(ContextUtils.getApplicationContext());
+     private WindowAndroid mWindowAndroid;
+@@ -61,7 +61,7 @@ public class PointerLockTest {
+     @Before
+     public void setup() {
+         mWindowAndroid = new WindowAndroid(ContextUtils.getApplicationContext(), false);
+-        WindowAndroidJni.setInstanceForTesting(mWindowAndroidJniMock);
++        WindowAndroid.setNativeMethodsForTesting(mWindowAndroidJniMock);
+         mWindowAndroid.setNativePointerForTesting(1L);
+     }
+ 
+diff --git a/ui/android/junit/src/org/chromium/ui/base/WindowAndroidTest.java b/ui/android/junit/src/org/chromium/ui/base/WindowAndroidTest.java
+index 10916e97680ca12881c521d0b51172296f29fba1..ee417b30d2557a281d3c7b4b3cf48ebeaa34bae7 100644
+--- a/ui/android/junit/src/org/chromium/ui/base/WindowAndroidTest.java
++++ b/ui/android/junit/src/org/chromium/ui/base/WindowAndroidTest.java
+@@ -77,8 +77,8 @@ public class WindowAndroidTest {
+     @Mock private final InsetObserver mInsetObserver = mock(InsetObserver.class);
+ 
+     @Mock
+-    private final WindowAndroid.Natives mWindowAndroidNativeInterface =
+-            mock(WindowAndroid.Natives.class);
++    private final WindowAndroidNative.Natives mWindowAndroidNativeInterface =
++            mock(WindowAndroidNative.Natives.class);
+ 
+     private final List<WindowInsetObserver> mWindowInsetObservers = new ArrayList<>();
+     private WindowAndroid mWindowAndroid;
+@@ -108,7 +108,7 @@ public class WindowAndroidTest {
+                 .when(mInsetObserver)
+                 .addObserver(any(WindowInsetObserver.class));
+ 
+-        WindowAndroidJni.setInstanceForTesting(mWindowAndroidNativeInterface);
++        WindowAndroid.setNativeMethodsForTesting(mWindowAndroidNativeInterface);
+         mWindowAndroid = new WindowAndroid(mContext, false, null, mInsetObserver, true);
+         mWindowAndroid.setNativePointerForTesting(MOCK_NATIVE_POINTER);
+     }
+diff --git a/ui/android/junit/src/org/chromium/ui/display/DisplayAndroidManagerTest.java b/ui/android/junit/src/org/chromium/ui/display/DisplayAndroidManagerTest.java
+index 7e8fc05b00be4fca0a0690448a9f807cd1ed93ab..57d247604468f30c471d61b46eca0905885878d8 100644
+--- a/ui/android/junit/src/org/chromium/ui/display/DisplayAndroidManagerTest.java
++++ b/ui/android/junit/src/org/chromium/ui/display/DisplayAndroidManagerTest.java
+@@ -162,6 +162,26 @@ public class DisplayAndroidManagerTest {
+         checkDisplays("Display adding after removing is incorrect.", displayAndroidManager.mIdMap);
+     }
+ 
++    @Test
++    public void testPlatformDisplayMatching() {
++        int external = addDisplay(1920, 1080, DisplayMetrics.DENSITY_DEFAULT, "external");
++        mBounds.put(external, new RectF(1920, 0, 3840, 1080));
++        doReturn(mBounds.clone()).when(mDisplayTopologyDelegate).getAbsoluteBounds(mDisplayManager);
++        var displays = DisplayAndroidManager.getInstance();
++
++        assertEquals(
++                external, displays.matchAndroidDisplay(new Rect(1780, 0, 2540, 500)).getDisplayId());
++        assertEquals(
++                external,
++                displays.matchAndroidDisplay(new Rect(4000, 100, 4000, 100)).getDisplayId());
++        assertEquals(
++                Display.DEFAULT_DISPLAY,
++                displays.matchAndroidDisplay(new Rect(4000, 100, 4100, 180)).getDisplayId());
++        assertEquals(
++                external,
++                displays.matchAndroidDisplay(new Rect(1920, 100, 1920, 100)).getDisplayId());
++    }
++
+     @Test
+     public void testDisplayTopologyUpdates() {
+         final int externalDisplayId =
+diff --git a/ui/android/junit/src/org/chromium/ui/resources/dynamics/BitmapDynamicResourceTest.java b/ui/android/junit/src/org/chromium/ui/resources/dynamics/BitmapDynamicResourceTest.java
+index 5f089491c1f2137f1c87b2a308e747efb9309fd3..38e5c17d9782b3ce901dd31afd97638cf55aa98c 100644
+--- a/ui/android/junit/src/org/chromium/ui/resources/dynamics/BitmapDynamicResourceTest.java
++++ b/ui/android/junit/src/org/chromium/ui/resources/dynamics/BitmapDynamicResourceTest.java
+@@ -24,7 +24,6 @@ import org.chromium.base.Callback;
+ import org.chromium.base.test.BaseRobolectricTestRunner;
+ import org.chromium.ui.resources.Resource;
+ import org.chromium.ui.resources.ResourceFactory;
+-import org.chromium.ui.resources.ResourceFactoryJni;
+ 
+ import java.lang.ref.WeakReference;
+ 
+@@ -37,7 +36,7 @@ public class BitmapDynamicResourceTest {
+ 
+     @Before
+     public void setup() {
+-        ResourceFactoryJni.setInstanceForTesting(mResourceFactoryJni);
++        ResourceFactory.setNativesForTesting(mResourceFactoryJni);
+         mResource = new BitmapDynamicResource(1);
+     }
+ 
+diff --git a/ui/android/junit/src/org/chromium/ui/resources/dynamics/ViewResourceAdapterTest.java b/ui/android/junit/src/org/chromium/ui/resources/dynamics/ViewResourceAdapterTest.java
+index fa3aca8354b8a5525f7429199233403cfc46fd1e..88817178099309ec22e311a024ea9dbad8cc3701 100644
+--- a/ui/android/junit/src/org/chromium/ui/resources/dynamics/ViewResourceAdapterTest.java
++++ b/ui/android/junit/src/org/chromium/ui/resources/dynamics/ViewResourceAdapterTest.java
+@@ -30,7 +30,6 @@ import org.chromium.base.test.BaseRobolectricTestRunner;
+ import org.chromium.base.test.util.CallbackHelper;
+ import org.chromium.ui.resources.Resource;
+ import org.chromium.ui.resources.ResourceFactory;
+-import org.chromium.ui.resources.ResourceFactoryJni;
+ 
+ import java.lang.ref.WeakReference;
+ 
+@@ -48,7 +47,7 @@ public class ViewResourceAdapterTest {
+ 
+     @Before
+     public void setup() {
+-        ResourceFactoryJni.setInstanceForTesting(mResourceFactoryJni);
++        ResourceFactory.setNativesForTesting(mResourceFactoryJni);
+         CaptureUtils.setCaptureCommonHookForTesting(() -> true);
+ 
+         mViewWidth = 200;
+diff --git a/ui/android/modal_dialog_manager_bridge.cc b/ui/android/modal_dialog_manager_bridge.cc
+index 2b19b9cecacf93dea46076087539cf5f2f55b01b..d576d696c9ce8c0cea26cb5669cad54bf3d5c49a 100644
+--- a/ui/android/modal_dialog_manager_bridge.cc
++++ b/ui/android/modal_dialog_manager_bridge.cc
+@@ -8,7 +8,7 @@
+ #include "third_party/jni_zero/jni_zero.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "ui/android/ui_android_jni_headers/ModalDialogManagerBridge_jni.h"
++#include "ui/android/application_ui_jni_headers/ModalDialogManagerBridge_jni.h"
+ 
+ namespace ui {
+ 
+@@ -48,9 +48,6 @@ void ModalDialogManagerBridge::DismissDialog(
+       env, j_modal_dialog_manager_bridge_, j_modal_dialog_wrapper);
+ }
+ 
+-// `ui/android/ui_android_jni_headers/ModalDialogManagerBridge_jni.h`
+-// implementations.
+-
+ static auto JNI_ModalDialogManagerBridge_Create(
+     const jni_zero::JavaRef<jobject>& manager) {
+   return jni_zero::MakeUnique<ModalDialogManagerBridge>(manager);
+diff --git a/ui/android/modal_dialog_wrapper.cc b/ui/android/modal_dialog_wrapper.cc
+index 7df334a6f477dab390b6dafac70458993fa5bdcd..c6fb11ac90359b4684434b7c3699fec4c544e157 100644
+--- a/ui/android/modal_dialog_wrapper.cc
++++ b/ui/android/modal_dialog_wrapper.cc
+@@ -13,8 +13,6 @@
+ #include "base/functional/bind.h"
+ #include "third_party/jni_zero/default_conversions.h"
+ #include "third_party/jni_zero/jni_zero.h"
+-#include "ui/android/modal_dialog_manager_bridge.h"
+-#include "ui/android/window_android.h"
+ #include "ui/base/l10n/l10n_util.h"
+ #include "ui/base/models/dialog_model.h"
+ #include "ui/base/models/image_model.h"
+@@ -22,7 +20,6 @@
+ #include "ui/color/color_provider.h"
+ #include "ui/color/color_provider_key.h"
+ #include "ui/color/color_provider_manager.h"
+-#include "ui/display/screen.h"
+ #include "ui/events/base_event_utils.h"
+ #include "ui/events/event.h"
+ #include "ui/gfx/android/java_bitmap.h"
+@@ -31,7 +28,7 @@
+ #include "ui/strings/grit/ui_strings.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "ui/android/ui_android_jni_headers/ModalDialogWrapper_jni.h"
++#include "ui/android/modal_dialog_wrapper_jni/ModalDialogWrapper_jni.h"
+ 
+ using base::android::JavaRef;
+ using base::android::ScopedJavaLocalRef;
+@@ -43,20 +40,17 @@ ModalDialogWrapper* g_dialog_ptr_for_testing = nullptr;
+ // static:
+ void ModalDialogWrapper::ShowTabModal(
+     std::unique_ptr<ui::DialogModel> dialog_model,
+-    ui::WindowAndroid* window) {
+-  if (!window) {
+-    return;
+-  }
+-  auto* dialog_manager = window->GetModalDialogManagerBridge();
+-  if (!dialog_manager) {
++    const JavaRef<jobject>& window,
++    float scale) {
++  JNIEnv* env = base::android::AttachCurrentThread();
++  if (window.is_null() || !Java_ModalDialogWrapper_hasDialogManager(env, window)) {
+     return;
+   }
+   ModalDialogWrapper* tab_modal =
+-      new ModalDialogWrapper(std::move(dialog_model), window);
++      new ModalDialogWrapper(std::move(dialog_model), window, scale);
+   g_dialog_ptr_for_testing = tab_modal;
+   tab_modal->BuildPropertyModel();
+-  dialog_manager->ShowDialog(tab_modal->java_obj_,
+-                             ModalDialogManagerBridge::ModalDialogType::kTab);
++  Java_ModalDialogWrapper_showTabModal(env, tab_modal->java_obj_);
+   // `tab_modal` will delete itself when dialog is dismissed.
+ }
+ 
+@@ -68,12 +62,12 @@ ModalDialogWrapper* ModalDialogWrapper::GetDialogForTesting() {
+ // private:
+ ModalDialogWrapper::ModalDialogWrapper(
+     std::unique_ptr<DialogModel> dialog_model,
+-    ui::WindowAndroid* window_android)
+-    : dialog_model_(std::move(dialog_model)), window_android_(window_android) {
++    const JavaRef<jobject>& window,
++    float scale)
++    : dialog_model_(std::move(dialog_model)), scale_(scale) {
+   dialog_model_->set_host(DialogModelHost::GetPassKey(), this);
+   JNIEnv* env = base::android::AttachCurrentThread();
+-  java_obj_ = Java_ModalDialogWrapper_create(env, jni_zero::MakeRaw(this),
+-                                             window_android_->GetJavaObject());
++  java_obj_ = Java_ModalDialogWrapper_create(env, jni_zero::MakeRaw(this), window);
+ }
+ 
+ ModalDialogWrapper::~ModalDialogWrapper() {
+@@ -227,14 +221,6 @@ ModalDialogWrapper::GetButtonStyles() const {
+   return ModalDialogButtonStyles::kPrimaryOutlineNegativeOutline;
+ }
+ 
+-float GetScaleFactor(WindowAndroid* window) {
+-  display::Screen* screen = display::Screen::Get();
+-  if (!screen || !window) {
+-    return 1.0f;
+-  }
+-  return screen->GetPreferredScaleFactorForWindow(window).value_or(1.0f);
+-}
+-
+ void ModalDialogWrapper::BuildPropertyModel() {
+   JNIEnv* env = base::android::AttachCurrentThread();
+ 
+@@ -250,7 +236,7 @@ void ModalDialogWrapper::BuildPropertyModel() {
+       env, java_obj_, dialog_model_->title(DialogModelHost::GetPassKey()),
+       ok_button_label, cancel_button_label, static_cast<int>(buttonStyles));
+ 
+-  float scale = GetScaleFactor(window_android_);
++  float scale = scale_;
+   SkBitmap bitmap =
+       getIconBitmap(dialog_model_->icon(DialogModelHost::GetPassKey()), scale);
+   if (!bitmap.isNull()) {
+@@ -394,10 +380,8 @@ void ModalDialogWrapper::Destroy() {
+ }
+ 
+ void ModalDialogWrapper::Close() {
+-  auto* dialog_manager = window_android_->GetModalDialogManagerBridge();
+-  CHECK(dialog_manager) << "The destruction of the ModalDialogManager.java "
+-                           "should also destroy this dialog wrapper.";
+-  dialog_manager->DismissDialog(java_obj_);
++  Java_ModalDialogWrapper_dismissFromNative(base::android::AttachCurrentThread(),
++                                            java_obj_);
+ }
+ 
+ void ModalDialogWrapper::OnDialogButtonChanged() {}
+diff --git a/ui/android/modal_dialog_wrapper.h b/ui/android/modal_dialog_wrapper.h
+index 6520685d7ea148a9652f3d3b1e0a454be3ef3fb9..0b41bd9d3a1540baef8a9ad133a0da0a712968a0 100644
+--- a/ui/android/modal_dialog_wrapper.h
++++ b/ui/android/modal_dialog_wrapper.h
+@@ -5,6 +5,7 @@
+ #ifndef UI_ANDROID_MODAL_DIALOG_WRAPPER_H_
+ #define UI_ANDROID_MODAL_DIALOG_WRAPPER_H_
+ 
++#include <memory>
+ #include <optional>
+ #include <vector>
+ 
+@@ -51,6 +52,9 @@ class UI_ANDROID_EXPORT ModalDialogWrapper : public DialogModelHost,
+ 
+   static void ShowTabModal(std::unique_ptr<ui::DialogModel> dialog_model,
+                            ui::WindowAndroid* window);
++  static void ShowTabModal(std::unique_ptr<ui::DialogModel> dialog_model,
++                           const base::android::JavaRef<jobject>& window,
++                           float scale);
+ 
+   static ModalDialogWrapper* GetDialogForTesting();
+ 
+@@ -106,7 +110,8 @@ class UI_ANDROID_EXPORT ModalDialogWrapper : public DialogModelHost,
+                            NoCrashOnJavaDismissAfterNativeDestroy);
+ 
+   ModalDialogWrapper(std::unique_ptr<ui::DialogModel> dialog_model,
+-                     ui::WindowAndroid* window_android);
++                     const base::android::JavaRef<jobject>& window,
++                     float scale);
+ 
+   // `DialogModelHost`:
+   void Close() override;
+@@ -125,7 +130,7 @@ class UI_ANDROID_EXPORT ModalDialogWrapper : public DialogModelHost,
+   ElementIdentifier checkbox_id_;
+   std::vector<raw_ptr<DialogModelMenuItem>> menu_items_;
+ 
+-  const raw_ptr<WindowAndroid> window_android_;
++  const float scale_;
+ 
+   base::android::ScopedJavaGlobalRef<jobject> java_obj_;
+ };
+diff --git a/ui/android/resources/resource_factory.cc b/ui/android/resources/resource_factory.cc
+index 8767decdb155237115b19521004440d50c9d3edc..529bf0ec608b2123babb95963e8f7c6a784cb64e 100644
+--- a/ui/android/resources/resource_factory.cc
++++ b/ui/android/resources/resource_factory.cc
+@@ -6,7 +6,7 @@
+ #include "ui/gfx/geometry/rect.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "ui/android/ui_android_jni_headers/ResourceFactory_jni.h"
++#include "ui/android/compositor_resources_jni/ResourceFactory_jni.h"
+ 
+ namespace ui {
+ 
+diff --git a/ui/android/resources/resource_manager_impl.cc b/ui/android/resources/resource_manager_impl.cc
+index 184307767bebc9cd66caded78408901447d7417e..14e30c8eca6aea5a88f2121ce3f448810e0d5f2a 100644
+--- a/ui/android/resources/resource_manager_impl.cc
++++ b/ui/android/resources/resource_manager_impl.cc
+@@ -31,7 +31,7 @@
+ #include "ui/gfx/android/java_bitmap.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "ui/android/ui_android_jni_headers/ResourceManager_jni.h"
++#include "ui/android/compositor_resources_jni/ResourceManager_jni.h"
+ 
+ using base::android::JavaRef;
+ 
+diff --git a/ui/android/window_android.cc b/ui/android/window_android.cc
+index 08708545b7ea6a871375755c5ecd790552e82095..ce1ccd347f50c1922129ce8d2d277452bc9e8a78 100644
+--- a/ui/android/window_android.cc
++++ b/ui/android/window_android.cc
+@@ -16,6 +16,7 @@
+ #include "base/metrics/histogram_macros.h"
+ #include "base/observer_list.h"
+ #include "base/trace_event/trace_event.h"
++#include "ui/android/accelerator_manager_android.h"
+ #include "ui/android/color_utils_android.h"
+ #include "ui/android/display_android_manager.h"
+ #include "ui/android/modal_dialog_manager_bridge.h"
+@@ -32,6 +33,7 @@
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+ #include "ui/android/ui_android_jni_headers/WindowAndroid_jni.h"
++#include "ui/android/ui_android_jni_headers/WindowAndroidNative_jni.h"
+ 
+ namespace ui {
+ 
+@@ -41,6 +43,11 @@ using base::android::ScopedJavaLocalRef;
+ 
+ const float kDefaultMouseWheelTickMultiplier = 64;
+ 
++AcceleratorManagerAndroid* AcceleratorManagerAndroid::FromWindow(
++    WindowAndroid* window) {
++  return window ? FromJavaWindow(window->GetJavaObject()) : nullptr;
++}
++
+ WindowAndroid::ScopedSelectionHandles::ScopedSelectionHandles(
+     WindowAndroid* window)
+     : window_(window) {
+@@ -502,11 +509,11 @@ base::android::ScopedJavaLocalRef<jobject> WindowAndroid::GetContext() const {
+ // Native JNI methods
+ // ----------------------------------------------------------------------------
+ 
+-static int64_t JNI_WindowAndroid_Init(JNIEnv* env,
+-                                      const JavaRef<JWindowAndroid>& obj,
+-                                      int32_t sdk_display_id,
+-                                      float scroll_factor,
+-                                      bool window_is_wide_color_gamut) {
++static int64_t JNI_WindowAndroidNative_Init(JNIEnv* env,
++                                           const JavaRef<JWindowAndroid>& obj,
++                                           int32_t sdk_display_id,
++                                           float scroll_factor,
++                                           bool window_is_wide_color_gamut) {
+   WindowAndroid* window = new WindowAndroid(
+       env, obj, sdk_display_id, scroll_factor, window_is_wide_color_gamut);
+   return reinterpret_cast<intptr_t>(window);
+@@ -515,3 +522,4 @@ static int64_t JNI_WindowAndroid_Init(JNIEnv* env,
+ }  // namespace ui
+ 
+ DEFINE_JNI(WindowAndroid)
++DEFINE_JNI(WindowAndroidNative)
+diff --git a/ui/base/BUILD.gn b/ui/base/BUILD.gn
+index e8432d33f69299ce5a7c9d9eb8fc1d39e89ec223..5a2dc5a48d64d874a63ba990ac3107678dfab937 100644
+--- a/ui/base/BUILD.gn
++++ b/ui/base/BUILD.gn
+@@ -927,7 +927,7 @@ static_library("test_support") {
+ if (is_android) {
+   generate_jni("ui_base_jni_headers") {
+     sources = [
+-      "../android/java/src/org/chromium/ui/base/DeviceFormFactor.java",
++      "../android/java/src/org/chromium/ui/base/DeviceFormFactorResource.java",
+       "../android/java/src/org/chromium/ui/base/IdleDetector.java",
+       "../android/java/src/org/chromium/ui/base/LocalizationUtils.java",
+       "../android/java/src/org/chromium/ui/base/ResourceBundle.java",
+diff --git a/ui/base/device_form_factor_android.cc b/ui/base/device_form_factor_android.cc
+index 5cc65ab1ef0463d140498e181f6bbd8e08ff2422..421d12229b77ab310f4d03d98897bdcdc8ff4d39 100644
+--- a/ui/base/device_form_factor_android.cc
++++ b/ui/base/device_form_factor_android.cc
+@@ -10,7 +10,7 @@
+ #include "base/debug/dump_without_crashing.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "ui/base/ui_base_jni_headers/DeviceFormFactor_jni.h"
++#include "ui/base/ui_base_jni_headers/DeviceFormFactorResource_jni.h"
+ 
+ namespace ui {
+ 
+@@ -39,7 +39,7 @@ DeviceFormFactor GetDeviceFormFactor() {
+   bool is_tablet;
+   if (base::android::IsJavaAvailable()) {
+     is_tablet =
+-        Java_DeviceFormFactor_isTablet(base::android::AttachCurrentThread());
++        Java_DeviceFormFactorResource_isTablet(base::android::AttachCurrentThread());
+   } else {
+     DCHECK(false) << "Checking if tablet in the renderer process is not"
+                      "supported. See b/478256667.";
+@@ -56,4 +56,4 @@ DeviceFormFactor GetDeviceFormFactor() {
+ 
+ }  // namespace ui
+ 
+-DEFINE_JNI(DeviceFormFactor)
++DEFINE_JNI(DeviceFormFactorResource)
+diff --git a/ui/base/resource/resource_bundle.cc b/ui/base/resource/resource_bundle.cc
+index 27587c1eb9ed6c28e155b1c5627a6d4ec28c64c3..38987790447b36f83a11bbf28443b9a76ea0ba6a 100644
+--- a/ui/base/resource/resource_bundle.cc
++++ b/ui/base/resource/resource_bundle.cc
+@@ -924,9 +924,13 @@ std::string ResourceBundle::LoadDataResourceString(int resource_id) const {
+ std::string ResourceBundle::LoadDataResourceStringForScale(
+     int resource_id,
+     ResourceScaleFactor scaling_factor) const {
++  return DecodeDataResourceString(
++      GetRawDataResourceForScale(resource_id, scaling_factor));
++}
++
++std::string ResourceBundle::DecodeDataResourceString(std::string_view data) {
+   std::string output;
+-  DecompressIfNeeded(GetRawDataResourceForScale(resource_id, scaling_factor),
+-                     &output);
++  DecompressIfNeeded(data, &output);
+   return output;
+ }
+ 
+@@ -943,9 +947,7 @@ std::string ResourceBundle::LoadLocalizedResourceString(int resource_id) const {
+   if (data.empty()) {
+     data = GetRawDataResource(resource_id);
+   }
+-  std::string output;
+-  DecompressIfNeeded(data, &output);
+-  return output;
++  return DecodeDataResourceString(data);
+ }
+ 
+ bool ResourceBundle::IsCompressed(int resource_id) const {
+diff --git a/ui/base/resource/resource_bundle.h b/ui/base/resource/resource_bundle.h
+index 570d1db2414e22e771c7264314818e9aedd3be43..4865ffcabf054a8fe0643c905f050fb4692dc840 100644
+--- a/ui/base/resource/resource_bundle.h
++++ b/ui/base/resource/resource_bundle.h
+@@ -381,6 +381,8 @@ class COMPONENT_EXPORT(UI_BASE) ResourceBundle {
+   // Bug: https://bugs.chromium.org/p/chromium/issues/detail?id=973417
+   std::string LoadDataResourceString(int resource_id) const;
+ 
++  static std::string DecodeDataResourceString(std::string_view data);
++
+   // Return the contents of a scale dependent resource, decompressed into
+   // a newly allocated string given the resource id.
+   std::string LoadDataResourceStringForScale(

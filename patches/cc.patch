@@ -1,0 +1,81 @@
+diff --git a/cc/paint/paint_op.cc b/cc/paint/paint_op.cc
+index a6adfe9afa400d7a8e1f1f654439cfd71bfada67..be4aac211b224dd56f4ddbb907f33ddef90fd9f6 100644
+--- a/cc/paint/paint_op.cc
++++ b/cc/paint/paint_op.cc
+@@ -1806,12 +1806,16 @@ void DrawTextSlugsOp::RasterWithFlags(const DrawTextSlugsOp* op,
+     SkPDF::SetNodeId(canvas, op->node_id);
+   }
+ 
++  auto draw_blob = [op](SkCanvas* c, const SkPaint& p) {
++    DCHECK(op->blob);
++    c->drawTextBlob(op->blob.get(), op->x, op->y, p);
++  };
++#if defined(SK_GANESH) || defined(SK_GRAPHITE)
+   // flags may contain DrawLooper for shadow effect, so we need to convert
+   // SkTextBlob to slug for each run.
+   size_t i = 0;
+-  flags->DrawToSk(canvas, [op, &i](SkCanvas* c, const SkPaint& p) {
+-    DCHECK(op->blob);
+-    c->drawTextBlob(op->blob.get(), op->x, op->y, p);
++  flags->DrawToSk(canvas, [op, &i, &draw_blob](SkCanvas* c, const SkPaint& p) {
++    draw_blob(c, p);
+     auto s = sktext::gpu::Slug::ConvertBlob(c, *op->blob, {op->x, op->y}, p);
+     if (i == 0) {
+       op->slug = std::move(s);
+@@ -1820,6 +1824,9 @@ void DrawTextSlugsOp::RasterWithFlags(const DrawTextSlugsOp* op,
+     }
+     i++;
+   });
++#else
++  flags->DrawToSk(canvas, draw_blob);
++#endif
+ 
+   if (op->node_id) {
+     SkPDF::SetNodeId(canvas, 0);
+@@ -1830,6 +1837,7 @@ void DrawSlugOp::RasterWithFlags(const DrawSlugOp* op,
+                                  const PaintFlags* flags,
+                                  SkCanvas* canvas,
+                                  const PlaybackParams& params) {
++#if defined(SK_GANESH) || defined(SK_GRAPHITE)
+   size_t i = 0;
+   flags->DrawToSk(canvas, [op, &params, &i](SkCanvas* c, const SkPaint& p) {
+     if (i < 1 + op->extra_slugs.size()) {
+@@ -1841,6 +1849,10 @@ void DrawSlugOp::RasterWithFlags(const DrawSlugOp* op,
+     }
+     ++i;
+   });
++#else
++  DCHECK(!op->slug);
++  DCHECK(op->extra_slugs.empty());
++#endif
+ }
+ 
+ void RestoreOp::Raster(const RestoreOp* op,
+diff --git a/cc/paint/paint_op_buffer.cc b/cc/paint/paint_op_buffer.cc
+index 78a6d21b8a810534177672e98e711483d6bb8361..a3e3519b9bb092bf224b3d7808c93b64af7ae49d 100644
+--- a/cc/paint/paint_op_buffer.cc
++++ b/cc/paint/paint_op_buffer.cc
+@@ -653,15 +653,18 @@ void PaintOpBuffer::Playback(SkCanvas* canvas,
+       continue;
+ 
+     if (op->IsPaintOpWithFlags()) {
+-      int max_texture_size;
++      int max_texture_size = 0;
++#if defined(SK_GANESH)
+       if (auto* context = canvas->recordingContext()) {
+         max_texture_size = context->maxTextureSize();
+-      } else if (auto* recorder = canvas->recorder()) {
++      }
++#endif
++#if defined(SK_GRAPHITE)
++      if (auto* recorder = canvas->recorder();
++          recorder && !canvas->recordingContext()) {
+         max_texture_size = recorder->maxTextureSize();
+-      } else {
+-        // This can happen in tests.
+-        max_texture_size = 0;
+       }
++#endif
+ 
+       const auto& flags_op = static_cast<const PaintOpWithFlags&>(*op);
+       ScopedRasterFlags scoped_flags(

@@ -1,0 +1,28 @@
+diff --git a/media/base/android/BUILD.gn b/media/base/android/BUILD.gn
+index 62708bf52cd68591bf0d90a851a90dfc481c18b3..bc85413fee6e22203f63c62d8aa9995cf7c71bdd 100644
+--- a/media/base/android/BUILD.gn
++++ b/media/base/android/BUILD.gn
+@@ -151,6 +151,10 @@ if (is_android) {
+     class_name = "org.chromium.media.MediaFeatures"
+   }
+ 
++  android_library("media_features_java") {
++    srcjar_deps = [ ":java_features" ]
++  }
++
+   android_library("media_java") {
+     visibility = [ "//*" ]
+     deps = [
+@@ -164,11 +168,11 @@ if (is_android) {
+ 
+     srcjar_deps = [
+       ":java_enums",
+-      ":java_features",
+       ":java_switches",
+       ":media_jni_headers",
+       "//media/base:java_enums",
+     ]
++    public_deps = [ ":media_features_java" ]
+     sources = [
+       "java/src/org/chromium/media/AudioDeviceListener.java",
+       "java/src/org/chromium/media/AudioManagerAndroid.java",

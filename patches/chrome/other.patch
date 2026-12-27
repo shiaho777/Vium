@@ -1,0 +1,581 @@
+diff --git a/chrome/app/generated_resources.grd b/chrome/app/generated_resources.grd
+index 811d895b91f580623fdd0c36484611702b164f03..8e8bea1df2934fd89eec87e0135de8438616222d 100644
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -342,6 +342,47 @@ are declared in tools/grit/grit_args.gni.
+       <if expr="not is_android">
+         <part file="password_manager_ui_strings.grdp" />
+       </if>
++      <if expr="is_android">
++        <message formatter_data="android_java" name="IDS_PASSWORD_MANAGER_UI_PASSWORDS" desc="Button in the sidebar to display Passwords.">
++          Passwords
++        </message>
++        <message formatter_data="android_java" name="IDS_PASSWORD_MANAGER_UI_ADD_PASSWORD" desc="The title for a dialog, which allows a user to add a new password entry. This dialog includes other details, such as username and website.">
++          Add new password
++        </message>
++        <message formatter_data="android_java" name="IDS_PASSWORD_MANAGER_UI_WEBSITE_LABEL" desc="Label for the website input field when adding a password manually.">
++          Site
++        </message>
++        <message formatter_data="android_java" name="IDS_PASSWORD_MANAGER_UI_SHOW_PASSWORD" desc="Label for the button which shows password in plain text.">
++          Show password
++        </message>
++        <message formatter_data="android_java" name="IDS_PASSWORD_MANAGER_UI_EDIT_PASSWORD" desc="The title for a dialog, which allows a user to edit existing password entry. This dialog includes other details, such as username and website.">
++          Edit password
++        </message>
++        <message formatter_data="android_java" name="IDS_PASSWORD_MANAGER_UI_DELETE_PASSWORD_CONFIRMATION_TITLE" desc="Title for a dialog which is shown when user click delete password button.">
++          Delete password?
++        </message>
++        <message formatter_data="android_java" name="IDS_PASSWORD_MANAGER_UI_BLOCKED_SITES_TITLE" desc="The title for the blocked sites section in the Settings">
++          Declined sites and apps
++        </message>
++        <message formatter_data="android_java" name="IDS_PASSWORD_MANAGER_UI_COPY_PASSWORD" desc="Label for the button which allows to copy a password.">
++          Copy password
++        </message>
++        <message formatter_data="android_java" name="IDS_PASSWORD_MANAGER_UI_COPY_USERNAME" desc="Label for the button which allows to copy a username.">
++          Copy username
++        </message>
++        <message name="IDS_LOCAL_PASSWORD_MANAGER_SAVE_PASSWORDS" desc="Label for the local password manager preference to offer saving website passwords." formatter_data="android_java">
++          Offer to save passwords
++        </message>
++        <message name="IDS_LOCAL_PASSWORD_MANAGER_CHANGE_FAILED" desc="Message displayed when reading or modifying the local password store fails." formatter_data="android_java">
++          Couldn't access or change saved passwords. Try again.
++        </message>
++        <message name="IDS_LOCAL_PASSWORD_MANAGER_DEVICE_PROVIDER" desc="Label for opening the Android system credential provider settings." formatter_data="android_java">
++          Android credential provider
++        </message>
++        <message name="IDS_LOCAL_PASSWORD_MANAGER_REQUIRE_SCREEN_LOCK" desc="Message shown when a user needs a device screen lock to reveal or edit a saved local password." formatter_data="android_java">
++          Set up a screen lock to view or edit saved passwords.
++        </message>
++      </if>
+ 
+       <!-- Printing specific strings -->
+       <if expr="enable_printing">
+diff --git a/chrome/common/BUILD.gn b/chrome/common/BUILD.gn
+index b6afc911ba5adcb1e092be44aef38b5bb55ef416..8dc6865817bb38a98f1c8c1ed96200c2dbf1a287 100644
+--- a/chrome/common/BUILD.gn
++++ b/chrome/common/BUILD.gn
+@@ -511,6 +511,10 @@ component("chrome_features") {
+   public_deps = [ "//ui/base:buildflags" ]
+ }
+ 
++source_set("settings_url_constants") {
++  sources = [ "settings_url_constants.h" ]
++}
++
+ static_library("url_constants") {
+   # Do not expand this visibility list. Instead, depend on //chrome/common.
+   visibility = [ "//chrome/common/*" ]
+@@ -522,6 +526,7 @@ static_library("url_constants") {
+ 
+   public_deps = [
+     ":buildflags",
++    ":settings_url_constants",
+     "//build:android_buildflags",
+     "//build:branding_buildflags",
+     "//build/config/chromebox_for_meetings:buildflags",
+@@ -548,6 +553,42 @@ static_library("url_constants") {
+   }
+ }
+ 
++source_set("breached_credentials_pref_names") {
++  public = [ "breached_credentials_pref_names.h" ]
++}
++
++source_set("feedback_pref_names") {
++  public = [ "feedback_pref_names.h" ]
++}
++
++source_set("download_pref_names") {
++  public = [ "download_pref_names.h" ]
++}
++
++source_set("recent_tabs_pref_names") {
++  public = [ "recent_tabs_pref_names.h" ]
++}
++
++source_set("readaloud_pref_names") {
++  public = [ "readaloud_pref_names.h" ]
++}
++
++source_set("offline_error_pref_names") {
++  public = [ "offline_error_pref_names.h" ]
++}
++
++source_set("search_suggest_pref_names") {
++  public = [ "search_suggest_pref_names.h" ]
++}
++
++source_set("startup_pref_names") {
++  public = [ "startup_pref_names.h" ]
++}
++
++source_set("usage_stats_pref_names") {
++  public = [ "usage_stats_pref_names.h" ]
++}
++
+ static_library("constants") {
+   sources = [
+     "chrome_paths.cc",
+@@ -558,9 +599,19 @@ static_library("constants") {
+   ]
+ 
+   public_deps = [
++    ":breached_credentials_pref_names",
+     ":buildflags",
+     ":chrome_features",
++    ":download_pref_names",
++    ":feedback_pref_names",
+     ":non_code_constants",
++    ":offline_error_pref_names",
++    ":readaloud_pref_names",
++    ":recent_tabs_pref_names",
++    ":search_suggest_pref_names",
++    ":startup_pref_names",
++    ":usage_stats_pref_names",
++    "//components/bookmarks/common:pref_names",
+     "//components/compose:buildflags",
+     "//components/content_settings/core/common:pref_names",
+     "//components/signin/public/base:signin_buildflags",
+diff --git a/chrome/common/pref_names.h b/chrome/common/pref_names.h
+index 72a0878984727f30c6c33527f530ed9e5a0fb406..65f81da77c388fd29e69ec9d0d3eaa6757273aca 100644
+--- a/chrome/common/pref_names.h
++++ b/chrome/common/pref_names.h
+@@ -13,7 +13,17 @@
+ 
+ #include "build/branding_buildflags.h"
+ #include "build/build_config.h"
++#include "chrome/common/breached_credentials_pref_names.h"
+ #include "chrome/common/buildflags.h"
++#include "chrome/common/download_pref_names.h"
++#include "chrome/common/feedback_pref_names.h"
++#include "chrome/common/offline_error_pref_names.h"
++#include "chrome/common/readaloud_pref_names.h"
++#include "chrome/common/recent_tabs_pref_names.h"
++#include "chrome/common/search_suggest_pref_names.h"
++#include "chrome/common/startup_pref_names.h"
++#include "chrome/common/usage_stats_pref_names.h"
++#include "components/bookmarks/common/bookmark_pref_names.h"
+ #include "components/compose/buildflags.h"
+ #include "components/content_settings/core/common/pref_names.h"
+ #include "components/offline_pages/buildflags/buildflags.h"
+@@ -157,26 +167,11 @@ inline constexpr char kProfileIconWin11Format[] = "profile.icon_win11_format";
+ // shutdown. Used to determine the exit type the last time the profile was open.
+ inline constexpr char kSessionExitType[] = "profile.exit_type";
+ 
+-// An integer pref. Holds one of several values:
+-// 0: unused, previously indicated to open the homepage on startup
+-// 1: restore the last session.
+-// 2: this was used to indicate a specific session should be restored. It is
+-//    no longer used, but saved to avoid conflict with old preferences.
+-// 3: unused, previously indicated the user wants to restore a saved session.
+-// 4: restore the URLs defined in kURLsToRestoreOnStartup.
+-// 5: open the New Tab Page on startup.
+-inline constexpr char kRestoreOnStartup[] = "session.restore_on_startup";
+ #if BUILDFLAG(IS_CHROMEOS)
+ static_assert(std::string_view(kRestoreOnStartup) ==
+               std::string_view(ash::chrome_prefs::kRestoreOnStartup));
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+ 
+-// The URLs to restore on startup or when the home button is pressed. The URLs
+-// are only restored on startup if kRestoreOnStartup is 4.
+-inline constexpr char kURLsToRestoreOnStartup[] = "session.startup_urls";
+-
+-// Boolean that is true when user feedback to Google is allowed.
+-inline constexpr char kUserFeedbackAllowed[] = "feedback_allowed";
+ #if BUILDFLAG(IS_CHROMEOS)
+ static_assert(std::string_view(kUserFeedbackAllowed) ==
+               std::string_view(ash::chrome_prefs::kUserFeedbackAllowed));
+@@ -391,9 +386,6 @@ inline constexpr char kSSLErrorOverrideAllowed[] = "ssl.error_override_allowed";
+ inline constexpr char kSSLErrorOverrideAllowedForOrigins[] =
+     "ssl.error_override_allowed_for_origins";
+ 
+-// Boolean that is true when Suggest support is enabled.
+-inline constexpr char kSearchSuggestEnabled[] = "search.suggest_enabled";
+-
+ #if BUILDFLAG(IS_ANDROID)
+ // String indicating the Contextual Search enabled state.
+ // "false" - opt-out (disabled)
+@@ -432,9 +424,6 @@ inline constexpr char kAllowJavascriptAppleEvents[] =
+ 
+ #endif
+ 
+-// Boolean which specifies whether we should ask the user if we should download
+-// a file (true) or just download it automatically.
+-inline constexpr char kPromptForDownload[] = "download.prompt_for_download";
+ 
+ // Controls if the QUIC protocol is allowed.
+ inline constexpr char kQuicAllowed[] = "net.quic_allowed";
+@@ -446,10 +435,6 @@ inline constexpr char kDataURLWhitespacePreservationEnabled[] =
+ // Prefs for persisting network qualities.
+ inline constexpr char kNetworkQualities[] = "net.network_qualities";
+ 
+-// Pref storing the user's network easter egg game high score.
+-inline constexpr char kNetworkEasterEggHighScore[] =
+-    "net.easter_egg_high_score";
+-
+ // A preference of enum chrome_browser_net::NetworkPredictionOptions shows
+ // if prediction of network actions is allowed, depending on network type.
+ // Actions include DNS prefetching, TCP and SSL preconnection, prerendering
+@@ -962,9 +947,6 @@ inline constexpr char kMigratedToSiteNotificationChannels[] =
+ inline constexpr char kClearedBlockedSiteNotificationChannels[] =
+     "notifications.cleared_blocked_channels";
+ 
+-// Usage stats reporting opt-in.
+-inline constexpr char kUsageStatsEnabled[] = "usage_stats_reporting.enabled";
+-
+ #endif  // BUILDFLAG(IS_ANDROID)
+ 
+ // Maps from app ids to origin + Service Worker registration ID.
+@@ -1346,9 +1328,6 @@ inline constexpr char kTaskManagerEndProcessEnabled[] =
+ // restore on startup.
+ inline constexpr char kAppWindowPlacement[] = "browser.app_window_placement";
+ 
+-// String which specifies where to download files to by default.
+-inline constexpr char kDownloadDefaultDirectory[] =
+-    "download.default_directory";
+ #if BUILDFLAG(IS_CHROMEOS)
+ static_assert(std::string_view(kDownloadDefaultDirectory) ==
+               std::string_view(ash::chrome_prefs::kDownloadDefaultDirectory));
+@@ -1365,19 +1344,8 @@ inline constexpr char kOpenPdfDownloadInSystemReader[] =
+ #endif
+ 
+ #if BUILDFLAG(IS_ANDROID)
+-// A boolean specifying whether pdf files triggered by external apps are
+-// auto opened after download completion.
+-inline constexpr char kAutoOpenPdfEnabled[] = "download.auto_open_pdf_enabled";
+ 
+-// Int (as defined by DownloadPromptStatus) which specifies whether we should
+-// ask the user where they want to download the file (only for Android).
+-inline constexpr char kPromptForDownloadAndroid[] =
+-    "download.prompt_for_download_android";
+ 
+-// Boolean which specifies whether we should display the missing SD card error.
+-// This is only applicable for Android.
+-inline constexpr char kShowMissingSdCardErrorAndroid[] =
+-    "download.show_missing_sd_card_error_android";
+ 
+ // Boolean which specifies whether the user has turned on incognito
+ // reauthentication setting for Android.
+@@ -1385,9 +1353,6 @@ inline constexpr char kIncognitoReauthenticationForAndroid[] =
+     "incognito.incognito_reauthentication";
+ #endif
+ 
+-// String which specifies where to save html files to by default.
+-inline constexpr char kSaveFileDefaultDirectory[] =
+-    "savefile.default_directory";
+ #if BUILDFLAG(IS_CHROMEOS)
+ static_assert(std::string_view(kSaveFileDefaultDirectory) ==
+               std::string_view(ash::chrome_prefs::kSaveFileDefaultDirectory));
+@@ -1530,10 +1495,6 @@ inline constexpr char kNtpAndroidChromeColorDict[] =
+     "ntp.android_chrome_color_dict";
+ #endif  // BUILDFLAG(IS_ANDROID)
+ 
+-// Keeps track of which sessions are collapsed in the Other Devices menu.
+-inline constexpr char kNtpCollapsedForeignSessions[] =
+-    "ntp.collapsed_foreign_sessions";
+-
+ // LINT.IfChange
+ inline constexpr char kNtpCustomBackgroundDict[] =
+     "ntp.custom_background_dict2";
+@@ -1549,20 +1510,6 @@ inline constexpr char kNtpCustomBackgroundInspiration[] =
+ inline const char kNtpComposeButtonShownCountPrefName[] =
+     "ntp.compose_button.shown_count";
+ 
+-#if BUILDFLAG(IS_ANDROID)
+-// Keeps track of recently closed tabs collapsed state in the Other Devices
+-// menu.
+-inline constexpr char kNtpCollapsedRecentlyClosedTabs[] =
+-    "ntp.collapsed_recently_closed_tabs";
+-
+-// Keeps track of snapshot documents collapsed state in the Other Devices menu.
+-inline constexpr char kNtpCollapsedSnapshotDocument[] =
+-    "ntp.collapsed_snapshot_document";
+-
+-// Keeps track of sync promo collapsed state in the Other Devices menu.
+-inline constexpr char kNtpCollapsedSyncPromo[] = "ntp.collapsed_sync_promo";
+-#endif  // BUILDFLAG(IS_ANDROID)
+-
+ // Number of times the user has opened the side panel with the customize chrome
+ // button.
+ inline constexpr char kNtpCustomizeChromeButtonOpenCount[] =
+@@ -2393,7 +2340,7 @@ inline constexpr char kWatchdogExtensionActive[] =
+ // "mapped_title" entries, detailing the bookmark target URL (if any), the title
+ // given by the PartnerBookmarksProvider and either the user-visible renamed
+ // title or an empty string if the bookmark node was removed.
+-inline constexpr char kPartnerBookmarkMappings[] = "partnerbookmarks.mappings";
++using bookmarks::prefs::kPartnerBookmarkMappings;
+ 
+ // Boolean that is true when the AppStoreRatingEnabled policy is enabled.
+ inline constexpr char kAppRatingPolicyEnabled[] = "app_rating_policy_enabled";
+@@ -2465,8 +2412,6 @@ inline constexpr char kShouldGarbageCollectStoragePartitions[] =
+     "storage_partitions.should_garbage_collect";
+ #endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+ 
+-inline constexpr char kAllowDinosaurEasterEgg[] = "allow_dinosaur_easter_egg";
+-
+ #if BUILDFLAG(IS_ANDROID)
+ // The latest version of Chrome available when the user clicked on the update
+ // menu item.
+@@ -2956,38 +2901,7 @@ inline constexpr char kNativeHostsExecutablesLaunchDirectly[] =
+     "native_hosts_executables_launch_directly";
+ #endif  // BUILDFLAG(IS_WIN)
+ 
+-#if BUILDFLAG(IS_ANDROID)
+-// Dictionary mapping language to Read Aloud voice. Keys are language names like
+-// "en" and values are voice ID strings.
+-inline constexpr char kReadAloudVoiceSettings[] = "readaloud.voices";
+-
+-// Double indicating Read Aloud playback speed. Default is 1.0, double speed
+-// is 2.0, etc.
+-inline constexpr char kReadAloudSpeed[] = "readaloud.speed";
+-
+-// Integer indicating Read Aloud playback mode (enum). Default is 0
+-// (UNSPECIFIED).
+-inline constexpr char kReadAloudPlaybackMode[] = "readaloud.playback_mode";
+-
+-// Boolean that specifies whether Read Aloud highlights words on the page during
+-// playback and scrolls the page to match the playback position.
+-inline constexpr char kReadAloudHighlightingEnabled[] =
+-    "readaloud.highlighting_enabled";
+-
+-// Boolean that specifies whether the user has opted into sharing page content
+-// and URLs with Google for Read Aloud audio playback.
+-inline constexpr char kReadAloudOptedIn[] = "readaloud.opted_in";
+-
+-// Boolean that specifies whether the ListenToThisPageEnabled policy is true or
+-// not.
+-inline constexpr char kListenToThisPageEnabled[] =
+-    "readaloud.listen_to_this_page_enabled";
+-
+-// Dictionary storing details about past synthetic trials. Key is (feature name,
+-// synthetic trial suffix) and value is a field trial name. sessions.
+-inline constexpr char kReadAloudSyntheticTrials[] =
+-    "readaloud.synthetic_trials";
+-#endif  // BUILDFLAG(IS_ANDROID)
++
+ 
+ // A boolean pref indicating whether elements detected as ads should be visually
+ // highlighted across all web pages. This is a global diagnostic setting managed
+@@ -3063,13 +2977,6 @@ inline constexpr char kEnterpriseProfileBadgeToolbarSettings[] =
+ inline constexpr char kNTPFooterManagementNoticeEnabled[] =
+     "ntp_footer.settings.management_notice";
+ 
+-#if BUILDFLAG(IS_ANDROID)
+-// An integer count of how many account-level breached credentials were
+-// detected by GMSCore.
+-inline constexpr char kBreachedCredentialsCount[] =
+-    "profile.safety_hub_breached_credentials_count";
+-#endif  // BUILDFLAG(IS_ANDROID)
+-
+ #if BUILDFLAG(IS_MAC)
+ // The integer value of the ExtensibleEnterpriseSSO of whether we should enable
+ // extensible enterprise SSO. This is based on the value of the
+diff --git a/chrome/common/webui_url_constants.h b/chrome/common/webui_url_constants.h
+index 110a53af00344d9086d5ae2110fa02b07c94dd26..e6c6349c8ff3f66132878bcbfbe767e86bc19f68 100644
+--- a/chrome/common/webui_url_constants.h
++++ b/chrome/common/webui_url_constants.h
+@@ -17,6 +17,7 @@
+ #include "build/branding_buildflags.h"
+ #include "build/build_config.h"
+ #include "chrome/common/buildflags.h"
++#include "chrome/common/settings_url_constants.h"
+ #include "components/enterprise/buildflags/buildflags.h"
+ #include "components/signin/public/base/signin_buildflags.h"
+ #include "content/public/common/url_constants.h"
+@@ -302,10 +303,6 @@ inline constexpr char kChromeUISavedTabGroupsUnsupportedHost[] =
+     "saved-tab-groups-unsupported";
+ inline constexpr char kChromeUISegmentationInternalsHost[] =
+     "segmentation-internals";
+-inline constexpr char kChromeUISettingsHost[] = "settings";
+-inline constexpr char16_t kChromeUISettingsHost16[] = u"settings";
+-inline constexpr char kChromeUISettingsURL[] = "chrome://settings/";
+-inline constexpr char16_t kChromeUISettingsURL16[] = u"chrome://settings/";
+ inline constexpr char kChromeUISigninEmailConfirmationHost[] =
+     "signin-email-confirmation";
+ inline constexpr char kChromeUISigninEmailConfirmationURL[] =
+@@ -590,7 +587,6 @@ inline constexpr char kPrivacyGuideSubPage[] = "privacy/guide";
+ inline constexpr char kPrivacySandboxMeasurementSubpage[] =
+     "adPrivacy/measurement";
+ inline constexpr char kPrivacySubPage[] = "privacy";
+-inline constexpr char kResetProfileSettingsSubPage[] = "resetProfileSettings";
+ inline constexpr char kResetSubPage[] = "reset";
+ inline constexpr char kSafeBrowsingEnhancedProtectionSubPage[] =
+     "security?q=enhanced";
+diff --git a/chrome/test/android/BUILD.gn b/chrome/test/android/BUILD.gn
+index 43fb98d7dcf8ddc4372ae2a40269281adf82bb4c..318f431558c8432cfc67b76ba915ea8c6f30c83c 100644
+--- a/chrome/test/android/BUILD.gn
++++ b/chrome/test/android/BUILD.gn
+@@ -568,7 +568,7 @@ android_library("chrome_java_test_support_common") {
+     "javatests/src/org/chromium/chrome/test/util/ToolbarUnitTestUtils.java",
+     "javatests/src/org/chromium/chrome/test/util/browser/LocationSettingsTestUtil.java",
+     "javatests/src/org/chromium/chrome/test/util/browser/edge_to_edge/TestEdgeToEdgeController.java",
+-    "javatests/src/org/chromium/chrome/test/util/browser/offlinepages/FakeOfflinePageBridge.java",
++    "javatests/src/org/chromium/chrome/test/util/browser/offlinepages/FakeTileOfflineModel.java",
+     "javatests/src/org/chromium/chrome/test/util/browser/signin/AccountManagerTestRule.java",
+     "javatests/src/org/chromium/chrome/test/util/browser/signin/FakeSubscriptionTierBrandingDelegate.java",
+     "javatests/src/org/chromium/chrome/test/util/browser/signin/TestDisplayableProfileData.java",
+diff --git a/chrome/test/android/javatests/src/org/chromium/chrome/browser/tab/TabTestUtils.java b/chrome/test/android/javatests/src/org/chromium/chrome/browser/tab/TabTestUtils.java
+index 46b7d7b8d6b12d0385d9552628f14c5a9a84ce30..76a855a2f0e442dc2880769279a0ef76574ff074 100644
+--- a/chrome/test/android/javatests/src/org/chromium/chrome/browser/tab/TabTestUtils.java
++++ b/chrome/test/android/javatests/src/org/chromium/chrome/browser/tab/TabTestUtils.java
+@@ -227,12 +227,12 @@ public class TabTestUtils {
+                         })
+                 .when(tabImplJni)
+                 .init(Mockito.any(), Mockito.any(), Mockito.anyInt());
+-        TabImplJni.setInstanceForTesting(tabImplJni);
++        TabNativeBridge.setTabForTesting(tabImplJni);
+     }
+ 
+     /** Mock {@link TabBrowserControlsConstraintsHelper} JNI for testing. */
+     public static void mockTabBrowserControlsConstraintsHelperJni() {
+-        TabBrowserControlsConstraintsHelperJni.setInstanceForTesting(
++        TabNativeBridge.setBrowserControlsForTesting(
+                 Mockito.mock(TabBrowserControlsConstraintsHelper.Natives.class));
+     }
+ 
+diff --git a/chrome/test/android/javatests/src/org/chromium/chrome/test/util/browser/offlinepages/FakeOfflinePageBridge.java b/chrome/test/android/javatests/src/org/chromium/chrome/test/util/browser/offlinepages/FakeOfflinePageBridge.java
+deleted file mode 100644
+index 7f0d49989fea0dfbc2eed255da23a038650313c6..0000000000000000000000000000000000000000
+--- a/chrome/test/android/javatests/src/org/chromium/chrome/test/util/browser/offlinepages/FakeOfflinePageBridge.java
++++ /dev/null
+@@ -1,91 +0,0 @@
+-// Copyright 2016 The Chromium Authors
+-// Use of this source code is governed by a BSD-style license that can be
+-// found in the LICENSE file.
+-
+-package org.chromium.chrome.test.util.browser.offlinepages;
+-
+-import org.chromium.base.Callback;
+-import org.chromium.chrome.browser.offlinepages.OfflinePageBridge;
+-import org.chromium.chrome.browser.offlinepages.OfflinePageItem;
+-import org.chromium.url.GURL;
+-
+-import java.util.ArrayList;
+-import java.util.List;
+-
+-/** For testing clients of OfflinePageBridge. */
+-public class FakeOfflinePageBridge extends OfflinePageBridge {
+-    private boolean mIsOfflinePageModelLoaded;
+-    private final List<OfflinePageItem> mItems = new ArrayList<>();
+-    private final List<SelectPageRequest> mRequests = new ArrayList<>();
+-    private boolean mAnswersRequestsImmediately = true;
+-
+-    public FakeOfflinePageBridge() {
+-        super(0);
+-    }
+-
+-    public static OfflinePageItem createOfflinePageItem(String url, long offlineId) {
+-        return new OfflinePageItem(url, offlineId, "", "", "", "", 0, 0, 0, 0, "");
+-    }
+-
+-    public void setIsOfflinePageModelLoaded(boolean isOfflinePageModelLoaded) {
+-        mIsOfflinePageModelLoaded = isOfflinePageModelLoaded;
+-    }
+-
+-    @Override
+-    public boolean isOfflinePageModelLoaded() {
+-        return mIsOfflinePageModelLoaded;
+-    }
+-
+-    public void setAnswersRequestsImmediately(boolean answersRequestsImmediately) {
+-        mAnswersRequestsImmediately = answersRequestsImmediately;
+-    }
+-
+-    public void setItems(List<OfflinePageItem> items) {
+-        mItems.clear();
+-        mItems.addAll(items);
+-    }
+-
+-    @Override
+-    public void selectPageForOnlineUrl(
+-            GURL onlineUrl, int tabId, Callback<OfflinePageItem> callback) {
+-        assert tabId == 0;
+-        if (mAnswersRequestsImmediately) {
+-            answerRequest(onlineUrl, callback);
+-            return;
+-        }
+-
+-        mRequests.add(new SelectPageRequest(onlineUrl, callback));
+-    }
+-
+-    private void answerRequest(GURL onlineUrl, Callback<OfflinePageItem> callback) {
+-        OfflinePageItem result = null;
+-        for (OfflinePageItem item : mItems) {
+-            if (!item.getUrl().equals(onlineUrl.getSpec())) continue;
+-            if (result == null || item.getCreationTimeMs() > result.getCreationTimeMs()) {
+-                result = item;
+-            }
+-        }
+-        callback.onResult(result);
+-    }
+-
+-    public void answerAllRequests() {
+-        for (SelectPageRequest request : mRequests) {
+-            answerRequest(request.onlineUrl, request.callback);
+-        }
+-        mRequests.clear();
+-    }
+-
+-    public void fireOfflinePageModelLoaded() {
+-        super.offlinePageModelLoaded();
+-    }
+-
+-    private static class SelectPageRequest {
+-        public final GURL onlineUrl;
+-        public final Callback<OfflinePageItem> callback;
+-
+-        public SelectPageRequest(GURL onlineUrl, Callback<OfflinePageItem> callback) {
+-            this.onlineUrl = onlineUrl;
+-            this.callback = callback;
+-        }
+-    }
+-}
+diff --git a/chrome/test/android/javatests/src/org/chromium/chrome/test/util/browser/suggestions/SuggestionsDependenciesRule.java b/chrome/test/android/javatests/src/org/chromium/chrome/test/util/browser/suggestions/SuggestionsDependenciesRule.java
+index 09c7897a6ebbcc74cf5a2d0b1dc8a75c1dd77a87..9fd62d5bb4df9518587b97a6292bdb81e33da65d 100644
+--- a/chrome/test/android/javatests/src/org/chromium/chrome/test/util/browser/suggestions/SuggestionsDependenciesRule.java
++++ b/chrome/test/android/javatests/src/org/chromium/chrome/test/util/browser/suggestions/SuggestionsDependenciesRule.java
+@@ -4,16 +4,20 @@
+ 
+ package org.chromium.chrome.test.util.browser.suggestions;
+ 
++import android.content.Context;
++
+ import org.junit.rules.TestWatcher;
+ import org.junit.runner.Description;
+ 
+-import org.chromium.chrome.browser.offlinepages.OfflinePageBridge;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.suggestions.SuggestionsDependencyFactory;
+ import org.chromium.chrome.browser.suggestions.mostvisited.MostVisitedSites;
++import org.chromium.chrome.browser.suggestions.tile.TileGroup;
+ import org.chromium.chrome.browser.thumbnail.generator.ThumbnailProvider;
+ import org.chromium.components.favicon.LargeIconBridge;
+ 
++import java.util.function.Function;
++
+ /**
+  * Rule that allows mocking native dependencies of the suggestions package.
+  *
+@@ -54,7 +58,7 @@ public class SuggestionsDependenciesRule extends TestWatcher {
+         public MostVisitedSites mostVisitedSites;
+         public LargeIconBridge largeIconBridge;
+         public ThumbnailProvider thumbnailProvider;
+-        public OfflinePageBridge offlinePageBridge;
++        public Function<TileGroup, TileGroup.OfflineAvailabilityObserver> offlineObserverFactory;
+ 
+         @Override
+         public MostVisitedSites createMostVisitedSites(Profile profile) {
+@@ -69,9 +73,10 @@ public class SuggestionsDependenciesRule extends TestWatcher {
+         }
+ 
+         @Override
+-        public OfflinePageBridge getOfflinePageBridge(Profile profile) {
+-            if (offlinePageBridge != null) return offlinePageBridge;
+-            return super.getOfflinePageBridge(profile);
++        public TileGroup.OfflineAvailabilityObserver createTileOfflineObserver(
++                Context context, Profile profile, TileGroup group) {
++            if (offlineObserverFactory != null) return offlineObserverFactory.apply(group);
++            return super.createTileOfflineObserver(context, profile, group);
+         }
+     }
+ }

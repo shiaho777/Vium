@@ -1,0 +1,63 @@
+import("//build/config/android/rules.gni")
+import("//third_party/jni_zero/jni_zero.gni")
+
+android_library("local_api_java") {
+  sources = [
+    "../java/src/org/chromium/chrome/browser/history/QueryOptions.java",
+    "java/src/org/chromium/chrome/browser/history/LocalProfileHistory.java",
+  ]
+  deps = [
+    "//base:base_java",
+    "//build/android:build_java",
+    "//url:gurl_java",
+  ]
+}
+
+_provider_sources = [
+  "java/src/org/chromium/chrome/browser/history/ViumBrowsingHistory.java",
+  "java/src/org/chromium/chrome/browser/history/ViumProfileHistory.java",
+]
+
+generate_jni("local_history_jni") {
+  sources = _provider_sources
+  allow_private_called_by_natives = true
+}
+
+android_library("local_history_java") {
+  sources = _provider_sources
+  srcjar_deps = [ ":local_history_jni" ]
+  deps = [
+    ":local_api_java",
+    "//base:base_java",
+    "//build/android:build_java",
+    "//third_party/jni_zero:jni_zero_java",
+    "//url:gurl_java",
+  ]
+}
+
+source_set("local_history") {
+  sources = [
+    "vium_browsing_history.cc",
+    "vium_profile_history.cc",
+    "vium_profile_history.h",
+  ]
+  deps = [
+    ":local_history_jni",
+    "//base",
+    "//chrome/browser/history:url_filter",
+    "//components/browsing_data/core:history_counter_text",
+    "//components/browsing_data/core:time_period",
+    "//components/download/public/common:interrupt_reasons",
+    "//components/favicon/core",
+    "//components/favicon/core:history_implementation",
+    "//components/favicon_base",
+    "//components/history/core/browser",
+    "//components/url_formatter",
+    "//components/version_info",
+    "//skia",
+    "//ui/base",
+    "//ui/gfx",
+    "//ui/gfx/codec",
+    "//url",
+  ]
+}

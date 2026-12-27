@@ -1,0 +1,1481 @@
+diff --git a/chrome/browser/profiles/BUILD.gn b/chrome/browser/profiles/BUILD.gn
+index a347f3f71f597a03e1b17ac3f73311c159a7525c..9c5bfe273dbadc7bb704c37f4e501f292d60095a 100644
+--- a/chrome/browser/profiles/BUILD.gn
++++ b/chrome/browser/profiles/BUILD.gn
+@@ -168,6 +168,7 @@ source_set("misc") {
+       "android/profile_manager_utils.cc",
+       "android/profile_resolver.cc",
+       "android/profile_resolver.h",
++      "chromium_profile_android.cc",
+       "profile_android.cc",
+       "profile_key_android.cc",
+       "profile_manager_android.cc",
+@@ -178,6 +179,7 @@ source_set("misc") {
+       "//chrome/browser/flags:flags_android",
+       "//chrome/browser/preferences:android",
+       "//chrome/browser/profiles/android:jni_headers",
++      "//chrome/browser/profiles/android:profile_manager_utils_jni",
+       "//chrome/common:constants",
+       "//content/public/browser",
+     ]
+diff --git a/chrome/browser/profiles/android/BUILD.gn b/chrome/browser/profiles/android/BUILD.gn
+index 5f1855992d29233c82717b6d83dd014ccbc88fb7..6adbadb9c406f2f34686527a6d6d5cf069e01607 100644
+--- a/chrome/browser/profiles/android/BUILD.gn
++++ b/chrome/browser/profiles/android/BUILD.gn
+@@ -3,17 +3,29 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+ android_library("java") {
++  assert_no_deps = [
++    "//chrome/android:libchrome",
++    "//content/public/android:content_full_java",
++    "//content/public/android:content_java",
++    "//content/public/android:content_main_dex_java",
++    "//third_party/blink/renderer/*",
++    "//v8/*",
++  ]
+   deps = [
+     "//base:base_java",
++    "//base:resetters_java",
++    "//base:service_loader_java",
+     "//build/android:build_java",
+     "//chrome/browser/preferences:java",
++    "//components/browsing_data/core:java",
+     "//components/embedder_support/android:simple_factory_key_java",
++    "//components/prefs/android:java",
+     "//components/profile_metrics:browser_profile_type_enum_java",
+-    "//content/public/android:content_full_java",
+-    "//content/public/android:content_java",
++    "//content/public/android:browser_context_handle_java",
+     "//google_apis/gaia/android:java",
+     "//third_party/androidx:androidx_annotation_annotation_java",
+     "//third_party/jni_zero:jni_zero_java",
+@@ -21,45 +33,209 @@ android_library("java") {
+ 
+   srcjar_deps = [ ":jni_headers" ]
+   sources = [
++    "java/src/org/chromium/chrome/browser/profiles/LocalHostZoomSettings.java",
++    "java/src/org/chromium/chrome/browser/profiles/LocalProfileManager.java",
+     "java/src/org/chromium/chrome/browser/profiles/OtrProfileId.java",
+     "java/src/org/chromium/chrome/browser/profiles/PreNativeProfileKeyedMap.java",
+     "java/src/org/chromium/chrome/browser/profiles/Profile.java",
+     "java/src/org/chromium/chrome/browser/profiles/ProfileAttributesEntry.java",
+     "java/src/org/chromium/chrome/browser/profiles/ProfileAttributesStorage.java",
+     "java/src/org/chromium/chrome/browser/profiles/ProfileKey.java",
+-    "java/src/org/chromium/chrome/browser/profiles/ProfileKeyUtil.java",
+     "java/src/org/chromium/chrome/browser/profiles/ProfileKeyedMap.java",
+     "java/src/org/chromium/chrome/browser/profiles/ProfileManager.java",
+-    "java/src/org/chromium/chrome/browser/profiles/ProfileManagerUtils.java",
+     "java/src/org/chromium/chrome/browser/profiles/ProfileProvider.java",
+-    "java/src/org/chromium/chrome/browser/profiles/ProfileResolver.java",
+     "java/src/org/chromium/chrome/browser/profiles/ProfileTokenUtils.java",
+   ]
++
++  if (vium_webview_apk) {
++    sources += [
++      "webview/java/src/org/chromium/chrome/browser/profiles/OtrProfileIdFactory.java",
++      "webview/java/src/org/chromium/chrome/browser/profiles/ProfileKeyUtil.java",
++      "webview/java/src/org/chromium/chrome/browser/profiles/ProfileManagerBackend.java",
++      "webview/java/src/org/chromium/chrome/browser/profiles/ProfileResolver.java",
++    ]
++    deps += [
++      ":profile_token_java",
++      "//third_party/android_deps:protobuf_lite_runtime_java",
++    ]
++  } else {
++    sources += [
++      "java/src/org/chromium/chrome/browser/profiles/ChromiumProfile.java",
++      "java/src/org/chromium/chrome/browser/profiles/ChromiumProfileAttributesEntry.java",
++      "java/src/org/chromium/chrome/browser/profiles/ChromiumProfileAttributesStorage.java",
++      "java/src/org/chromium/chrome/browser/profiles/NativeProfile.java",
++      "java/src/org/chromium/chrome/browser/profiles/NativeProfileKey.java",
++      "java/src/org/chromium/chrome/browser/profiles/OtrProfileIdFactory.java",
++      "java/src/org/chromium/chrome/browser/profiles/ProfileManagerBackend.java",
++      "java/src/org/chromium/chrome/browser/profiles/ProfileResolver.java",
++    ]
++  }
++}
++
++if (vium_webview_apk) {
++  proto_java_library("profile_token_java") {
++    proto_path = "//"
++    sources = [ "//chrome/browser/android/proto/profile_token.proto" ]
++  }
++}
++
++if (!vium_webview_apk) {
++  android_library("chromium_java") {
++    sources =
++        [ "java/src/org/chromium/chrome/browser/profiles/ProfileKeyUtil.java" ]
++    srcjar_deps = [ ":chromium_jni_headers" ]
++    deps = [
++      ":java",
++      "//build/android:build_java",
++      "//content/public/android:content_main_dex_java",
++      "//third_party/jni_zero:jni_zero_java",
++    ]
++  }
++
++  generate_jni("chromium_jni_headers") {
++    sources =
++        [ "java/src/org/chromium/chrome/browser/profiles/ProfileKeyUtil.java" ]
++  }
++}
++
++android_library("chromium_startup_java") {
++  sources = [
++    "java/src/org/chromium/chrome/browser/profiles/ProfileManagerUtils.java",
++  ]
++  srcjar_deps = [ ":profile_manager_utils_jni" ]
++  deps = [
++    "//base:base_java",
++    "//base:resetters_java",
++    "//build/android:build_java",
++    "//chrome/browser/preferences:java",
++    "//third_party/androidx:androidx_annotation_annotation_java",
++    "//third_party/jni_zero:jni_zero_java",
++  ]
++}
++
++source_set("local_profile_crypto") {
++  public = [ "vium_profile_crypto.h" ]
++  sources = [ "vium_profile_crypto.cc" ]
++  public_deps = [ "//base" ]
++  deps = [
++    "//components/os_crypt/async/browser",
++    "//components/os_crypt/async/browser:posix_key_provider",
++    "//components/os_crypt/async/common",
++  ]
++}
++
++if (vium_webview_apk) {
++  source_set("local_profile_database") {
++    public = [ "vium_profile_database.h" ]
++    sources = [ "vium_profile_database.cc" ]
++    deps = [
++      "//base",
++      "//components/leveldb_proto",
++    ]
++  }
++
++  source_set("local_profile_preferences") {
++    public = [
++      "vium_profile_preferences.h",
++      "vium_profile_preferences_bridge.h",
++    ]
++    sources = [
++      "vium_content_settings.cc",
++      "vium_profile_preferences.cc",
++      "vium_profile_preferences_bridge.cc",
++    ]
++    deps = [
++      "//base",
++      "//chrome/android:local_profile_preferences_jni",
++      "//chrome/browser/android:recent_tabs_page_prefs",
++      "//chrome/browser/download:prompt_status",
++      "//chrome/browser/partnerbookmarks:android",
++      "//chrome/browser/policy/android:local_policy",
++      "//chrome/browser/prefs:session_startup_pref",
++      "//chrome/browser/readaloud/android:prefs",
++      "//chrome/browser/ui/safety_hub:prefs",
++      "//chrome/common:download_pref_names",
++      "//chrome/common:feedback_pref_names",
++      "//chrome/common:offline_error_pref_names",
++      "//chrome/common:readaloud_pref_names",
++      "//chrome/common:search_suggest_pref_names",
++      "//chrome/common:startup_pref_names",
++      "//chrome/common:usage_stats_pref_names",
++      "//components/autofill/core/browser:autofill_policy_handler",
++      "//components/autofill/core/browser/policy",
++      "//components/autofill/core/common:autofill_prefs",
++      "//components/bookmarks/browser",
++      "//components/bookmarks/common:pref_names",
++      "//components/bookmarks/managed",
++      "//components/content_settings/core/browser",
++      "//components/content_settings/core/browser:cookie_settings",
++      "//components/content_settings/core/common",
++      "//components/enterprise/data_controls/core/browser:rules",
++      "//components/feed/core/shared_prefs:feed_shared_prefs",
++      "//components/history/core/browser",
++      "//components/image_fetcher/core/cache",
++      "//components/language/core/browser",
++      "//components/ntp_tiles:core",
++      "//components/optimization_guide/core:autofill_policy_prefs",
++      "//components/password_manager/core/common:pref_names",
++      "//components/personal_context/core:prefs",
++      "//components/policy:generated",
++      "//components/policy/core/browser",
++      "//components/policy/core/common",
++      "//components/pref_registry",
++      "//components/prefs",
++      "//components/safe_browsing/core/common:safe_browsing_policy_handler",
++      "//components/safe_browsing/core/common:safe_browsing_prefs",
++      "//components/subscription_eligibility",
++      "//components/sync/base",
++      "//components/translate/core/browser",
++      "//components/web_distiller/core:distilled_page_prefs",
++      "//url",
++    ]
++  }
++}
++
++generate_jni("profile_manager_utils_jni") {
++  sources = [
++    "java/src/org/chromium/chrome/browser/profiles/ProfileManagerUtils.java",
++  ]
+ }
+ 
+ generate_jni("jni_headers") {
+   sources = [
+     "java/src/org/chromium/chrome/browser/profiles/OtrProfileId.java",
+     "java/src/org/chromium/chrome/browser/profiles/Profile.java",
+-    "java/src/org/chromium/chrome/browser/profiles/ProfileAttributesEntry.java",
+-    "java/src/org/chromium/chrome/browser/profiles/ProfileAttributesStorage.java",
+     "java/src/org/chromium/chrome/browser/profiles/ProfileKey.java",
+-    "java/src/org/chromium/chrome/browser/profiles/ProfileKeyUtil.java",
+     "java/src/org/chromium/chrome/browser/profiles/ProfileManager.java",
+-    "java/src/org/chromium/chrome/browser/profiles/ProfileManagerUtils.java",
+-    "java/src/org/chromium/chrome/browser/profiles/ProfileResolver.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/chrome/browser/profiles/ChromiumProfile.java",
++      "java/src/org/chromium/chrome/browser/profiles/ChromiumProfileAttributesEntry.java",
++      "java/src/org/chromium/chrome/browser/profiles/ChromiumProfileAttributesStorage.java",
++      "java/src/org/chromium/chrome/browser/profiles/NativeProfile.java",
++      "java/src/org/chromium/chrome/browser/profiles/NativeProfileKey.java",
++      "java/src/org/chromium/chrome/browser/profiles/OtrProfileIdFactory.java",
++      "java/src/org/chromium/chrome/browser/profiles/ProfileAttributesStorage.java",
++      "java/src/org/chromium/chrome/browser/profiles/ProfileManagerBackend.java",
++      "java/src/org/chromium/chrome/browser/profiles/ProfileResolver.java",
++    ]
++  }
+ }
+ 
+ robolectric_library("junit") {
+   sources = [
+     "java/src/org/chromium/chrome/browser/profiles/OtrProfileIdUnitTest.java",
+     "java/src/org/chromium/chrome/browser/profiles/PreNativeProfileKeyedMapTest.java",
+-    "java/src/org/chromium/chrome/browser/profiles/ProfileAttributesStorageTest.java",
+     "java/src/org/chromium/chrome/browser/profiles/ProfileKeyedMapTest.java",
+     "java/src/org/chromium/chrome/browser/profiles/ProfileManagerTest.java",
+-    "java/src/org/chromium/chrome/browser/profiles/ProfileTokenUtilsTest.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [
++      "java/src/org/chromium/chrome/browser/profiles/ProfileAttributesStorageTest.java",
++      "java/src/org/chromium/chrome/browser/profiles/ProfileTokenUtilsTest.java",
++    ]
++  }
+ 
+   deps = [
+     ":java",
+diff --git a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/OtrProfileId.java b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/OtrProfileId.java
+index 1e3d1ae97eceb081bb897cd7173b35b72556fe4f..94a8eb811fee552a608cb174f1bc361b5e8584c5 100644
+--- a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/OtrProfileId.java
++++ b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/OtrProfileId.java
+@@ -6,12 +6,12 @@ package org.chromium.chrome.browser.profiles;
+ 
+ import android.text.TextUtils;
+ 
++import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ import org.jni_zero.CalledByNative;
+ import org.jni_zero.JniType;
+-import org.jni_zero.NativeMethods;
+ 
+-import org.chromium.build.annotations.NullMarked;
+-import org.chromium.build.annotations.Nullable;
++import java.util.UUID;
+ 
+ /**
+  * Wrapper that allows passing a OtrProfileId reference around in the Java layer.
+@@ -21,6 +21,7 @@ import org.chromium.build.annotations.Nullable;
+  */
+ @NullMarked
+ public class OtrProfileId {
++    private static final String INCOGNITO_CCT_PREFIX = "CCT:Incognito";
+     private final String mProfileId;
+     // OtrProfileId value should be same with Profile::OtrProfileId::PrimaryID in native.
+     private static final OtrProfileId sPrimaryOtrProfileId =
+@@ -37,14 +38,21 @@ public class OtrProfileId {
+         return mProfileId;
+     }
+ 
+-    /** Creates a unique profile id by appending a unique serial number to the given prefix. */
+     public static OtrProfileId createUnique(String profileIdPrefix) {
+-        return OtrProfileIdJni.get().createUniqueOtrProfileId(profileIdPrefix);
++        return OtrProfileIdFactory.createUnique(profileIdPrefix);
+     }
+ 
+     /** Creates a new unique Incognito CCT profile id. */
+     public static OtrProfileId createUniqueIncognitoCctId() {
+-        return OtrProfileIdJni.get().createUniqueIncognitoCctId();
++        return OtrProfileIdFactory.createUniqueIncognitoCctId();
++    }
++
++    static OtrProfileId createLocalId(String profileIdPrefix) {
++        return new OtrProfileId(profileIdPrefix + "-" + UUID.randomUUID());
++    }
++
++    static OtrProfileId createLocalIncognitoCctId() {
++        return createLocalId(INCOGNITO_CCT_PREFIX);
+     }
+ 
+     /**
+@@ -122,7 +130,7 @@ public class OtrProfileId {
+ 
+     /** Returns true if this id was created by {@link #createUniqueIncognitoCctId()}. */
+     public boolean isIncognitoCCId() {
+-        return OtrProfileIdJni.get().isIncognitoCctId(mProfileId);
++        return mProfileId.startsWith(INCOGNITO_CCT_PREFIX);
+     }
+ 
+     /**
+@@ -193,15 +201,4 @@ public class OtrProfileId {
+         if (!(obj instanceof OtrProfileId other)) return false;
+         return mProfileId.equals(other.mProfileId);
+     }
+-
+-    @NativeMethods
+-    public interface Natives {
+-        OtrProfileId createUniqueOtrProfileId(@JniType("std::string") String profileIdPrefix);
+-
+-        OtrProfileId getPrimaryId();
+-
+-        OtrProfileId createUniqueIncognitoCctId();
+-
+-        boolean isIncognitoCctId(@JniType("std::string") String profileId);
+-    }
+ }
+diff --git a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/Profile.java b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/Profile.java
+index 231b512da73399052ecbb9417a40073ad07e1c8e..a4f1a7c6efaeea2ac88ab15beb7632e258c57583 100644
+--- a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/Profile.java
++++ b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/Profile.java
+@@ -7,8 +7,6 @@ package org.chromium.chrome.browser.profiles;
+ import androidx.annotation.VisibleForTesting;
+ 
+ import org.jni_zero.CalledByNative;
+-import org.jni_zero.JniType;
+-import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.ResettersForTesting;
+ import org.chromium.build.annotations.Contract;
+@@ -16,11 +14,11 @@ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.profile_metrics.BrowserProfileType;
+ import org.chromium.content_public.browser.BrowserContextHandle;
+-import org.chromium.content_public.browser.WebContents;
++import org.chromium.content_public.browser.WebContentsHandle;
+ 
+ /** Wrapper that allows passing a Profile reference around in the Java layer. */
+ @NullMarked
+-public class Profile implements BrowserContextHandle {
++public abstract class Profile implements BrowserContextHandle {
+     private static @Nullable Profile sFromWebContentsForTesting;
+ 
+     private final @Nullable OtrProfileId mOtrProfileId;
+@@ -34,13 +32,11 @@ public class Profile implements BrowserContextHandle {
+ 
+     private boolean mDestroyNotified;
+ 
+-    @VisibleForTesting(otherwise = VisibleForTesting.PRIVATE)
+-    @CalledByNative
+     Profile(
+             long nativeProfile,
+             @Nullable OtrProfileId otrProfileId,
+             boolean isIncognitoBranded,
+-            @JniType("std::string") String baseName) {
++            String baseName) {
+         mNativeProfile = nativeProfile;
+         mOtrProfileId = otrProfileId;
+         mIsIncognitoBranded = isIncognitoBranded;
+@@ -48,20 +44,13 @@ public class Profile implements BrowserContextHandle {
+         assert !mIsIncognitoBranded || mOtrProfileId != null;
+     }
+ 
+-    /**
+-     * @param webContents {@link WebContents} object.
+-     * @return {@link Profile} object associated with the given WebContents.
+-     */
+     @Contract("!null -> !null")
+-    public static @Nullable Profile fromWebContents(@Nullable WebContents webContents) {
+-        if (sFromWebContentsForTesting != null) {
+-            return sFromWebContentsForTesting;
+-        }
+-        return ProfileJni.get().fromWebContents(webContents);
++    public static @Nullable Profile fromWebContents(@Nullable WebContentsHandle webContents) {
++        if (sFromWebContentsForTesting != null) return sFromWebContentsForTesting;
++        return ProfileManagerBackend.fromWebContents(webContents);
+     }
+ 
+-    /** Sets for testing the profile to be returned by {@link #fromWebContents(WebContents)}. */
+-    public static void setProfileFromWebContentsForTesting(Profile profile) {
++    public static void setProfileFromWebContentsForTesting(@Nullable Profile profile) {
+         sFromWebContentsForTesting = profile;
+         ResettersForTesting.register(() -> sFromWebContentsForTesting = null);
+     }
+@@ -79,7 +68,7 @@ public class Profile implements BrowserContextHandle {
+     /**
+      * Returns the {@link BrowserProfileType} for the corresponding profile.
+      *
+-     * Please note {@link BrowserProfileType} is generated from native so, it also contains other
++     * <p>Please note {@link BrowserProfileType} is generated from native so, it also contains other
+      * types of Profile like Guest and System that we don't support in Android.
+      */
+     public static @BrowserProfileType int getBrowserProfileTypeFromProfile(Profile profile) {
+@@ -90,22 +79,20 @@ public class Profile implements BrowserContextHandle {
+         return BrowserProfileType.OTHER_OFF_THE_RECORD_PROFILE;
+     }
+ 
+-    public Profile getOriginalProfile() {
+-        return ProfileJni.get().getOriginalProfile(mNativeProfile);
++    public boolean isLocalProfile() {
++        return false;
+     }
+ 
++    public abstract Profile getOriginalProfile();
++
+     /**
+      * Returns the creation time of the profile in milliseconds since Unix epoch. Directly
+      * comparable with the value returned from `System.currentTimeMillis()`
+      */
+-    public long getCreationTime() {
+-        return ProfileJni.get().getCreationTime(mNativeProfile);
+-    }
++    public abstract long getCreationTime();
+ 
+     /** Return whether this Profile represents the initially created "Default" Profile. */
+-    public boolean isInitialProfile() {
+-        return ProfileJni.get().isInitialProfile(mNativeProfile);
+-    }
++    public abstract boolean isInitialProfile();
+ 
+     /**
+      * Returns the base name of the profile directory within the user data directory (e.g.
+@@ -126,11 +113,8 @@ public class Profile implements BrowserContextHandle {
+      * @param profileId {@link OtrProfileId} object.
+      * @param createIfNeeded Boolean indicating the profile should be created if doesn't exist.
+      */
+-    public @Nullable Profile getOffTheRecordProfile(
+-            OtrProfileId profileId, boolean createIfNeeded) {
+-        assert profileId != null;
+-        return ProfileJni.get().getOffTheRecordProfile(mNativeProfile, profileId, createIfNeeded);
+-    }
++    public abstract @Nullable Profile getOffTheRecordProfile(
++            OtrProfileId profileId, boolean createIfNeeded);
+ 
+     /**
+      * Returns the OffTheRecord profile with given OtrProfileId, creating a new profile if
+@@ -148,9 +132,7 @@ public class Profile implements BrowserContextHandle {
+      *
+      * @param createIfNeeded Boolean indicating the profile should be created if doesn't exist.
+      */
+-    public @Nullable Profile getPrimaryOtrProfile(boolean createIfNeeded) {
+-        return ProfileJni.get().getPrimaryOtrProfile(mNativeProfile, createIfNeeded);
+-    }
++    public abstract @Nullable Profile getPrimaryOtrProfile(boolean createIfNeeded);
+ 
+     /** Returns the OffTheRecord profile for incognito tabs, creating a new profile if necessary. */
+     public Profile getOrCreatePrimaryOtrProfile() {
+@@ -166,20 +148,19 @@ public class Profile implements BrowserContextHandle {
+         return mOtrProfileId;
+     }
+ 
++    public @Nullable String getOffTheRecordSessionId() {
++        return OtrProfileId.serialize(getOtrProfileId());
++    }
++
+     /**
+      * Returns if OffTheRecord profile with given OtrProfileId exists.
+      *
+      * @param profileId {@link OtrProfileId} object.
+      */
+-    public boolean hasOffTheRecordProfile(OtrProfileId profileId) {
+-        assert profileId != null;
+-        return ProfileJni.get().hasOffTheRecordProfile(mNativeProfile, profileId);
+-    }
++    public abstract boolean hasOffTheRecordProfile(OtrProfileId profileId);
+ 
+     /** Returns if primary OffTheRecord profile exists. */
+-    public boolean hasPrimaryOtrProfile() {
+-        return ProfileJni.get().hasPrimaryOtrProfile(mNativeProfile);
+-    }
++    public abstract boolean hasPrimaryOtrProfile();
+ 
+     /** Returns if the profile is a primary OTR Profile. */
+     public boolean isPrimaryOtrProfile() {
+@@ -212,9 +193,7 @@ public class Profile implements BrowserContextHandle {
+         return mOtrProfileId != null;
+     }
+ 
+-    public ProfileKey getProfileKey() {
+-        return ProfileJni.get().getProfileKey(mNativeProfile);
+-    }
++    public abstract ProfileKey getProfileKey();
+ 
+     /**
+      * @return Whether the profile is signed in to a child account.
+@@ -223,14 +202,10 @@ public class Profile implements BrowserContextHandle {
+      *     instead.
+      */
+     @Deprecated
+-    public boolean isChild() {
+-        return ProfileJni.get().isChild(mNativeProfile);
+-    }
++    public abstract boolean isChild();
+ 
+     /** Wipes all data for this profile. */
+-    public void wipe() {
+-        ProfileJni.get().wipe(mNativeProfile);
+-    }
++    public abstract void wipe();
+ 
+     /**
+      * @return Whether or not the native side profile exists.
+@@ -263,7 +238,7 @@ public class Profile implements BrowserContextHandle {
+         return mDestroyNotified;
+     }
+ 
+-    private void notifyWillBeDestroyed() {
++    final void notifyWillBeDestroyed() {
+         assert !mDestroyNotified;
+         mDestroyNotified = true;
+ 
+@@ -289,30 +264,4 @@ public class Profile implements BrowserContextHandle {
+     private long getNativePointer() {
+         return mNativeProfile;
+     }
+-
+-    @NativeMethods
+-    public interface Natives {
+-        @Nullable Profile fromWebContents(@Nullable WebContents webContents);
+-
+-        Profile getOriginalProfile(long ptr);
+-
+-        long getCreationTime(long ptr);
+-
+-        boolean isInitialProfile(long ptr);
+-
+-        @Nullable Profile getOffTheRecordProfile(
+-                long ptr, OtrProfileId otrProfileId, boolean createIfNeeded);
+-
+-        @Nullable Profile getPrimaryOtrProfile(long ptr, boolean createIfNeeded);
+-
+-        boolean hasOffTheRecordProfile(long ptr, OtrProfileId otrProfileId);
+-
+-        boolean hasPrimaryOtrProfile(long ptr);
+-
+-        boolean isChild(long ptr);
+-
+-        void wipe(long ptr);
+-
+-        ProfileKey getProfileKey(long ptr);
+-    }
+ }
+diff --git a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileAttributesEntry.java b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileAttributesEntry.java
+index 6979692a02e437bf447bef617262f32a4bb206c0..37cc6e0b28c3b5520f16de2c15201aeab87876b2 100644
+--- a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileAttributesEntry.java
++++ b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileAttributesEntry.java
+@@ -4,24 +4,15 @@
+ 
+ package org.chromium.chrome.browser.profiles;
+ 
+-import org.jni_zero.CalledByNative;
+-import org.jni_zero.JniType;
+-import org.jni_zero.NativeMethods;
+-
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.google_apis.gaia.GaiaId;
+ 
+-/**
+- * Java counterpart of a C++ {@code ProfileAttributesEntry}, identified by its profile path. The
+- * attributes are read from native on each call.
+- */
+ @NullMarked
+-class ProfileAttributesEntry {
++abstract class ProfileAttributesEntry {
+     private final String mProfilePath;
+ 
+-    @CalledByNative
+-    ProfileAttributesEntry(@JniType("std::string") String profilePath) {
++    ProfileAttributesEntry(String profilePath) {
+         mProfilePath = profilePath;
+     }
+ 
+@@ -30,19 +21,8 @@ class ProfileAttributesEntry {
+     }
+ 
+     /** Returns the Gaia ID of the primary account, or null if signed out or removed. */
+-    @Nullable GaiaId getGaiaId() {
+-        return ProfileAttributesEntryJni.get().getGaiaId(mProfilePath);
+-    }
++    abstract @Nullable GaiaId getGaiaId();
+ 
+     /** Returns whether the profile is omitted, false if removed. */
+-    boolean isOmitted() {
+-        return ProfileAttributesEntryJni.get().isOmitted(mProfilePath);
+-    }
+-
+-    @NativeMethods
+-    interface Natives {
+-        @JniType("std::optional<GaiaId>")
+-        @Nullable GaiaId getGaiaId(@JniType("std::string") String profilePath);
+-        boolean isOmitted(@JniType("std::string") String profilePath);
+-    }
++    abstract boolean isOmitted();
+ }
+diff --git a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileAttributesStorage.java b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileAttributesStorage.java
+index 72fa59e822138cf758b14d0b3e974cbed332c372..a1afd03d2f237b634a898eb6336bb7d45479d6cf 100644
+--- a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileAttributesStorage.java
++++ b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileAttributesStorage.java
+@@ -4,10 +4,6 @@
+ 
+ package org.chromium.chrome.browser.profiles;
+ 
+-import org.jni_zero.CalledByNative;
+-import org.jni_zero.JniType;
+-import org.jni_zero.NativeMethods;
+-
+ import org.chromium.base.ObserverList;
+ import org.chromium.base.ResettersForTesting;
+ import org.chromium.base.ThreadUtils;
+@@ -15,16 +11,14 @@ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.google_apis.gaia.CoreAccountId;
+ import org.chromium.google_apis.gaia.GaiaId;
++import org.jni_zero.CalledByNative;
++import org.jni_zero.JniType;
+ 
+ import java.util.ArrayList;
+ import java.util.List;
+ 
+-/**
+- * Java counterpart of the C++ {@code ProfileAttributesStorage}, which includes the profiles that
+- * aren't loaded. Created by native before Java is notified of the first profile.
+- */
+ @NullMarked
+-public class ProfileAttributesStorage {
++public abstract class ProfileAttributesStorage {
+     /** Observer of the profiles, mirroring C++ {@code ProfileAttributesStorageObserver}. */
+     public interface Observer {
+         default void onProfileAdded(String profilePath) {}
+@@ -47,6 +41,8 @@ public class ProfileAttributesStorage {
+     public static ProfileAttributesStorage get() {
+         ThreadUtils.assertOnUiThread();
+         if (sInstanceForTesting != null) return sInstanceForTesting;
++        LocalProfileManager local = ProfileManager.getLocalProfileManager();
++        if (local != null) return local.getAttributesStorage();
+         assert sInstance != null : "Native hasn't created the ProfileAttributesStorage yet.";
+         return sInstance;
+     }
+@@ -57,9 +53,7 @@ public class ProfileAttributesStorage {
+     }
+ 
+     /** Returns one entry per known profile, in no particular order. */
+-    List<ProfileAttributesEntry> getAllProfilesAttributes() {
+-        return ProfileAttributesStorageJni.get().getAllProfilesAttributes();
+-    }
++    abstract List<ProfileAttributesEntry> getAllProfilesAttributes();
+ 
+     /**
+      * Returns the account IDs of the primary accounts of all the profiles, skipping signed-out and
+@@ -88,15 +82,8 @@ public class ProfileAttributesStorage {
+         mObservers.removeObserver(observer);
+     }
+ 
+-    @CalledByNative
+-    private static ProfileAttributesStorage create() {
+-        sInstance = new ProfileAttributesStorage();
+-        return sInstance;
+-    }
+-
+-    @CalledByNative
+-    private void destroy() {
+-        sInstance = null;
++    static void setChromiumStorage(@Nullable ProfileAttributesStorage storage) {
++        sInstance = storage;
+     }
+ 
+     @CalledByNative
+@@ -118,10 +105,4 @@ public class ProfileAttributesStorage {
+     void onProfileIsOmittedChanged(@JniType("std::string") String profilePath) {
+         for (Observer observer : mObservers) observer.onProfileIsOmittedChanged(profilePath);
+     }
+-
+-    @NativeMethods
+-    interface Natives {
+-        @JniType("std::vector<jni_zero::ScopedJavaLocalRef<jobject>>")
+-        List<ProfileAttributesEntry> getAllProfilesAttributes();
+-    }
+ }
+diff --git a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileAttributesStorageTest.java b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileAttributesStorageTest.java
+index c57693ba5e615b9922e0edd5c22760f0923cd1b2..8648ff5a2b65cc8c4aa435fded8a82d082c0a4f9 100644
+--- a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileAttributesStorageTest.java
++++ b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileAttributesStorageTest.java
+@@ -12,6 +12,9 @@ import static org.mockito.Mockito.never;
+ import static org.mockito.Mockito.verify;
+ import static org.mockito.Mockito.when;
+ 
++import org.chromium.base.test.BaseRobolectricTestRunner;
++import org.chromium.google_apis.gaia.CoreAccountId;
++import org.chromium.google_apis.gaia.GaiaId;
+ import org.junit.Before;
+ import org.junit.Rule;
+ import org.junit.Test;
+@@ -20,10 +23,6 @@ import org.mockito.Mock;
+ import org.mockito.junit.MockitoJUnit;
+ import org.mockito.junit.MockitoRule;
+ 
+-import org.chromium.base.test.BaseRobolectricTestRunner;
+-import org.chromium.google_apis.gaia.CoreAccountId;
+-import org.chromium.google_apis.gaia.GaiaId;
+-
+ import java.util.List;
+ 
+ /** Unit tests for {@link ProfileAttributesStorage} and {@link ProfileAttributesEntry}. */
+@@ -37,22 +36,22 @@ public class ProfileAttributesStorageTest {
+ 
+     @Rule public final MockitoRule mMockitoRule = MockitoJUnit.rule();
+ 
+-    @Mock private ProfileAttributesStorage.Natives mStorageNativesMock;
+-    @Mock private ProfileAttributesEntry.Natives mEntryNativesMock;
++    @Mock private ChromiumProfileAttributesStorage.Natives mStorageNativesMock;
++    @Mock private ChromiumProfileAttributesEntry.Natives mEntryNativesMock;
+     @Mock private ProfileAttributesStorage.Observer mObserverMock;
+ 
+-    private final ProfileAttributesStorage mStorage = new ProfileAttributesStorage();
++    private final ProfileAttributesStorage mStorage = new ChromiumProfileAttributesStorage();
+ 
+     @Before
+     public void setUp() {
+-        ProfileAttributesStorageJni.setInstanceForTesting(mStorageNativesMock);
+-        ProfileAttributesEntryJni.setInstanceForTesting(mEntryNativesMock);
++        ChromiumProfileAttributesStorageJni.setInstanceForTesting(mStorageNativesMock);
++        ChromiumProfileAttributesEntryJni.setInstanceForTesting(mEntryNativesMock);
+         when(mStorageNativesMock.getAllProfilesAttributes())
+                 .thenReturn(
+                         List.of(
+-                                new ProfileAttributesEntry(SIGNED_IN_PATH),
+-                                new ProfileAttributesEntry(SIGNED_OUT_PATH),
+-                                new ProfileAttributesEntry(OMITTED_PATH)));
++                                new ChromiumProfileAttributesEntry(SIGNED_IN_PATH),
++                                new ChromiumProfileAttributesEntry(SIGNED_OUT_PATH),
++                                new ChromiumProfileAttributesEntry(OMITTED_PATH)));
+         when(mEntryNativesMock.getGaiaId(SIGNED_IN_PATH)).thenReturn(GAIA_ID);
+         when(mEntryNativesMock.getGaiaId(OMITTED_PATH)).thenReturn(OMITTED_GAIA_ID);
+         when(mEntryNativesMock.isOmitted(OMITTED_PATH)).thenReturn(true);
+diff --git a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileKey.java b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileKey.java
+index af54863f4ad213764dff5c6e71d1ead9b7be90c8..c9e2c6a74ef149875a86b24e8535ba2e4f9e710e 100644
+--- a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileKey.java
++++ b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileKey.java
+@@ -5,9 +5,9 @@
+ package org.chromium.chrome.browser.profiles;
+ 
+ import org.jni_zero.CalledByNative;
+-import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.embedder_support.simple_factory_key.SimpleFactoryKeyHandle;
+ 
+ /** Wrapper that allows passing a ProfileKey reference around in the Java layer. */
+@@ -20,15 +20,30 @@ public class ProfileKey implements SimpleFactoryKeyHandle {
+     private long mNativeProfileKeyAndroid;
+ 
+     private long mNativeSimpleFactoryKey;
++    private final @Nullable ProfileKey mLocalOriginalKey;
++    private final @Nullable String mLocalProfileDirectory;
+ 
+-    private ProfileKey(long nativeProfileKeyAndroid, long nativeSimpleFactoryKey) {
++    ProfileKey(long nativeProfileKeyAndroid, long nativeSimpleFactoryKey, boolean isOffTheRecord) {
+         mNativeProfileKeyAndroid = nativeProfileKeyAndroid;
+         mNativeSimpleFactoryKey = nativeSimpleFactoryKey;
+-        mIsOffTheRecord = ProfileKeyJni.get().isOffTheRecord(mNativeProfileKeyAndroid);
++        mIsOffTheRecord = isOffTheRecord;
++        mLocalOriginalKey = null;
++        mLocalProfileDirectory = null;
++    }
++
++    private ProfileKey(String directory, @Nullable ProfileKey original) {
++        mIsOffTheRecord = original != null;
++        mLocalOriginalKey = original == null ? this : original;
++        mLocalProfileDirectory = directory;
++    }
++
++    static ProfileKey createLocal(String directory, @Nullable ProfileKey original) {
++        return new ProfileKey(directory, original);
+     }
+ 
+     /**
+      * Handles type conversion of Java side {@link SimpleFactoryKeyHandle} to {@link ProfileKey}.
++     *
+      * @param simpleFactoryKeyHandle Java reference to native SimpleFactoryKey.
+      * @return A strongly typed reference the {@link ProfileKey}.
+      */
+@@ -41,24 +56,25 @@ public class ProfileKey implements SimpleFactoryKeyHandle {
+      * @return The original (not off the record) profile key.
+      */
+     public ProfileKey getOriginalKey() {
+-        return ProfileKeyJni.get().getOriginalKey(mNativeProfileKeyAndroid);
++        return mLocalOriginalKey != null ? mLocalOriginalKey : this;
+     }
+ 
+     /**
+      * @return Whether this profile is off the record and should avoid writing to durable records.
+      */
++    @Override
+     public boolean isOffTheRecord() {
+         return mIsOffTheRecord;
+     }
+ 
+     @Override
+-    public long getNativeSimpleFactoryKeyPointer() {
+-        return mNativeSimpleFactoryKey;
++    public @Nullable String getLocalProfileDirectory() {
++        return mLocalProfileDirectory;
+     }
+ 
+-    @CalledByNative
+-    private static ProfileKey create(long nativeProfileKeyAndroid, long nativeSimpleFactoryKey) {
+-        return new ProfileKey(nativeProfileKeyAndroid, nativeSimpleFactoryKey);
++    @Override
++    public long getNativeSimpleFactoryKeyPointer() {
++        return mNativeSimpleFactoryKey;
+     }
+ 
+     @CalledByNative
+@@ -68,14 +84,7 @@ public class ProfileKey implements SimpleFactoryKeyHandle {
+     }
+ 
+     @CalledByNative
+-    private long getNativePointer() {
++    final long getNativePointer() {
+         return mNativeProfileKeyAndroid;
+     }
+-
+-    @NativeMethods
+-    interface Natives {
+-        ProfileKey getOriginalKey(long nativeProfileKeyAndroid);
+-
+-        boolean isOffTheRecord(long nativeProfileKeyAndroid);
+-    }
+ }
+diff --git a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileManager.java b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileManager.java
+index d54a25cf81f25796c3420575a84f3730653f3be6..2e2b68e07aa4be27ddfe352f485c92f387badbf7 100644
+--- a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileManager.java
++++ b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileManager.java
+@@ -4,21 +4,24 @@
+ 
+ package org.chromium.chrome.browser.profiles;
+ 
++import android.content.Context;
++
+ import androidx.annotation.VisibleForTesting;
+ 
+ import org.jni_zero.CalledByNative;
+-import org.jni_zero.JniType;
+-import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.Callback;
+ import org.chromium.base.ObserverList;
+ import org.chromium.base.ResettersForTesting;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
+ import org.chromium.chrome.browser.preferences.ChromeSharedPreferences;
++import org.chromium.components.prefs.PrefService;
+ 
++import java.io.File;
+ import java.util.List;
+ 
+ /** Java interface to the C++ ProfileManager. */
+@@ -28,6 +31,47 @@ public class ProfileManager {
+ 
+     private static @Nullable ObserverList<Observer> sObservers;
+     private static boolean sInitialized;
++    private static volatile @Nullable LocalProfileManager sLocalProfileManager;
++
++    public interface LocalNativePreferenceProvider {
++        @Nullable LocalNativePreferenceProvider INSTANCE =
++                ServiceLoaderUtil.maybeCreate(LocalNativePreferenceProvider.class);
++
++        @Nullable PrefService getNativePreferences(Profile profile);
++    }
++
++    public static void initializeLocalProfiles(Context context) {
++        ThreadUtils.checkUiThread();
++        if (sLocalProfileManager != null) return;
++        if (sInitialized) {
++            throw new IllegalStateException("The native profile manager is already running");
++        }
++        LocalProfileManager local = new LocalProfileManager(context.getApplicationContext());
++        sLocalProfileManager = local;
++        local.notifyProfilesLoaded();
++    }
++
++    public static boolean isUsingLocalProfiles() {
++        return sLocalProfileManager != null;
++    }
++
++    public static @Nullable File getLocalOriginalProfileDirectory(Profile profile) {
++        ThreadUtils.checkUiThread();
++        LocalProfileManager local = sLocalProfileManager;
++        return local == null ? null : local.getOriginalProfileDirectory(profile);
++    }
++
++    public static File requireLocalOriginalProfileDirectory(Profile profile) {
++        File directory = getLocalOriginalProfileDirectory(profile);
++        if (directory == null) {
++            throw new IllegalStateException("Local profiles have not been initialized");
++        }
++        return directory;
++    }
++
++    static @Nullable LocalProfileManager getLocalProfileManager() {
++        return sLocalProfileManager;
++    }
+ 
+     /** Observer for Profile creation. */
+     public interface Observer {
+@@ -112,7 +156,7 @@ public class ProfileManager {
+         if (sLastUsedProfileForTesting != null) {
+             return sLastUsedProfileForTesting;
+         }
+-        return (Profile) ProfileManagerJni.get().getLastUsedRegularProfile();
++        return ProfileManagerBackend.getLastUsedRegularProfile();
+     }
+ 
+     /**
+@@ -127,13 +171,15 @@ public class ProfileManager {
+      * native starts with.
+      */
+     public static @Nullable String getLastUsedProfileBaseName() {
++        LocalProfileManager local = sLocalProfileManager;
++        if (local != null) return local.getLastUsedProfileBaseName();
+         return ChromeSharedPreferences.getInstance()
+                 .readString(ChromePreferenceKeys.PROFILES_LAST_USED_PROFILE_BASE_NAME, null);
+     }
+ 
+     /** Return the fully loaded and initialized Profiles (excluding off the record Profiles). */
+     public static List<Profile> getLoadedProfiles() {
+-        return ProfileManagerJni.get().getLoadedProfiles();
++        return ProfileManagerBackend.getLoadedProfiles();
+     }
+ 
+     /**
+@@ -146,11 +192,11 @@ public class ProfileManager {
+      */
+     public static void createMultiProfileAsync(
+             String name, Callback<@Nullable Profile> initializedCallback) {
+-        ProfileManagerJni.get().createMultiProfileAsync(name, initializedCallback);
++        ProfileManagerBackend.createMultiProfileAsync(name, initializedCallback);
+     }
+ 
+     public static void onProfileActivated(Profile profile) {
+-        ProfileManagerJni.get().onProfileActivated(profile);
++        ProfileManagerBackend.onProfileActivated(profile);
+     }
+ 
+     /**
+@@ -158,8 +204,7 @@ public class ProfileManager {
+      * so the profile might not be destroyed upon returning from this call.
+      */
+     public static void destroyWhenAppropriate(Profile profile) {
+-        profile.ensureNativeInitialized();
+-        ProfileManagerJni.get().destroyWhenAppropriate(profile);
++        ProfileManagerBackend.destroyWhenAppropriate(profile);
+     }
+ 
+     /** Sets for testing the profile to be returned by {@link #getLastUsedRegularProfile()}. */
+@@ -180,23 +225,7 @@ public class ProfileManager {
+ 
+     public static void resetForTesting() {
+         sInitialized = false;
++        sLocalProfileManager = null;
+         if (sObservers != null) sObservers.clear();
+     }
+-
+-    @NativeMethods
+-    public interface Natives {
+-        Profile getLastUsedRegularProfile();
+-
+-        void onProfileActivated(@JniType("Profile*") Profile profile);
+-
+-        void destroyWhenAppropriate(@JniType("Profile*") Profile profile);
+-
+-        @JniType("std::vector<Profile*>")
+-        List<Profile> getLoadedProfiles();
+-
+-        void createMultiProfileAsync(
+-                @JniType("std::u16string") String name,
+-                @JniType("base::OnceCallback<void(Profile*)>")
+-                        Callback<@Nullable Profile> initializedCallback);
+-    }
+ }
+diff --git a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileManagerTest.java b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileManagerTest.java
+index 25b1115d181ce79ae91c8134d151213776f26564..ed03f707965b064d4d7652e9632e9f9d4b08064a 100644
+--- a/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileManagerTest.java
++++ b/chrome/browser/profiles/android/java/src/org/chromium/chrome/browser/profiles/ProfileManagerTest.java
+@@ -5,15 +5,30 @@
+ package org.chromium.chrome.browser.profiles;
+ 
+ import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertNotEquals;
++import static org.junit.Assert.assertNotSame;
+ import static org.junit.Assert.assertNull;
++import static org.junit.Assert.assertSame;
++import static org.junit.Assert.assertTrue;
++
++import static org.chromium.build.NullUtil.assertNonNull;
++
++import android.content.Context;
++import android.content.ContextWrapper;
++import android.content.SharedPreferences;
+ 
+ import org.junit.Test;
+ import org.junit.runner.RunWith;
++import org.robolectric.RuntimeEnvironment;
+ 
++import org.chromium.base.ThreadUtils;
+ import org.chromium.base.test.BaseRobolectricTestRunner;
+ import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
+ import org.chromium.chrome.browser.preferences.ChromeSharedPreferences;
+ 
++import java.util.UUID;
++
+ /** Unit tests for {@link ProfileManager}. */
+ @RunWith(BaseRobolectricTestRunner.class)
+ public class ProfileManagerTest {
+@@ -27,4 +42,58 @@ public class ProfileManagerTest {
+ 
+         assertEquals(baseName, ProfileManager.getLastUsedProfileBaseName());
+     }
++
++    @Test
++    public void testLocalProfileSelectionAndOffTheRecordLifecycle() {
++        String suffix = "-" + UUID.randomUUID();
++        Context context =
++                new ContextWrapper(RuntimeEnvironment.getApplication()) {
++                    @Override
++                    public Context getApplicationContext() {
++                        return this;
++                    }
++
++                    @Override
++                    public SharedPreferences getSharedPreferences(String name, int mode) {
++                        return super.getSharedPreferences(name + suffix, mode);
++                    }
++                };
++        ThreadUtils.runOnUiThreadBlocking(
++                () -> {
++                    ProfileManager.resetForTesting();
++                    try {
++                        ProfileManager.initializeLocalProfiles(context);
++                        Profile regular = ProfileManager.getLastUsedRegularProfile();
++                        assertTrue(regular.isInitialProfile());
++                        Profile incognito = regular.getOrCreatePrimaryOtrProfile();
++                        assertSame(incognito, regular.getPrimaryOtrProfile(false));
++                        assertTrue(incognito.isIncognitoBranded());
++                        assertSame(
++                                regular.getProfileKey(),
++                                incognito.getProfileKey().getOriginalKey());
++                        ProfileManager.destroyWhenAppropriate(incognito);
++                        assertTrue(incognito.shutdownStarted());
++                        assertNull(regular.getPrimaryOtrProfile(false));
++                        assertNotEquals(
++                                incognito.getOffTheRecordSessionId(),
++                                regular.getOrCreatePrimaryOtrProfile().getOffTheRecordSessionId());
++
++                        LocalProfileManager manager =
++                                assertNonNull(ProfileManager.getLocalProfileManager());
++                        Profile additional = assertNonNull(manager.createProfile("Work"));
++                        ProfileManager.onProfileActivated(additional);
++                        long creationTime = additional.getCreationTime();
++                        ProfileManager.resetForTesting();
++                        ProfileManager.initializeLocalProfiles(context);
++                        Profile restored = ProfileManager.getLastUsedRegularProfile();
++                        assertNotSame(additional, restored);
++                        assertEquals(additional.getBaseName(), restored.getBaseName());
++                        assertEquals(creationTime, restored.getCreationTime());
++                        assertFalse(restored.hasPrimaryOtrProfile());
++                        assertEquals(2, ProfileManager.getLoadedProfiles().size());
++                    } finally {
++                        ProfileManager.resetForTesting();
++                    }
++                });
++    }
+ }
+diff --git a/chrome/browser/profiles/android/profile_attributes_storage_android.cc b/chrome/browser/profiles/android/profile_attributes_storage_android.cc
+index 6659c0a4beae15c4117534242b84501d427d8ae4..a7fa011498bbf16999bd6417f32476c8bbfe92a1 100644
+--- a/chrome/browser/profiles/android/profile_attributes_storage_android.cc
++++ b/chrome/browser/profiles/android/profile_attributes_storage_android.cc
+@@ -18,7 +18,8 @@
+ #include "google_apis/gaia/gaia_id.h"
+ 
+ // Must come after all headers that specialize `FromJniType()` / `ToJniType()`.
+-#include "chrome/browser/profiles/android/jni_headers/ProfileAttributesEntry_jni.h"
++#include "chrome/browser/profiles/android/jni_headers/ChromiumProfileAttributesEntry_jni.h"
++#include "chrome/browser/profiles/android/jni_headers/ChromiumProfileAttributesStorage_jni.h"
+ #include "chrome/browser/profiles/android/jni_headers/ProfileAttributesStorage_jni.h"
+ 
+ namespace {
+@@ -41,14 +42,14 @@ ProfileAttributesEntry* GetEntry(const std::string& profile_path) {
+ 
+ ProfileAttributesStorageAndroid::ProfileAttributesStorageAndroid(
+     ProfileAttributesStorage& storage) {
+-  java_object_.Reset(
+-      Java_ProfileAttributesStorage_create(jni_zero::AttachCurrentThread()));
++  java_object_.Reset(Java_ChromiumProfileAttributesStorage_create(
++      jni_zero::AttachCurrentThread()));
+   storage_observation_.Observe(&storage);
+ }
+ 
+ ProfileAttributesStorageAndroid::~ProfileAttributesStorageAndroid() {
+-  Java_ProfileAttributesStorage_destroy(jni_zero::AttachCurrentThread(),
+-                                        java_object_);
++  Java_ChromiumProfileAttributesStorage_destroy(jni_zero::AttachCurrentThread(),
++                                                java_object_);
+ }
+ 
+ void ProfileAttributesStorageAndroid::OnProfileAdded(
+@@ -77,7 +78,7 @@ void ProfileAttributesStorageAndroid::OnProfileIsOmittedChanged(
+ }
+ 
+ static std::vector<jni_zero::ScopedJavaLocalRef<jobject>>
+-JNI_ProfileAttributesStorage_GetAllProfilesAttributes(JNIEnv* env) {
++JNI_ChromiumProfileAttributesStorage_GetAllProfilesAttributes(JNIEnv* env) {
+   std::vector<jni_zero::ScopedJavaLocalRef<jobject>> entries;
+   ProfileAttributesStorage* storage = GetStorage();
+   if (!storage) {
+@@ -85,13 +86,13 @@ JNI_ProfileAttributesStorage_GetAllProfilesAttributes(JNIEnv* env) {
+   }
+   for (const ProfileAttributesEntry* entry :
+        storage->GetAllProfilesAttributes()) {
+-    entries.push_back(
+-        Java_ProfileAttributesEntry_Constructor(env, entry->GetPath().value()));
++    entries.push_back(Java_ChromiumProfileAttributesEntry_Constructor(
++        env, entry->GetPath().value()));
+   }
+   return entries;
+ }
+ 
+-static std::optional<GaiaId> JNI_ProfileAttributesEntry_GetGaiaId(
++static std::optional<GaiaId> JNI_ChromiumProfileAttributesEntry_GetGaiaId(
+     JNIEnv* env,
+     const std::string& profile_path) {
+   ProfileAttributesEntry* entry = GetEntry(profile_path);
+@@ -105,12 +106,13 @@ static std::optional<GaiaId> JNI_ProfileAttributesEntry_GetGaiaId(
+   return gaia_id;
+ }
+ 
+-static jboolean JNI_ProfileAttributesEntry_IsOmitted(
++static jboolean JNI_ChromiumProfileAttributesEntry_IsOmitted(
+     JNIEnv* env,
+     const std::string& profile_path) {
+   ProfileAttributesEntry* entry = GetEntry(profile_path);
+   return entry && entry->IsOmitted();
+ }
+ 
+-DEFINE_JNI(ProfileAttributesEntry)
++DEFINE_JNI(ChromiumProfileAttributesEntry)
++DEFINE_JNI(ChromiumProfileAttributesStorage)
+ DEFINE_JNI(ProfileAttributesStorage)
+diff --git a/chrome/browser/profiles/android/profile_manager_utils.cc b/chrome/browser/profiles/android/profile_manager_utils.cc
+index 30ba500175f67c52074d17c2eac3851ae141a258..b00d5a44259446966631f5e1c288afa2894f853a 100644
+--- a/chrome/browser/profiles/android/profile_manager_utils.cc
++++ b/chrome/browser/profiles/android/profile_manager_utils.cc
+@@ -18,7 +18,7 @@
+ #include "services/network/public/mojom/cookie_manager.mojom.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/browser/profiles/android/jni_headers/ProfileManagerUtils_jni.h"
++#include "chrome/browser/profiles/android/profile_manager_utils_jni/ProfileManagerUtils_jni.h"
+ 
+ using base::android::JavaRef;
+ using base::android::ScopedJavaLocalRef;
+diff --git a/chrome/browser/profiles/profile.cc b/chrome/browser/profiles/profile.cc
+index fdef6f0faa0048951da19f833d493ef7bb10c5a8..06dc5692d5b8f1f69f13eb1e5ff33f2de2f13289 100644
+--- a/chrome/browser/profiles/profile.cc
++++ b/chrome/browser/profiles/profile.cc
+@@ -63,6 +63,7 @@
+ #include "base/strings/utf_string_conversions.h"
+ 
+ // Must come after headers that provide symbols used by @JniType.
++#include "chrome/browser/profiles/android/jni_headers/OtrProfileIdFactory_jni.h"
+ #include "chrome/browser/profiles/android/jni_headers/OtrProfileId_jni.h"
+ #endif
+ 
+@@ -230,7 +231,7 @@ Profile::OTRProfileID Profile::OTRProfileID::ConvertFromJavaOTRProfileID(
+ 
+ // static
+ static base::android::ScopedJavaLocalRef<jobject>
+-JNI_OtrProfileId_CreateUniqueOtrProfileId(
++JNI_OtrProfileIdFactory_CreateUniqueOtrProfileId(
+     JNIEnv* env,
+     const std::string& profile_id_prefix) {
+   Profile::OTRProfileID profile_id =
+@@ -238,22 +239,12 @@ JNI_OtrProfileId_CreateUniqueOtrProfileId(
+   return profile_id.ConvertToJavaOTRProfileID(env);
+ }
+ 
+-// static
+-static base::android::ScopedJavaLocalRef<jobject> JNI_OtrProfileId_GetPrimaryId(
+-    JNIEnv* env) {
+-  return Profile::OTRProfileID::PrimaryID().ConvertToJavaOTRProfileID(env);
+-}
+-
+ static jni_zero::ScopedJavaLocalRef<jobject>
+-JNI_OtrProfileId_CreateUniqueIncognitoCctId(JNIEnv* env) {
++JNI_OtrProfileIdFactory_CreateUniqueIncognitoCctId(JNIEnv* env) {
+   return Profile::OTRProfileID::CreateUniqueForIncognitoCct()
+       .ConvertToJavaOTRProfileID(env);
+ }
+ 
+-static bool JNI_OtrProfileId_IsIncognitoCctId(const std::string& profile_id) {
+-  return IsIncognitoCctProfileId(profile_id);
+-}
+-
+ // static
+ Profile::OTRProfileID Profile::OTRProfileID::Deserialize(
+     const std::string& value) {
+@@ -702,4 +693,5 @@ std::string Profile::ToDebugString() const {
+ 
+ #if BUILDFLAG(IS_ANDROID)
+ DEFINE_JNI(OtrProfileId)
++DEFINE_JNI(OtrProfileIdFactory)
+ #endif
+diff --git a/chrome/browser/profiles/profile_android.cc b/chrome/browser/profiles/profile_android.cc
+index 1784ddcc8a2358bb79c3fa595e77aabb0c758f50..83aa23b0efc8d54e7a71e6feec4c78b08ef53206 100644
+--- a/chrome/browser/profiles/profile_android.cc
++++ b/chrome/browser/profiles/profile_android.cc
+@@ -15,9 +15,9 @@
+ #include "chrome/common/chrome_constants.h"
+ #include "content/public/browser/browser_context.h"
+ #include "content/public/browser/browser_thread.h"
+-#include "content/public/browser/web_contents.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
++#include "chrome/browser/profiles/android/jni_headers/NativeProfile_jni.h"
+ #include "chrome/browser/profiles/android/jni_headers/Profile_jni.h"
+ 
+ using jni_zero::AttachCurrentThread;
+@@ -68,9 +68,9 @@ ScopedJavaLocalRef<jobject> Profile::GetJavaObject() const {
+         otr_profile_id_.has_value()
+             ? otr_profile_id_->ConvertToJavaOTRProfileID(env)
+             : nullptr;
+-    j_obj_ = Java_Profile_Constructor(env, reinterpret_cast<intptr_t>(this),
+-                                      j_otr_profile_id, IsIncognitoBranded(),
+-                                      GetBaseName().value());
++    j_obj_ = Java_NativeProfile_Constructor(
++        env, reinterpret_cast<intptr_t>(this), j_otr_profile_id,
++        IsIncognitoBranded(), GetBaseName().value());
+     if (notified_java_will_be_destroyed_) {
+       Java_Profile_onProfileWillBeDestroyed(env, j_obj_);
+     }
+@@ -78,25 +78,26 @@ ScopedJavaLocalRef<jobject> Profile::GetJavaObject() const {
+   return ScopedJavaLocalRef<jobject>(env, j_obj_);
+ }
+ 
+-static ScopedJavaLocalRef<jobject> JNI_Profile_GetOriginalProfile(JNIEnv* env,
+-                                                                  int64_t ptr) {
++static ScopedJavaLocalRef<jobject> JNI_NativeProfile_GetOriginalProfile(
++    JNIEnv* env,
++    int64_t ptr) {
+   Profile* self = reinterpret_cast<Profile*>(ptr);
+   Profile* original_profile = self->GetOriginalProfile();
+   CHECK(original_profile, base::NotFatalUntil::M162);
+   return original_profile->GetJavaObject();
+ }
+ 
+-static int64_t JNI_Profile_GetCreationTime(JNIEnv* env, int64_t ptr) {
++static int64_t JNI_NativeProfile_GetCreationTime(JNIEnv* env, int64_t ptr) {
+   Profile* self = reinterpret_cast<Profile*>(ptr);
+   return self->GetCreationTime().InMillisecondsSinceUnixEpoch();
+ }
+ 
+-static bool JNI_Profile_IsInitialProfile(JNIEnv* env, int64_t ptr) {
++static bool JNI_NativeProfile_IsInitialProfile(JNIEnv* env, int64_t ptr) {
+   Profile* self = reinterpret_cast<Profile*>(ptr);
+   return self->GetBaseName().value() == chrome::kInitialProfile;
+ }
+ 
+-static ScopedJavaLocalRef<jobject> JNI_Profile_GetOffTheRecordProfile(
++static ScopedJavaLocalRef<jobject> JNI_NativeProfile_GetOffTheRecordProfile(
+     JNIEnv* env,
+     int64_t ptr,
+     const JavaRef<jobject>& j_otr_profile_id,
+@@ -113,7 +114,7 @@ static ScopedJavaLocalRef<jobject> JNI_Profile_GetOffTheRecordProfile(
+   return otr_profile->GetJavaObject();
+ }
+ 
+-static ScopedJavaLocalRef<jobject> JNI_Profile_GetPrimaryOtrProfile(
++static ScopedJavaLocalRef<jobject> JNI_NativeProfile_GetPrimaryOtrProfile(
+     JNIEnv* env,
+     int64_t ptr,
+     const bool j_create_if_needed) {
+@@ -126,7 +127,7 @@ static ScopedJavaLocalRef<jobject> JNI_Profile_GetPrimaryOtrProfile(
+   return otr_profile->GetJavaObject();
+ }
+ 
+-static bool JNI_Profile_HasOffTheRecordProfile(
++static bool JNI_NativeProfile_HasOffTheRecordProfile(
+     JNIEnv* env,
+     int64_t ptr,
+     const JavaRef<jobject>& j_otr_profile_id) {
+@@ -136,13 +137,14 @@ static bool JNI_Profile_HasOffTheRecordProfile(
+   return self->HasOffTheRecordProfile(otr_profile_id);
+ }
+ 
+-static bool JNI_Profile_HasPrimaryOtrProfile(JNIEnv* env, int64_t ptr) {
++static bool JNI_NativeProfile_HasPrimaryOtrProfile(JNIEnv* env, int64_t ptr) {
+   Profile* self = reinterpret_cast<Profile*>(ptr);
+   return self->HasPrimaryOTRProfile();
+ }
+ 
+-static ScopedJavaLocalRef<jobject> JNI_Profile_GetProfileKey(JNIEnv* env,
+-                                                             int64_t ptr) {
++static ScopedJavaLocalRef<jobject> JNI_NativeProfile_GetProfileKey(
++    JNIEnv* env,
++    int64_t ptr) {
+   Profile* self = reinterpret_cast<Profile*>(ptr);
+   ProfileKeyAndroid* profile_key =
+       self->GetProfileKey()->GetProfileKeyAndroid();
+@@ -150,29 +152,15 @@ static ScopedJavaLocalRef<jobject> JNI_Profile_GetProfileKey(JNIEnv* env,
+   return profile_key->GetJavaObject();
+ }
+ 
+-static bool JNI_Profile_IsChild(JNIEnv* env, int64_t ptr) {
++static bool JNI_NativeProfile_IsChild(JNIEnv* env, int64_t ptr) {
+   Profile* self = reinterpret_cast<Profile*>(ptr);
+   return self->IsChild();
+ }
+ 
+-static void JNI_Profile_Wipe(JNIEnv* env, int64_t ptr) {
++static void JNI_NativeProfile_Wipe(JNIEnv* env, int64_t ptr) {
+   Profile* self = reinterpret_cast<Profile*>(ptr);
+   self->Wipe();
+ }
+ 
+-static ScopedJavaLocalRef<jobject> JNI_Profile_FromWebContents(
+-    JNIEnv* env,
+-    const JavaRef<jobject>& jweb_contents) {
+-  auto* web_contents = content::WebContents::FromJavaWebContents(jweb_contents);
+-  if (!web_contents) {
+-    return nullptr;
+-  }
+-  Profile* profile =
+-      Profile::FromBrowserContext(web_contents->GetBrowserContext());
+-  if (!profile) {
+-    return nullptr;
+-  }
+-  return profile->GetJavaObject();
+-}
+-
+ DEFINE_JNI(Profile)
++DEFINE_JNI(NativeProfile)
+diff --git a/chrome/browser/profiles/profile_key_android.cc b/chrome/browser/profiles/profile_key_android.cc
+index de8634da501d998573b51cfe0a53bc1557c065f8..a2b33fe2f5e90a80d2c1901266048691540d7751 100644
+--- a/chrome/browser/profiles/profile_key_android.cc
++++ b/chrome/browser/profiles/profile_key_android.cc
+@@ -10,6 +10,7 @@
+ #include "chrome/browser/profiles/profile_key.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
++#include "chrome/browser/profiles/android/jni_headers/NativeProfileKey_jni.h"
+ #include "chrome/browser/profiles/android/jni_headers/ProfileKey_jni.h"
+ 
+ using base::android::AttachCurrentThread;
+@@ -18,9 +19,10 @@ using base::android::ScopedJavaLocalRef;
+ 
+ ProfileKeyAndroid::ProfileKeyAndroid(ProfileKey* key) : key_(key) {
+   JNIEnv* env = AttachCurrentThread();
+-  base::android::ScopedJavaLocalRef<jobject> jkey = Java_ProfileKey_create(
+-      env, reinterpret_cast<intptr_t>(this),
+-      reinterpret_cast<intptr_t>(static_cast<SimpleFactoryKey*>(key_)));
++  base::android::ScopedJavaLocalRef<jobject> jkey =
++      Java_NativeProfileKey_Constructor(
++          env, reinterpret_cast<intptr_t>(this),
++          reinterpret_cast<intptr_t>(static_cast<SimpleFactoryKey*>(key_)));
+   obj_.Reset(env, jkey);
+ }
+ 
+@@ -57,3 +59,4 @@ ScopedJavaLocalRef<jobject> ProfileKeyAndroid::GetJavaObject() {
+ }
+ 
+ DEFINE_JNI(ProfileKey)
++DEFINE_JNI(NativeProfileKey)
+diff --git a/chrome/browser/profiles/profile_manager_android.cc b/chrome/browser/profiles/profile_manager_android.cc
+index ad22d07438cac9868003bd6d5d5ea21091b686e8..a59f8bf2614aef34712722ee705f5b314f2d9d23 100644
+--- a/chrome/browser/profiles/profile_manager_android.cc
++++ b/chrome/browser/profiles/profile_manager_android.cc
+@@ -20,6 +20,7 @@
+ #include "components/prefs/pref_service.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
++#include "chrome/browser/profiles/android/jni_headers/ProfileManagerBackend_jni.h"
+ #include "chrome/browser/profiles/android/jni_headers/ProfileManager_jni.h"
+ 
+ using jni_zero::ScopedJavaLocalRef;
+@@ -49,8 +50,8 @@ void ProfileManagerAndroid::OnProfileMarkedForPermanentDeletion(
+     Profile* profile) {}
+ 
+ // static
+-static ScopedJavaLocalRef<jobject> JNI_ProfileManager_GetLastUsedRegularProfile(
+-    JNIEnv* env) {
++static ScopedJavaLocalRef<jobject>
++JNI_ProfileManagerBackend_GetLastUsedRegularProfile(JNIEnv* env) {
+   Profile* profile = ProfileManager::GetLastUsedProfile();
+   if (!profile) {
+     NOTREACHED() << "Profile not found.";
+@@ -59,12 +60,13 @@ static ScopedJavaLocalRef<jobject> JNI_ProfileManager_GetLastUsedRegularProfile(
+ }
+ 
+ // static
+-static std::vector<Profile*> JNI_ProfileManager_GetLoadedProfiles(JNIEnv* env) {
++static std::vector<Profile*> JNI_ProfileManagerBackend_GetLoadedProfiles(
++    JNIEnv* env) {
+   return g_browser_process->profile_manager()->GetLoadedProfiles();
+ }
+ 
+ // static
+-static void JNI_ProfileManager_CreateMultiProfileAsync(
++static void JNI_ProfileManagerBackend_CreateMultiProfileAsync(
+     JNIEnv* env,
+     const std::u16string& name,
+     base::OnceCallback<void(Profile*)> initialized_callback) {
+@@ -74,8 +76,8 @@ static void JNI_ProfileManager_CreateMultiProfileAsync(
+ }
+ 
+ // static
+-static void JNI_ProfileManager_OnProfileActivated(JNIEnv* env,
+-                                                  Profile* profile) {
++static void JNI_ProfileManagerBackend_OnProfileActivated(JNIEnv* env,
++                                                         Profile* profile) {
+   if (!profile) {
+     return;
+   }
+@@ -83,8 +85,8 @@ static void JNI_ProfileManager_OnProfileActivated(JNIEnv* env,
+ }
+ 
+ // static
+-static void JNI_ProfileManager_DestroyWhenAppropriate(JNIEnv* env,
+-                                                      Profile* profile) {
++static void JNI_ProfileManagerBackend_DestroyWhenAppropriate(JNIEnv* env,
++                                                             Profile* profile) {
+   CHECK(profile) << "Attempting to destroy a null profile.";
+   CHECK(profile->IsOffTheRecord())
+       << "Only OTR profiles can be destroyed from Java as regular profiles are "
+@@ -95,3 +97,4 @@ static void JNI_ProfileManager_DestroyWhenAppropriate(JNIEnv* env,
+ }
+ 
+ DEFINE_JNI(ProfileManager)
++DEFINE_JNI(ProfileManagerBackend)

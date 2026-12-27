@@ -1,0 +1,20 @@
+import("//build/config/android/rules.gni")
+
+java_prebuilt("okhttp_java") {
+  jar_path = "artifacts/okhttp-3.14.9.jar"
+  supports_android = true
+  enable_bytecode_checks = false
+  deps = [ "//third_party/android_deps:com_squareup_okio_okio_jvm_java" ]
+}
+
+android_aar_prebuilt("translate_java") {
+  aar_path = "artifacts/translate.aar"
+  proguard_configs = [ "android.flags" ]
+  info_path = "translate.info"
+  enable_bytecode_checks = false
+  extract_native_libraries = true
+  deps = [
+    ":okhttp_java",
+    "//third_party/android_deps:com_google_mlkit_common_java",
+  ]
+}

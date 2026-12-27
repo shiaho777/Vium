@@ -1,0 +1,2534 @@
+diff --git a/components/browser_ui/accessibility/android/BUILD.gn b/components/browser_ui/accessibility/android/BUILD.gn
+index d488b6d7fb2eb06321f45bf03af60d114152d5f8..46e6e8af6d11e3a525bc1a0952432bb814037d5e 100644
+--- a/components/browser_ui/accessibility/android/BUILD.gn
++++ b/components/browser_ui/accessibility/android/BUILD.gn
+@@ -3,26 +3,37 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+ generate_jni("accessibility_jni_headers") {
++  sources = [ "java/src/org/chromium/components/browser_ui/accessibility/PageZoomMetrics.java" ]
++}
++
++generate_jni("font_scale_jni") {
++  sources = [ "java/src/org/chromium/components/browser_ui/accessibility/FontSizePrefs.java" ]
++}
++
++source_set("font_scale") {
+   sources = [
+-    "java/src/org/chromium/components/browser_ui/accessibility/FontSizePrefs.java",
+-    "java/src/org/chromium/components/browser_ui/accessibility/PageZoomMetrics.java",
++    "font_size_prefs_android.cc",
++    "font_size_prefs_android.h",
++  ]
++  deps = [
++    ":font_scale_jni",
++    "//components/prefs",
+   ]
+ }
+ 
+ source_set("android") {
+   sources = [
+-    "font_size_prefs_android.cc",
+-    "font_size_prefs_android.h",
+     "page_zoom_metrics.cc",
+     "page_zoom_metrics.h",
+   ]
++  public_deps = [ ":font_scale" ]
+   deps = [
+     ":accessibility_jni_headers",
+     "//base",
+-    "//components/prefs",
+     "//content/public/browser",
+     "//services/metrics/public/cpp:ukm_builders",
+   ]
+@@ -34,8 +45,8 @@ android_library("constants_java") {
+   sources = [ "java/src/org/chromium/components/browser_ui/accessibility/AccessibilityConstants.java" ]
+ }
+ 
+-android_library("lib_java") {
+-  srcjar_deps = [ ":accessibility_jni_headers" ]
++vium_android_library("lib_java") {
++  srcjar_deps = [ ":font_scale_jni" ]
+   sources = [
+     "java/src/org/chromium/components/browser_ui/accessibility/AccessibilitySettings.java",
+     "java/src/org/chromium/components/browser_ui/accessibility/AccessibilitySettingsDelegate.java",
+@@ -62,6 +73,7 @@ android_library("lib_java") {
+     ":java_resources",
+     ":page_zoom_utils_java",
+     "//base:base_java",
++    "//base:service_loader_java",
+     "//base:supplier_java",
+     "//build/android:build_java",
+     "//components/browser_ui/bottomsheet/android:java",
+@@ -86,6 +98,12 @@ android_library("lib_java") {
+     "//ui/android:ui_no_recycler_view_java",
+     "//url:url_java",
+   ]
++  if (!vium_webview_apk) {
++    chromium_bindings = [
++      "org.chromium.components.browser_ui.accessibility.PageZoomMetrics",
++    ]
++    deps += [ ":accessibility_jni_headers_java" ]
++  }
+   resources_package = "org.chromium.components.browser_ui.accessibility"
+ }
+ 
+diff --git a/components/browser_ui/accessibility/android/font_size_prefs_android.cc b/components/browser_ui/accessibility/android/font_size_prefs_android.cc
+index f9d59ec49b3010d363073244ffc69c0049b64e6b..8f5c27c920811b16e37d263cd8375a0af4c6e4de 100644
+--- a/components/browser_ui/accessibility/android/font_size_prefs_android.cc
++++ b/components/browser_ui/accessibility/android/font_size_prefs_android.cc
+@@ -8,7 +8,7 @@
+ #include "components/prefs/pref_service.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "components/browser_ui/accessibility/android/accessibility_jni_headers/FontSizePrefs_jni.h"
++#include "components/browser_ui/accessibility/android/font_scale_jni/FontSizePrefs_jni.h"
+ 
+ namespace browser_ui {
+ 
+diff --git a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/AccessibilitySettingsPageZoomTest.java b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/AccessibilitySettingsPageZoomTest.java
+index 2dcb2b1710e751799464c421841b8422c797a194..0ad5f7c28d150c17d2301173c65db3e03d839e13 100644
+--- a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/AccessibilitySettingsPageZoomTest.java
++++ b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/AccessibilitySettingsPageZoomTest.java
+@@ -38,10 +38,9 @@ import org.chromium.base.test.util.Feature;
+ import org.chromium.base.test.util.Features;
+ import org.chromium.components.browser_ui.settings.BlankUiTestActivitySettingsTestRule;
+ import org.chromium.components.browser_ui.settings.SettingsNavigation;
+-import org.chromium.content.browser.HostZoomMapImpl;
+-import org.chromium.content.browser.HostZoomMapImplJni;
+ import org.chromium.content_public.browser.BrowserContextHandle;
+ import org.chromium.content_public.browser.ContentFeatureList;
++import org.chromium.content_public.browser.HostZoomMap;
+ import org.chromium.ui.accessibility.AccessibilityStateTestHelper;
+ import org.chromium.ui.widget.ChromeImageButton;
+ 
+@@ -65,14 +64,14 @@ public class AccessibilitySettingsPageZoomTest {
+     @Mock private AccessibilitySettingsDelegate.BooleanPreferenceDelegate mBoolPrefMock;
+     @Mock private SettingsNavigation mSettingsNavigationMock;
+ 
+-    @Mock private HostZoomMapImpl.Natives mHostZoomMapBridgeMock;
++    @Mock private HostZoomMap.Backend mHostZoomMapBridgeMock;
+ 
+     private AccessibilitySettings mAccessibilitySettings;
+     private PageZoomPreference mPageZoomPref;
+ 
+     @Before
+     public void setUp() {
+-        HostZoomMapImplJni.setInstanceForTesting(mHostZoomMapBridgeMock);
++        HostZoomMap.setBackendForTesting(mHostZoomMapBridgeMock);
+ 
+         when(mDelegate.getBrowserContextHandle()).thenReturn(mContextHandleMock);
+         when(mDelegate.getForceEnableZoomAccessibilityDelegate()).thenReturn(mBoolPrefMock);
+diff --git a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/AccessibilitySettingsTest.java b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/AccessibilitySettingsTest.java
+index 85b95dfa8397c8f4d9a060de9a8131d1690cbbf2..8d712bb6b9ea6bad7f7166e7473367a4aa44e8a1 100644
+--- a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/AccessibilitySettingsTest.java
++++ b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/AccessibilitySettingsTest.java
+@@ -63,10 +63,9 @@ import org.chromium.components.prefs.PrefChangeRegistrarJni;
+ import org.chromium.components.prefs.PrefService;
+ import org.chromium.components.user_prefs.UserPrefs;
+ import org.chromium.components.web_distiller.core.DistilledPagePrefs;
+-import org.chromium.content.browser.HostZoomMapImpl;
+-import org.chromium.content.browser.HostZoomMapImplJni;
+ import org.chromium.content_public.browser.BrowserContextHandle;
+ import org.chromium.content_public.browser.ContentFeatureList;
++import org.chromium.content_public.browser.HostZoomMap;
+ import org.chromium.ui.accessibility.AccessibilityStateTestHelper;
+ import org.chromium.ui.base.DeviceInput;
+ import org.chromium.ui.widget.ChromeImageButton;
+@@ -98,7 +97,7 @@ public class AccessibilitySettingsTest {
+     @Mock private SettingsNavigation mSettingsNavigationMock;
+     @Mock private DistilledPagePrefs mDistilledPagePrefsMock;
+ 
+-    @Mock private HostZoomMapImpl.Natives mHostZoomMapBridgeMock;
++    @Mock private HostZoomMap.Backend mHostZoomMapBridgeMock;
+     @Mock private PrefChangeRegistrar.Natives mPrefChangeRegistrarJniMock;
+     @Mock private PrefService mPrefServiceMock;
+ 
+@@ -107,7 +106,7 @@ public class AccessibilitySettingsTest {
+ 
+     @Before
+     public void setUp() {
+-        HostZoomMapImplJni.setInstanceForTesting(mHostZoomMapBridgeMock);
++        HostZoomMap.setBackendForTesting(mHostZoomMapBridgeMock);
+ 
+         when(mDelegate.getBrowserContextHandle()).thenReturn(mContextHandleMock);
+         when(mDelegate.getForceEnableZoomAccessibilityDelegate()).thenReturn(mBoolPrefMock);
+diff --git a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomBarMediator.java b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomBarMediator.java
+index 64b990010c6d8176d3a8e1c48a0959d6c6542234..2f77176ae0944a9f870df0dc2ac02f7e62d54379 100644
+--- a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomBarMediator.java
++++ b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomBarMediator.java
+@@ -78,8 +78,8 @@ class PageZoomBarMediator {
+ 
+     /** Logs UKM for the user changing the zoom level on the page from the slider. */
+     void logZoomLevelUKM(double value) {
+-        assert mManager.getWebContents() != null : "WebContents is null";
+-        PageZoomMetrics.logZoomLevelUKM(mManager.getWebContents(), value);
++        var webContents = mManager.getWebContents();
++        if (webContents != null) PageZoomMetrics.logZoomLevelUKM(webContents, value);
+     }
+ 
+     @VisibleForTesting
+diff --git a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomBarMediatorUnitTest.java b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomBarMediatorUnitTest.java
+index 2ee76ea3a019ef4635635e3bfb8924dbd3009ef4..6eae8c0beb1da2c894492ebb74b70233c62a57d4 100644
+--- a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomBarMediatorUnitTest.java
++++ b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomBarMediatorUnitTest.java
+@@ -24,8 +24,6 @@ import org.mockito.junit.MockitoRule;
+ 
+ import org.chromium.base.test.BaseRobolectricTestRunner;
+ import org.chromium.base.test.util.Features.DisableFeatures;
+-import org.chromium.content.browser.HostZoomMapImpl;
+-import org.chromium.content.browser.HostZoomMapImplJni;
+ import org.chromium.content_public.browser.BrowserContextHandle;
+ import org.chromium.content_public.browser.ContentFeatureMap;
+ import org.chromium.content_public.browser.ContentFeatureMapJni;
+@@ -66,7 +64,7 @@ public class PageZoomBarMediatorUnitTest {
+     private static final String RESET_ZOOM_FAILURE = "Failure to reset to the default zoom level.";
+     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
+ 
+-    @Mock private HostZoomMapImpl.Natives mHostZoomMapMock;
++    @Mock private HostZoomMap.Backend mHostZoomMapMock;
+     @Mock private ContentFeatureMap.Natives mContentFeatureListMapMock;
+     @Mock private PageZoomManagerDelegate mPageZoomManagerDelegateMock;
+     @Mock private WebContents mWebContentsMock;
+@@ -79,7 +77,7 @@ public class PageZoomBarMediatorUnitTest {
+     @Before
+     public void setUp() {
+ 
+-        HostZoomMapImplJni.setInstanceForTesting(mHostZoomMapMock);
++        HostZoomMap.setBackendForTesting(mHostZoomMapMock);
+         ContentFeatureMapJni.setInstanceForTesting(mContentFeatureListMapMock);
+ 
+         when(mPageZoomManagerDelegateMock.getWebContents()).thenReturn(mWebContentsMock);
+diff --git a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomBarViewTest.java b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomBarViewTest.java
+index 565c56c0f6b368934cba1a571a8031745c1d598a..37dcb81121f60b39d324a9f473abc32a2c97f6aa 100644
+--- a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomBarViewTest.java
++++ b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomBarViewTest.java
+@@ -43,12 +43,11 @@ import org.chromium.base.test.BaseJUnit4ClassRunner;
+ import org.chromium.base.test.util.Batch;
+ import org.chromium.base.test.util.Features.DisableFeatures;
+ import org.chromium.base.test.util.HistogramWatcher;
+-import org.chromium.content.browser.HostZoomMapImpl;
+-import org.chromium.content.browser.HostZoomMapImplJni;
+ import org.chromium.content_public.browser.BrowserContextHandle;
+ import org.chromium.content_public.browser.ContentFeatureList;
+ import org.chromium.content_public.browser.ContentFeatureMap;
+ import org.chromium.content_public.browser.ContentFeatureMapJni;
++import org.chromium.content_public.browser.HostZoomMap;
+ import org.chromium.content_public.browser.WebContents;
+ import org.chromium.content_public.browser.test.mock.MockWebContents;
+ import org.chromium.content_public.common.ContentFeatures;
+@@ -72,7 +71,7 @@ public class PageZoomBarViewTest {
+ 
+     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
+ 
+-    @Mock private HostZoomMapImpl.Natives mHostZoomMapJniMock;
++    @Mock private HostZoomMap.Backend mHostZoomMapJniMock;
+     @Mock private ContentFeatureMap.Natives mContentFeatureListMapMock;
+     @Mock private PageZoomMetrics.Natives mPageZoomMetricsJniMock;
+     @Mock private BrowserContextHandle mBrowserContextHandle;
+@@ -103,9 +102,9 @@ public class PageZoomBarViewTest {
+ 
+     @Before
+     public void setUp() throws Exception {
+-        HostZoomMapImplJni.setInstanceForTesting(mHostZoomMapJniMock);
++        HostZoomMap.setBackendForTesting(mHostZoomMapJniMock);
+         ContentFeatureMapJni.setInstanceForTesting(mContentFeatureListMapMock);
+-        PageZoomMetricsJni.setInstanceForTesting(mPageZoomMetricsJniMock);
++        PageZoomMetrics.setNativesForTesting(mPageZoomMetricsJniMock);
+         when(mHostZoomMapJniMock.getDefaultZoomLevel(any())).thenReturn(0.0);
+         when(mHostZoomMapJniMock.getZoomLevel(any())).thenReturn(0.0);
+ 
+diff --git a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomIndicatorCoordinator.java b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomIndicatorCoordinator.java
+index ae42f87577d69630bcf3b7c14eafbd39b96bd8ec..4076f60f5c2542dfcf95aac38a3ea92241b4a087 100644
+--- a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomIndicatorCoordinator.java
++++ b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomIndicatorCoordinator.java
+@@ -59,10 +59,9 @@ public class PageZoomIndicatorCoordinator {
+                     public void onZoomLevelChanged(String host, double newZoomLevel) {
+                         setTooltip();
+                         if (!mManager.canShowPopupWindow(host)) return;
+-                        WebContents webContents = mManager.getWebContents();
+-                        if (webContents != null && !isPopupWindowShowing()) {
++                        if (!isPopupWindowShowing()) {
+                             showInternal(/* shouldHaveDismissalTimer= */ true);
+-                        } else if (isPopupWindowShowing()) {
++                        } else {
+                             mMediator.updateZoomPercentage();
+                             if (mShouldHaveDismissalTimer) {
+                                 resetDismissalTimer();
+diff --git a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomManager.java b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomManager.java
+index 23c4fd822998824fca3e981f0820f1af5ff15afb..5d65a7fe3e065d04ab5c60f612a9252c1c46389b 100644
+--- a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomManager.java
++++ b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomManager.java
+@@ -83,6 +83,8 @@ public class PageZoomManager {
+     /** Returns the zoom level of the current WebContents. */
+     @VisibleForTesting
+     double getZoomLevel() {
++        var target = mDelegate.getLocalZoomTarget();
++        if (target != null) return target.getZoomLevel();
+         WebContents webContents = mDelegate.getWebContents();
+         if (webContents == null) {
+             return 0.00;
+@@ -109,9 +111,13 @@ public class PageZoomManager {
+      */
+     @VisibleForTesting
+     void setZoomLevel(double newZoomLevel) {
++        var target = mDelegate.getLocalZoomTarget();
++        if (target != null) {
++            target.setZoomLevel(newZoomLevel);
++            return;
++        }
+         WebContents webContents = mDelegate.getWebContents();
+-        assert webContents != null;
+-        HostZoomMap.setZoomLevel(webContents, newZoomLevel);
++        if (webContents != null) HostZoomMap.setZoomLevel(webContents, newZoomLevel);
+     }
+ 
+     /**
+@@ -167,6 +173,9 @@ public class PageZoomManager {
+     public boolean canShowPopupWindow(@Nullable String eventHost) {
+         if (!isPageZoomSupported() || !mDelegate.canShowPopupWindow()) return false;
+ 
++        var target = mDelegate.getLocalZoomTarget();
++        if (target != null) return eventHost == null || eventHost.equals(target.host());
++
+         WebContents webContents = getWebContents();
+         if (webContents == null) return false;
+ 
+diff --git a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomManagerDelegate.java b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomManagerDelegate.java
+index 23bf0135a5f4bd4cc86dcdb81876d260e912787d..e080e4c3ced943f591d592014d2e2a4c174b03a2 100644
+--- a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomManagerDelegate.java
++++ b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomManagerDelegate.java
+@@ -7,12 +7,27 @@ package org.chromium.components.browser_ui.accessibility;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.content_public.browser.BrowserContextHandle;
++import org.chromium.content_public.browser.HostZoomPreferences;
+ import org.chromium.content_public.browser.WebContents;
+ 
+ /** Delegate interface for {@code PageZoomManager}. */
+ @NullMarked
+ public interface PageZoomManagerDelegate {
+ 
++    record LocalZoomTarget(HostZoomPreferences preferences, String host) {
++        public double getZoomLevel() {
++            return preferences.getZoomLevelForHost(host);
++        }
++
++        public void setZoomLevel(double level) {
++            preferences.setZoomLevelForHost(host, level);
++        }
++    }
++
++    default @Nullable LocalZoomTarget getLocalZoomTarget() {
++        return null;
++    }
++
+     /** Returns the WebContents that should be used for the zoom manager. */
+     @Nullable WebContents getWebContents();
+ 
+diff --git a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomManagerUnitTest.java b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomManagerUnitTest.java
+index 1d827da538aa3971fd9837008356be0e5b508a8f..9a82193ef7230fe80d1300a0ec12841b7785f589 100644
+--- a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomManagerUnitTest.java
++++ b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomManagerUnitTest.java
+@@ -25,8 +25,6 @@ import org.mockito.junit.MockitoRule;
+ 
+ import org.chromium.base.test.BaseRobolectricTestRunner;
+ import org.chromium.base.test.util.Features.DisableFeatures;
+-import org.chromium.content.browser.HostZoomMapImpl;
+-import org.chromium.content.browser.HostZoomMapImplJni;
+ import org.chromium.content_public.browser.BrowserContextHandle;
+ import org.chromium.content_public.browser.ContentFeatureMap;
+ import org.chromium.content_public.browser.ContentFeatureMapJni;
+@@ -50,7 +48,7 @@ public class PageZoomManagerUnitTest {
+             "Failure in increase zoom method. Expected 1 JNI call but none occurred.";
+     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
+ 
+-    @Mock private HostZoomMapImpl.Natives mHostZoomMapMock;
++    @Mock private HostZoomMap.Backend mHostZoomMapMock;
+     @Mock private ContentFeatureMap.Natives mContentFeatureListMapMock;
+     @Mock private PageZoomManagerDelegate mPageZoomManagerDelegateMock;
+     @Mock private WebContents mWebContentsMock;
+@@ -60,7 +58,7 @@ public class PageZoomManagerUnitTest {
+ 
+     @Before
+     public void setUp() {
+-        HostZoomMapImplJni.setInstanceForTesting(mHostZoomMapMock);
++        HostZoomMap.setBackendForTesting(mHostZoomMapMock);
+         ContentFeatureMapJni.setInstanceForTesting(mContentFeatureListMapMock);
+ 
+         when(mPageZoomManagerDelegateMock.getWebContents()).thenReturn(mWebContentsMock);
+diff --git a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomMenuItemMediatorUnitTest.java b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomMenuItemMediatorUnitTest.java
+index 90f6bc96d8fffe0baff007ae6d44674fe8e09b85..6d3381864576734849b2ee845d456b4dfafdd543 100644
+--- a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomMenuItemMediatorUnitTest.java
++++ b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomMenuItemMediatorUnitTest.java
+@@ -20,11 +20,10 @@ import org.mockito.junit.MockitoRule;
+ 
+ import org.chromium.base.test.BaseRobolectricTestRunner;
+ import org.chromium.base.test.util.Features.DisableFeatures;
+-import org.chromium.content.browser.HostZoomMapImpl;
+-import org.chromium.content.browser.HostZoomMapImplJni;
+ import org.chromium.content_public.browser.BrowserContextHandle;
+ import org.chromium.content_public.browser.ContentFeatureMap;
+ import org.chromium.content_public.browser.ContentFeatureMapJni;
++import org.chromium.content_public.browser.HostZoomMap;
+ import org.chromium.content_public.browser.WebContents;
+ import org.chromium.content_public.common.ContentFeatures;
+ import org.chromium.ui.modelutil.PropertyModel;
+@@ -50,7 +49,7 @@ public class PageZoomMenuItemMediatorUnitTest {
+             "Failure to disable increase button when zoom reached maximum.";
+     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
+ 
+-    @Mock private HostZoomMapImpl.Natives mHostZoomMapMock;
++    @Mock private HostZoomMap.Backend mHostZoomMapMock;
+     @Mock private ContentFeatureMap.Natives mContentFeatureListMapMock;
+     @Mock private PageZoomManagerDelegate mPageZoomManagerDelegateMock;
+     @Mock private WebContents mWebContentsMock;
+@@ -63,7 +62,7 @@ public class PageZoomMenuItemMediatorUnitTest {
+     @Before
+     public void setUp() {
+ 
+-        HostZoomMapImplJni.setInstanceForTesting(mHostZoomMapMock);
++        HostZoomMap.setBackendForTesting(mHostZoomMapMock);
+         ContentFeatureMapJni.setInstanceForTesting(mContentFeatureListMapMock);
+ 
+         when(mPageZoomManagerDelegateMock.getWebContents()).thenReturn(mWebContentsMock);
+diff --git a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomMetrics.java b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomMetrics.java
+index 3221e7ab96eb85701ccaec97e28845ac20ae9dc2..840a5fe3f7909cd1eda92c198847a223dacc5598 100644
+--- a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomMetrics.java
++++ b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomMetrics.java
+@@ -4,16 +4,32 @@
+ 
+ package org.chromium.components.browser_ui.accessibility;
+ 
++import androidx.annotation.VisibleForTesting;
++
+ import org.jni_zero.JNINamespace;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ResettersForTesting;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ import org.chromium.content_public.browser.WebContents;
+ 
+ /** Centralizes metrics data collection for Page Zoom. */
+ @JNINamespace("browser_ui")
+ @NullMarked
+ public class PageZoomMetrics {
++    public interface NativeBindings {
++        Natives get();
++    }
++
++    private static class Bindings {
++        private static final @Nullable NativeBindings CHROMIUM =
++                ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++    }
++
++    private static @Nullable Natives sNativesForTesting;
++
+     /**
+      * Logs new zoom level UKM for the given web contents. Recorded on slider dismissal if the user
+      * chose a new value.
+@@ -22,7 +38,20 @@ public class PageZoomMetrics {
+      * @param newZoomLevel double - new zoom level
+      */
+     public static void logZoomLevelUKM(WebContents webContents, double newZoomLevel) {
+-        PageZoomMetricsJni.get().logZoomLevelUKM(webContents, newZoomLevel);
++        var natives = sNativesForTesting;
++        if (natives == null) {
++            var bindings = Bindings.CHROMIUM;
++            if (bindings == null) throw new IllegalStateException("Missing Chromium page zoom bindings");
++            natives = bindings.get();
++        }
++        natives.logZoomLevelUKM(webContents, newZoomLevel);
++    }
++
++    @VisibleForTesting
++    static void setNativesForTesting(Natives bindings) {
++        var previous = sNativesForTesting;
++        sNativesForTesting = bindings;
++        ResettersForTesting.register(() -> sNativesForTesting = previous);
+     }
+ 
+     @NativeMethods
+diff --git a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomUtilsUnitTest.java b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomUtilsUnitTest.java
+index 15e17a9f2121bb81eef2db5f530929778a6300f5..4e706ce76faecfd2d4f01e500ad0a2d853a37819 100644
+--- a/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomUtilsUnitTest.java
++++ b/components/browser_ui/accessibility/android/java/src/org/chromium/components/browser_ui/accessibility/PageZoomUtilsUnitTest.java
+@@ -18,11 +18,10 @@ import org.mockito.junit.MockitoJUnit;
+ import org.mockito.junit.MockitoRule;
+ 
+ import org.chromium.base.test.BaseRobolectricTestRunner;
+-import org.chromium.content.browser.HostZoomMapImpl;
+-import org.chromium.content.browser.HostZoomMapImplJni;
+ import org.chromium.content_public.browser.BrowserContextHandle;
+ import org.chromium.content_public.browser.HostZoomMap;
+-import org.chromium.content_public.browser.SiteZoomInfo;
++
++import java.util.Map;
+ 
+ /** Unit tests for {@link PageZoomUtils}. */
+ @RunWith(BaseRobolectricTestRunner.class)
+@@ -44,22 +43,22 @@ public class PageZoomUtilsUnitTest {
+     private static final String GET_NEXT_INDEX_INCREASE_FAILURE =
+             "Failure to get next index in increasing direction.";
+ 
+-    private static final String SET_DEFAULT_FAILURE_NO_JNI =
+-            "Failure in set default zoom by bar value. Expected 1 JNI call but none occurred.";
+-    private static final String GET_DEFAULT_FAILURE_NO_JNI =
+-            "Failure in get default zoom as bar value. Expected 1 JNI call but none occurred.";
++    private static final String SET_DEFAULT_BACKEND_FAILURE =
++            "Failure in set default zoom by bar value. Expected one backend call.";
++    private static final String GET_DEFAULT_BACKEND_FAILURE =
++            "Failure in get default zoom as bar value. Expected one backend call.";
+     private static final String GET_DEFAULT_FAILURE = "Failure to get default zoom as bar value.";
+ 
+     private static final String SHOULD_SHOW_ZOOM_MENU_ITEM_FAILURE_EXPECTED_FALSE =
+             "Failure in should show zoom menu item method. Expected false but returned true.";
+ 
+-    @Mock private HostZoomMapImpl.Natives mHostZoomMapMock;
++    @Mock private HostZoomMap.Backend mHostZoomMapMock;
+ 
+     @Mock private BrowserContextHandle mContextMock;
+ 
+     @Before
+     public void setUp() {
+-        HostZoomMapImplJni.setInstanceForTesting(mHostZoomMapMock);
++        HostZoomMap.setBackendForTesting(mHostZoomMapMock);
+     }
+ 
+     @Test
+@@ -125,7 +124,7 @@ public class PageZoomUtilsUnitTest {
+     @Test
+     public void testSetDefaultZoomByBarValue() {
+         PageZoomUtils.setDefaultZoomByBarValue(mContextMock, 110);
+-        verify(mHostZoomMapMock, times(1).description(SET_DEFAULT_FAILURE_NO_JNI))
++        verify(mHostZoomMapMock, times(1).description(SET_DEFAULT_BACKEND_FAILURE))
+                 .setDefaultZoomLevel(mContextMock, 2.58);
+     }
+ 
+@@ -137,7 +136,7 @@ public class PageZoomUtilsUnitTest {
+                 110,
+                 PageZoomUtils.getDefaultZoomAsBarValue(mContextMock),
+                 0.0001);
+-        verify(mHostZoomMapMock, times(1).description(GET_DEFAULT_FAILURE_NO_JNI))
++        verify(mHostZoomMapMock, times(1).description(GET_DEFAULT_BACKEND_FAILURE))
+                 .getDefaultZoomLevel(mContextMock);
+     }
+ 
+@@ -214,11 +213,11 @@ public class PageZoomUtilsUnitTest {
+ 
+     @Test
+     public void testHasAnySavedZoomLevels() {
+-        when(mHostZoomMapMock.getAllHostZoomLevels(mContextMock)).thenReturn(new SiteZoomInfo[0]);
++        when(mHostZoomMapMock.getAllHostZoomLevels(mContextMock)).thenReturn(Map.of());
+         Assert.assertFalse(PageZoomUtils.hasAnySavedZoomLevels(mContextMock));
+ 
+         when(mHostZoomMapMock.getAllHostZoomLevels(mContextMock))
+-                .thenReturn(new SiteZoomInfo[] {new SiteZoomInfo("example.com", 1.56)});
++                .thenReturn(Map.of("example.com", 1.56));
+         Assert.assertTrue(PageZoomUtils.hasAnySavedZoomLevels(mContextMock));
+     }
+ 
+diff --git a/components/browser_ui/client_certificate/android/BUILD.gn b/components/browser_ui/client_certificate/android/BUILD.gn
+index b341545b13f715d7d6119178ad9b385ffe22979c..e8badade3adcb611f2ef1d00e4482f70dccb4a14 100644
+--- a/components/browser_ui/client_certificate/android/BUILD.gn
++++ b/components/browser_ui/client_certificate/android/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+ android_resources("java_resources") {
+@@ -16,8 +17,8 @@ generate_jni("jni_headers") {
+   sources = [ "java/src/org/chromium/components/browser_ui/client_certificate/SSLClientCertificateRequest.java" ]
+ }
+ 
+-android_library("java") {
+-  srcjar_deps = [ ":jni_headers" ]
++vium_android_library("java") {
++  srcjar_deps = []
+   sources = [ "java/src/org/chromium/components/browser_ui/client_certificate/SSLClientCertificateRequest.java" ]
+   deps = [
+     ":java_resources",
+@@ -32,6 +33,12 @@ android_library("java") {
+   ]
+ 
+   resources_package = "org.chromium.components.browser_ui.client_certificate"
++  if (!vium_webview_apk) {
++    chromium_bindings = [
++      "org.chromium.components.browser_ui.client_certificate.SSLClientCertificateRequest",
++    ]
++    srcjar_deps += [ ":jni_headers" ]
++  }
+ }
+ 
+ source_set("android") {
+diff --git a/components/browser_ui/client_certificate/android/java/src/org/chromium/components/browser_ui/client_certificate/SSLClientCertificateRequest.java b/components/browser_ui/client_certificate/android/java/src/org/chromium/components/browser_ui/client_certificate/SSLClientCertificateRequest.java
+index 00b2d5faa763b7d53e1445b57c8475f9a0f1c52e..13fb3f3ad0370ac35996d6df46c0240d0edc5222 100644
+--- a/components/browser_ui/client_certificate/android/java/src/org/chromium/components/browser_ui/client_certificate/SSLClientCertificateRequest.java
++++ b/components/browser_ui/client_certificate/android/java/src/org/chromium/components/browser_ui/client_certificate/SSLClientCertificateRequest.java
+@@ -27,6 +27,7 @@ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.ContextUtils;
+ import org.chromium.base.Log;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.base.task.AsyncTask;
+ import org.chromium.base.task.PostTask;
+@@ -42,6 +43,8 @@ import java.security.cert.X509Certificate;
+ 
+ import javax.security.auth.x500.X500Principal;
+ 
++import java.util.Objects;
++
+ /**
+  * Handles selection of client certificate on the Java side. This class is responsible for selection
+  * of the client certificate to be used for authentication and retrieval of the private key and full
+@@ -54,6 +57,16 @@ import javax.security.auth.x500.X500Principal;
+ @JNINamespace("browser_ui")
+ @NullMarked
+ public class SSLClientCertificateRequest {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     static final String TAG = "SSLClientCertRequest";
+ 
+     @JniType("::browser_ui::JniClientCertRequest")
+@@ -117,7 +130,7 @@ public class SSLClientCertificateRequest {
+         @Override
+         protected void onPostExecute(Void result) {
+             ThreadUtils.assertOnUiThread();
+-            SSLClientCertificateRequestJni.get()
++            nativeBindings()
+                     .onSystemRequestCompletion(mNativePtr, mEncodedChain, mPrivateKey);
+             mNativePtr.destroy();
+         }
+@@ -184,7 +197,7 @@ public class SSLClientCertificateRequest {
+                     () -> {
+                         if (alias == null) {
+                             // No certificate was selected.
+-                            SSLClientCertificateRequestJni.get()
++                            nativeBindings()
+                                     .onSystemRequestCompletion(mNativePtr, null, null);
+                             mNativePtr.destroy();
+                         } else {
+@@ -353,7 +366,11 @@ public class SSLClientCertificateRequest {
+ 
+     public static void notifyClientCertificatesChangedOnIOThread() {
+         Log.d(TAG, "ClientCertificatesChanged!");
+-        SSLClientCertificateRequestJni.get().notifyClientCertificatesChangedOnIOThread();
++        if (NativeBindings.INSTANCE == null) {
++            android.webkit.WebView.clearClientCertPreferences(null);
++        } else {
++            nativeBindings().notifyClientCertificatesChangedOnIOThread();
++        }
+     }
+ 
+     @NativeMethods
+diff --git a/components/browser_ui/contacts_picker/android/BUILD.gn b/components/browser_ui/contacts_picker/android/BUILD.gn
+index 46ec9ca48776e7b083dd5b8f717591dfc98c8c6b..dbd4036f699f68b7fec291a3b8949ba970961fdd 100644
+--- a/components/browser_ui/contacts_picker/android/BUILD.gn
++++ b/components/browser_ui/contacts_picker/android/BUILD.gn
+@@ -3,17 +3,32 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+-source_set("android") {
++generate_jni("feature_map_jni") {
++  sources = [ "java/src/org/chromium/components/browser_ui/contacts_picker/ContactsPickerFeatureMap.java" ]
++}
++
++source_set("feature_map") {
+   sources = [
+     "contacts_picker_feature_map.cc",
+-    "contacts_picker_image_decoder.cc",
+-    "contacts_picker_image_decoder.h",
+     "features.cc",
+     "features.h",
+   ]
+-  public_deps = [ "//skia" ]
++  deps = [ ":feature_map_jni" ]
++  public_deps = [ "//base" ]
++}
++
++source_set("android") {
++  sources = [
++    "contacts_picker_image_decoder.cc",
++    "contacts_picker_image_decoder.h",
++  ]
++  public_deps = [
++    ":feature_map",
++    "//skia",
++  ]
+   deps = [
+     ":contacts_picker_jni_headers",
+     "//base",
+@@ -34,7 +49,7 @@ source_set("unit_tests") {
+   ]
+ }
+ 
+-android_library("java") {
++vium_android_library("java") {
+   sources = [
+     "java/src/org/chromium/components/browser_ui/contacts_picker/AndroidContactsFetcherImpl.java",
+     "java/src/org/chromium/components/browser_ui/contacts_picker/AndroidContactsPermissionProviderImpl.java",
+@@ -56,6 +71,8 @@ android_library("java") {
+ 
+   resources_package = "org.chromium.components.browser_ui.contacts_picker"
+   deps = [
++    "//components/browser_ui/photo_picker/android:java",
++    ":feature_map_jni_java",
+     ":java_resources",
+     "//base:base_java",
+     "//build/android:build_java",
+@@ -72,14 +89,18 @@ android_library("java") {
+     "//ui/android:ui_java",
+   ]
+   srcjar_deps = [
+-    ":contacts_picker_jni_headers",
+     "//content/public/browser:contacts_picker_properties_javagen",
+   ]
++  if (!vium_webview_apk) {
++    chromium_bindings = [
++      "org.chromium.components.browser_ui.contacts_picker.ContactsPickerImageDecoder",
++    ]
++    srcjar_deps += [ ":contacts_picker_jni_headers" ]
++  }
+ }
+ 
+ generate_jni("contacts_picker_jni_headers") {
+   sources = [
+-    "java/src/org/chromium/components/browser_ui/contacts_picker/ContactsPickerFeatureMap.java",
+     "java/src/org/chromium/components/browser_ui/contacts_picker/ContactsPickerImageDecoder.java",
+   ]
+ }
+diff --git a/components/browser_ui/contacts_picker/android/contacts_picker_feature_map.cc b/components/browser_ui/contacts_picker/android/contacts_picker_feature_map.cc
+index 0e8ee1e276802959c1f79bce72c783b7ac878eef..b9a1eb5a9aedac1c127016c89f6b74ae941025a9 100644
+--- a/components/browser_ui/contacts_picker/android/contacts_picker_feature_map.cc
++++ b/components/browser_ui/contacts_picker/android/contacts_picker_feature_map.cc
+@@ -7,7 +7,7 @@
+ #include "components/browser_ui/contacts_picker/android/features.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "components/browser_ui/contacts_picker/android/contacts_picker_jni_headers/ContactsPickerFeatureMap_jni.h"
++#include "components/browser_ui/contacts_picker/android/feature_map_jni/ContactsPickerFeatureMap_jni.h"
+ 
+ namespace browser_ui {
+ 
+diff --git a/components/browser_ui/contacts_picker/android/java/src/org/chromium/components/browser_ui/contacts_picker/ContactsPickerImageDecoder.java b/components/browser_ui/contacts_picker/android/java/src/org/chromium/components/browser_ui/contacts_picker/ContactsPickerImageDecoder.java
+index e1d37a2e76b65a40e1eeae6fc80a82c02f043779..fcd0ac3b21f6fa2fab1ffc9f5e881175f7691bde 100644
+--- a/components/browser_ui/contacts_picker/android/java/src/org/chromium/components/browser_ui/contacts_picker/ContactsPickerImageDecoder.java
++++ b/components/browser_ui/contacts_picker/android/java/src/org/chromium/components/browser_ui/contacts_picker/ContactsPickerImageDecoder.java
+@@ -11,16 +11,30 @@ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.Callback;
++import org.chromium.base.ServiceLoaderUtil;
++import org.chromium.components.browser_ui.photo_picker.IsolatedImageDecoder;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.base.task.PostTask;
+ import org.chromium.base.task.TaskTraits;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ 
++import java.util.Objects;
++
+ /** Utility class for safely decoding contact photo images using a sandboxed utility service. */
+ @JNINamespace("browser_ui")
+ @NullMarked
+ public class ContactsPickerImageDecoder {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     public static final int MAX_IMAGE_SIZE_BYTES = 1024 * 1024; // 1 MiB
+ 
+     private ContactsPickerImageDecoder() {}
+@@ -39,7 +53,11 @@ public class ContactsPickerImageDecoder {
+             PostTask.postTask(TaskTraits.UI_DEFAULT, callback.bind(null));
+             return;
+         }
+-        ContactsPickerImageDecoderJni.get().decodeImage(data, desiredSize, callback);
++        if (NativeBindings.INSTANCE == null) {
++            IsolatedImageDecoder.decodeContactIcon(data, desiredSize, callback);
++            return;
++        }
++        nativeBindings().decodeImage(data, desiredSize, callback);
+     }
+ 
+     @NativeMethods
+diff --git a/components/browser_ui/http_auth/android/java/src/org/chromium/components/browser_ui/http_auth/LoginPrompt.java b/components/browser_ui/http_auth/android/java/src/org/chromium/components/browser_ui/http_auth/LoginPrompt.java
+index 05d716ea8b8479398c29531209992bb00c28780c..2ae95cea4b0b3c667f768983dc572eee5282a59b 100644
+--- a/components/browser_ui/http_auth/android/java/src/org/chromium/components/browser_ui/http_auth/LoginPrompt.java
++++ b/components/browser_ui/http_auth/android/java/src/org/chromium/components/browser_ui/http_auth/LoginPrompt.java
+@@ -8,6 +8,7 @@ import static org.chromium.build.NullUtil.assumeNonNull;
+ 
+ import android.content.Context;
+ import android.content.DialogInterface;
++import android.text.BidiFormatter;
+ import android.view.LayoutInflater;
+ import android.view.View;
+ import android.view.WindowManager;
+@@ -62,6 +63,15 @@ public class LoginPrompt {
+         createDialog(autofillUrl);
+     }
+ 
++    public static LoginPrompt forHost(
++            Context context, String host, boolean insecure, Observer observer) {
++        String wrappedHost = BidiFormatter.getInstance().unicodeWrap(host);
++        String message =
++                context.getString(R.string.login_dialog_authority).replace("$1", wrappedHost);
++        if (insecure) message += " " + context.getString(R.string.login_dialog_not_private);
++        return new LoginPrompt(context, message, null, observer);
++    }
++
+     private void createDialog(@Nullable GURL autofillUrl) {
+         View v = LayoutInflater.from(mContext).inflate(R.layout.http_auth_dialog, null);
+         mUsernameView = v.findViewById(R.id.username);
+diff --git a/components/browser_ui/media/android/BUILD.gn b/components/browser_ui/media/android/BUILD.gn
+index 35613d5d852ff16d2a7dec2d953d76ee293aa632..f64c417ac246ea8408724f6bcb61d98de4acf50c 100644
+--- a/components/browser_ui/media/android/BUILD.gn
++++ b/components/browser_ui/media/android/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+ source_set("android") {
+@@ -33,6 +34,7 @@ android_library("java") {
+   deps = [
+     ":java_resources",
+     "//base:base_java",
++    "//base:service_loader_java",
+     "//build/android:build_java",
+     "//components/browser_ui/notifications/android:java",
+     "//components/cached_flags:java",
+@@ -48,7 +50,10 @@ android_library("java") {
+     "//ui/android:ui_full_java",
+     "//url:gurl_java",
+   ]
+-  srcjar_deps = [ ":media_jni_headers" ]
++  if (!vium_webview_apk) {
++    srcjar_deps = [ ":media_jni_headers" ]
++    sources += [ "java/src/org/chromium/components/browser_ui/media/ChromiumMediaFeatureMap.java" ]
++  }
+   resources_package = "org.chromium.components.browser_ui.media"
+ }
+ 
+diff --git a/components/browser_ui/media/android/java/src/org/chromium/components/browser_ui/media/MediaFeatureMap.java b/components/browser_ui/media/android/java/src/org/chromium/components/browser_ui/media/MediaFeatureMap.java
+index f0d8d27db84ffa69d68d12d35a250b7e558e40be..2aa2a7023e353623f7804fed6a913d74ad6a18b2 100644
+--- a/components/browser_ui/media/android/java/src/org/chromium/components/browser_ui/media/MediaFeatureMap.java
++++ b/components/browser_ui/media/android/java/src/org/chromium/components/browser_ui/media/MediaFeatureMap.java
+@@ -8,6 +8,7 @@ import org.jni_zero.JNINamespace;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.FeatureMap;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ 
+@@ -15,6 +16,10 @@ import org.chromium.build.annotations.Nullable;
+ @JNINamespace("browser_ui")
+ @NullMarked
+ public final class MediaFeatureMap extends FeatureMap {
++    public interface NativeBindings {
++        long getNativeMap();
++    }
++
+     private static @Nullable MediaFeatureMap sInstance;
+ 
+     private MediaFeatureMap() {}
+@@ -29,7 +34,11 @@ public final class MediaFeatureMap extends FeatureMap {
+ 
+     @Override
+     protected long getNativeMap() {
+-        return MediaFeatureMapJni.get().getNativeMap();
++        var bindings = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++        if (bindings == null) {
++            throw new IllegalStateException("MediaFeatureMap requires installed local defaults");
++        }
++        return bindings.getNativeMap();
+     }
+ 
+     @NativeMethods
+diff --git a/components/browser_ui/photo_picker/android/BUILD.gn b/components/browser_ui/photo_picker/android/BUILD.gn
+index ee2d8bef405acf59ad6f276c063103809e07dfdb..b80e939ad895689b73a7fb9a06434b44e26375b5 100644
+--- a/components/browser_ui/photo_picker/android/BUILD.gn
++++ b/components/browser_ui/photo_picker/android/BUILD.gn
+@@ -23,6 +23,7 @@ android_library("java") {
+     "java/src/org/chromium/components/browser_ui/photo_picker/DecoderServiceHost.java",
+     "java/src/org/chromium/components/browser_ui/photo_picker/FileEnumWorkerTask.java",
+     "java/src/org/chromium/components/browser_ui/photo_picker/ImageDecoder.java",
++    "java/src/org/chromium/components/browser_ui/photo_picker/IsolatedImageDecoder.java",
+     "java/src/org/chromium/components/browser_ui/photo_picker/PhotoPickerDialog.java",
+     "java/src/org/chromium/components/browser_ui/photo_picker/PhotoPickerToolbar.java",
+     "java/src/org/chromium/components/browser_ui/photo_picker/PickerAdapter.java",
+diff --git a/components/browser_ui/photo_picker/android/java/src/org/chromium/components/browser_ui/photo_picker/ImageDecoder.java b/components/browser_ui/photo_picker/android/java/src/org/chromium/components/browser_ui/photo_picker/ImageDecoder.java
+index b2056a55726cc8822b39d0dd3d4773a9381a89e6..9bf8603e7977159204b9556bd51e82417524d7b1 100644
+--- a/components/browser_ui/photo_picker/android/java/src/org/chromium/components/browser_ui/photo_picker/ImageDecoder.java
++++ b/components/browser_ui/photo_picker/android/java/src/org/chromium/components/browser_ui/photo_picker/ImageDecoder.java
+@@ -49,6 +49,15 @@ public class ImageDecoder extends IDecoderService.Stub {
+ 
+     @Override
+     public void decodeImage(Bundle payload, IDecoderServiceCallback callback) {
++        if (payload.containsKey(IsolatedImageDecoder.KEY_IMAGE_BYTES)) {
++            Bundle response = new Bundle();
++            Bitmap bitmap = mSandboxInitialized ? IsolatedImageDecoder.decodeInService(payload) : null;
++            response.putBoolean(KEY_SUCCESS, bitmap != null);
++            response.putParcelable(KEY_IMAGE_BITMAP, bitmap);
++            sendReply(callback, response);
++            if (bitmap != null) bitmap.recycle();
++            return;
++        }
+         Bundle bundle = null;
+         String filePath = "";
+         int width = 0;
+diff --git a/components/browser_ui/site_settings/android/BUILD.gn b/components/browser_ui/site_settings/android/BUILD.gn
+index 0cffab4031da7af71164f7bfd681cb33d4995912..c91c96bce0d5ed26702a7fef8011c338f36cf144 100644
+--- a/components/browser_ui/site_settings/android/BUILD.gn
++++ b/components/browser_ui/site_settings/android/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+ generate_jni("site_settings_jni_headers") {
+@@ -115,6 +116,7 @@ android_library("java") {
+   deps = [
+     ":java_resources",
+     "//base:base_java",
++    "//base:service_loader_java",
+     "//build/android:build_java",
+     "//chrome/browser/flags:java",
+     "//components/browser_ui/accessibility/android:page_zoom_utils_java",
+@@ -154,10 +156,11 @@ android_library("java") {
+     "//ui/android:ui_utils_java",
+     "//url:gurl_java",
+   ]
+-  srcjar_deps = [
+-    ":site_settings_jni_headers",
+-    "//components/content_settings/android:java_pref_names_srcjar",
+-  ]
++  srcjar_deps = [ "//components/content_settings/android:java_pref_names_srcjar" ]
++  if (!vium_webview_apk) {
++    srcjar_deps += [ ":site_settings_jni_headers" ]
++    sources += [ "java/src/org/chromium/components/browser_ui/site_settings/ChromiumWebsitePreferenceBridge.java" ]
++  }
+ }
+ 
+ android_library("unit_device_javatests") {
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/AddExceptionPreference.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/AddExceptionPreference.java
+index 3c5f27b1109f5b592106b673ca7800790a4056ec..d2753d9f013c4e336c5c4ff581740214ae814a29 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/AddExceptionPreference.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/AddExceptionPreference.java
+@@ -33,6 +33,8 @@ import org.chromium.components.embedder_support.util.ExtensionUrlUtil;
+ import org.chromium.ui.KeyboardVisibilityDelegate;
+ import org.chromium.ui.text.EmptyTextWatcher;
+ 
++import java.util.function.Predicate;
++
+ /** A utility class for the UI recording exceptions to the blocked list for site settings. */
+ @NullMarked
+ public class AddExceptionPreference extends Preference
+@@ -48,6 +50,7 @@ public class AddExceptionPreference extends Preference
+ 
+     // The Site Settings Category of the exception we are adding.
+     private final SiteSettingsCategory mCategory;
++    private final Predicate<String> mPatternValidator;
+ 
+     // The colors for the site URL EditText
+     private final int mErrorColor;
+@@ -81,10 +84,12 @@ public class AddExceptionPreference extends Preference
+             String message,
+             boolean isEnabled,
+             SiteSettingsCategory category,
++            Predicate<String> patternValidator,
+             SiteAddedCallback callback) {
+         super(context);
+         mDialogMessage = message;
+         mCategory = category;
++        mPatternValidator = patternValidator;
+         mSiteAddedCallback = callback;
+         setOnPreferenceClickListener(this);
+ 
+@@ -183,7 +188,7 @@ public class AddExceptionPreference extends Preference
+                         // as domains, schemes and ports. Therefore we need to filter out invalid
+                         // values before passing them on to the validity checker for patterns.
+                         String pattern = s.toString().trim();
+-                        boolean isValid = isPatternValid(pattern, mCategory.getType());
++                        boolean isValid = isPatternValid(pattern, mCategory.getType(), mPatternValidator);
+ 
+                         // Vibrate when adding characters only, not when deleting them.
+                         if (!isValid && count != 0) {
+@@ -233,6 +238,11 @@ public class AddExceptionPreference extends Preference
+ 
+     @VisibleForTesting
+     static boolean isPatternValid(String pattern, int type) {
++        return isPatternValid(pattern, type,
++                WebsitePreferenceBridge::isContentSettingsPatternValid);
++    }
++
++    private static boolean isPatternValid(String pattern, int type, Predicate<String> validator) {
+         if (pattern.length() == 0) {
+             return true;
+         }
+@@ -242,7 +252,7 @@ public class AddExceptionPreference extends Preference
+         if (pattern.contains(" ") || pattern.startsWith(".")) {
+             return false;
+         }
+-        return WebsitePreferenceBridgeJni.get().isContentSettingsPatternValid(pattern);
++        return validator.test(pattern);
+     }
+ 
+     private static boolean isColonAllowed(String pattern, int type) {
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/AllSiteSettings.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/AllSiteSettings.java
+index 8cca282ee9f229a26046b79499eccd3a59feef3b..7bf68f10ee15ccb251724505447454d09e7d204c 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/AllSiteSettings.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/AllSiteSettings.java
+@@ -188,6 +188,7 @@ public class AllSiteSettings extends BaseSiteSettingsFragment
+             mEmptyView = view.findViewById(R.id.empty_storage);
+             mClearButton = view.findViewById(R.id.clear_button);
+             mClearButton.setOnClickListener(this);
++            mClearButton.setEnabled(getSiteSettingsDelegate().supportsSiteDataDeletion());
+         }
+ 
+         // Add custom views for Zoom Preferences to bottom of the fragment.
+@@ -332,11 +333,13 @@ public class AllSiteSettings extends BaseSiteSettingsFragment
+ 
+         long totalUsage = 0;
+         boolean includesApps = false;
++        boolean unmeasuredData = false;
+         Set<String> originsWithInstalledApp =
+                 getSiteSettingsDelegate().getOriginsWithInstalledApp();
+         if (mWebsites != null) {
+             for (WebsitePreference preference : mWebsites) {
+                 totalUsage += preference.site().getTotalUsage();
++                unmeasuredData |= preference.site().hasUnmeasuredData();
+                 if (!includesApps) {
+                     includesApps =
+                             originsWithInstalledApp.contains(
+@@ -354,8 +357,9 @@ public class AllSiteSettings extends BaseSiteSettingsFragment
+         TextView offlineText = dialogView.findViewById(R.id.offline_text);
+         signedOutText.setText(R.string.webstorage_clear_data_dialog_sign_out_all_message);
+         offlineText.setText(R.string.webstorage_delete_data_dialog_offline_message);
+-        String dialogFormattedText =
+-                getString(
++        String dialogFormattedText = unmeasuredData
++                ? getString(R.string.engine_site_data_delete_selected)
++                : getString(
+                         includesApps
+                                 ? R.string.webstorage_delete_data_dialog_message_with_app
+                                 : R.string.webstorage_delete_data_dialog_message,
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/ChosenObjectInfo.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/ChosenObjectInfo.java
+index 05988c5ce0fe6fd632f123513788918976463b11..8ad3fa264f145c1aeaf668168d8d79e759c7c1ba 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/ChosenObjectInfo.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/ChosenObjectInfo.java
+@@ -66,7 +66,7 @@ public class ChosenObjectInfo implements Serializable {
+     /** Revokes permission for the origin to access the object if the object is not managed. */
+     public void revoke(BrowserContextHandle browserContextHandle) {
+         if (!mIsManaged) {
+-            WebsitePreferenceBridgeJni.get()
++            WebsitePreferenceBridge.getNativeBindings()
+                     .revokeObjectPermission(
+                             browserContextHandle, mContentSettingsType, mOrigin, mObject);
+         }
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/GroupedWebsitesSettings.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/GroupedWebsitesSettings.java
+index 68dd9deb5f4e3fd826fdc9b12714ed854061452e..eec34523ea73db3219fc03299cd21bc55b620f67 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/GroupedWebsitesSettings.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/GroupedWebsitesSettings.java
+@@ -299,16 +299,19 @@ public class GroupedWebsitesSettings extends BaseSiteSettingsFragment
+         ClearWebsiteStorage preference = findPreference(PREF_CLEAR_DATA);
+         long storage = siteGroup.getTotalUsage();
+         int cookies = siteGroup.getNumberOfCookies();
+-        if (storage > 0 || cookies > 0) {
++        if (storage > 0 || cookies > 0 || siteGroup.hasUnmeasuredData()) {
+             preference.setTitle(
+-                    SiteSettingsUtil.generateStorageUsageText(
+-                            preference.getContext(), storage, cookies));
++                    siteGroup.hasUnmeasuredData()
++                            ? getString(R.string.site_data_page_title)
++                            : SiteSettingsUtil.generateStorageUsageText(
++                                    preference.getContext(), storage, cookies));
+             preference.setDataForDisplay(
+                     siteGroup.getDomainAndRegistry(),
+                     siteGroup.hasInstalledApp(
+                             getSiteSettingsDelegate().getOriginsWithInstalledApp()),
+                     /* isGroup= */ true);
+-            if (siteGroup.isCookieDeletionDisabled(
++            if (!getSiteSettingsDelegate().supportsSiteDataDeletion()
++                    || siteGroup.isCookieDeletionDisabled(
+                     getSiteSettingsDelegate().getBrowserContextHandle())) {
+                 preference.setEnabled(false);
+             }
+@@ -319,7 +322,8 @@ public class GroupedWebsitesSettings extends BaseSiteSettingsFragment
+ 
+     private void setUpResetGroupPreference(WebsiteGroup siteGroup) {
+         Preference preference = findPreference(PREF_RESET_GROUP);
+-        if (siteGroup.isCookieDeletionDisabled(
++        if (!getSiteSettingsDelegate().supportsSiteDataDeletion()
++                || siteGroup.isCookieDeletionDisabled(
+                 getSiteSettingsDelegate().getBrowserContextHandle())) {
+             preference.setEnabled(false);
+         }
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/LocalStorageInfo.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/LocalStorageInfo.java
+index 1795f26844f28593c7f7c1dce11cd48a41a61df5..7c598cc1c47f056e3eb41adc15facbda515ac7cb 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/LocalStorageInfo.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/LocalStorageInfo.java
+@@ -33,8 +33,8 @@ public class LocalStorageInfo implements Serializable {
+     public void clear(
+             BrowserContextHandle browserContextHandle, StorageInfoClearedCallback callback) {
+         // TODO(dullweber): Cookies should call a callback when cleared as well.
+-        WebsitePreferenceBridgeJni.get().clearCookieData(browserContextHandle, mOrigin);
+-        WebsitePreferenceBridgeJni.get()
++        WebsitePreferenceBridge.getNativeBindings().clearCookieData(browserContextHandle, mOrigin);
++        WebsitePreferenceBridge.getNativeBindings()
+                 .clearLocalStorageData(browserContextHandle, mOrigin, callback);
+     }
+ 
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/LocationCategory.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/LocationCategory.java
+index a7c503f76be90985c8d706523b934e002a742662..e1e5429c13b44234750626c3dc452e7fece2ab19 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/LocationCategory.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/LocationCategory.java
+@@ -10,6 +10,7 @@ import android.content.res.Resources;
+ 
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
++import org.chromium.components.content_settings.ContentSettingsType;
+ import org.chromium.components.location.LocationUtils;
+ import org.chromium.components.permissions.PermissionUtil;
+ import org.chromium.components.permissions.PermissionsAndroidFeatureList;
+@@ -20,6 +21,7 @@ import org.chromium.content_public.browser.BrowserContextHandle;
+ @NullMarked
+ public class LocationCategory extends SiteSettingsCategory {
+     private final boolean mForPreciseGrant;
++    private final @ContentSettingsType.EnumType int mContentType;
+ 
+     /**
+      * Construct a LocationCategory.
+@@ -29,11 +31,19 @@ public class LocationCategory extends SiteSettingsCategory {
+      * detailed warnings depending on the mismatch of the grants between site and OS.
+      */
+     public LocationCategory(BrowserContextHandle browserContextHandle, boolean forPreciseLocation) {
++        this(browserContextHandle, forPreciseLocation, ContentSettingsType.DEFAULT);
++    }
++
++    LocationCategory(
++            BrowserContextHandle browserContextHandle,
++            boolean forPreciseLocation,
++            @ContentSettingsType.EnumType int contentType) {
+         super(
+                 browserContextHandle,
+                 SiteSettingsCategory.Type.DEVICE_LOCATION,
+                 android.Manifest.permission.ACCESS_COARSE_LOCATION);
+         mForPreciseGrant = forPreciseLocation;
++        mContentType = contentType;
+     }
+ 
+     @Override
+@@ -79,10 +89,13 @@ public class LocationCategory extends SiteSettingsCategory {
+         // The only time we don't want to show location as blocked in system is when Chrome also
+         // blocks Location by policy (because then turning it on in the system isn't going to
+         // turn on location in Chrome).
+-        return WebsitePreferenceBridge.isContentSettingEnabled(
+-                        getBrowserContextHandle(), PermissionUtil.getGeolocationType())
++        int type =
++                mContentType == ContentSettingsType.DEFAULT
++                        ? PermissionUtil.getGeolocationType()
++                        : mContentType;
++        return WebsitePreferenceBridge.isContentSettingEnabled(getBrowserContextHandle(), type)
+                 || WebsitePreferenceBridge.isContentSettingUserModifiable(
+-                        getBrowserContextHandle(), PermissionUtil.getGeolocationType());
++                        getBrowserContextHandle(), type);
+     }
+ 
+     @Override
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/PermissionInfo.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/PermissionInfo.java
+index 2783857a7128d562bf1178b4655bf4fe88b70f26..72a4ddc7fe4e5515792959ab1af91c981eece2c8 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/PermissionInfo.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/PermissionInfo.java
+@@ -65,12 +65,7 @@ public class PermissionInfo implements Serializable {
+             String origin,
+             @Nullable String embeddingOrigin) {
+         assert contentSettingsType != ContentSettingsType.GEOLOCATION_WITH_OPTIONS;
+-        return WebsitePreferenceBridgeJni.get()
+-                .getPermissionSettingWithEmbargo(
+-                        browserContextHandle,
+-                        contentSettingsType,
+-                        origin,
+-                        embeddingOrigin != null ? embeddingOrigin : origin)
++        return getPermissionSetting(browserContextHandle, contentSettingsType, origin, embeddingOrigin)
+                 .getContentSetting();
+     }
+ 
+@@ -80,8 +75,7 @@ public class PermissionInfo implements Serializable {
+             @ContentSettingsType.EnumType int contentSettingsType,
+             String origin,
+             @Nullable String embeddingOrigin) {
+-        return WebsitePreferenceBridgeJni.get()
+-                .getPermissionSettingWithEmbargo(
++        return WebsitePreferenceBridge.getPermissionSettingWithEmbargo(
+                         browserContextHandle,
+                         contentSettingsType,
+                         origin,
+@@ -106,8 +100,7 @@ public class PermissionInfo implements Serializable {
+     public void setContentSetting(
+             BrowserContextHandle browserContextHandle, @ContentSetting int value) {
+         assert mContentSettingsType != ContentSettingsType.GEOLOCATION_WITH_OPTIONS;
+-        WebsitePreferenceBridgeJni.get()
+-                .setPermissionSettingForOrigin(
++        WebsitePreferenceBridge.setPermissionSettingForOrigin(
+                         browserContextHandle,
+                         mContentSettingsType,
+                         mOrigin,
+@@ -122,7 +115,7 @@ public class PermissionInfo implements Serializable {
+                 PermissionsAndroidFeatureList.APPROXIMATE_GEOLOCATION_PERMISSION);
+ 
+         GeolocationSetting setting =
+-                WebsitePreferenceBridgeJni.get()
++                WebsitePreferenceBridge.getNativeBindings()
+                         .getPermissionSettingWithEmbargo(
+                                 browserContextHandle,
+                                 mContentSettingsType,
+@@ -136,7 +129,7 @@ public class PermissionInfo implements Serializable {
+     public void setGeolocationSetting(
+             BrowserContextHandle browserContextHandle, @Nullable GeolocationSetting setting) {
+         assert mContentSettingsType == ContentSettingsType.GEOLOCATION_WITH_OPTIONS;
+-        WebsitePreferenceBridgeJni.get()
++        WebsitePreferenceBridge.getNativeBindings()
+                 .setGeolocationSettingForOrigin(
+                         browserContextHandle,
+                         mContentSettingsType,
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SharedDictionaryInfo.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SharedDictionaryInfo.java
+index ae4821fff7a70e7de742fcf1016d67e58605234e..12b06c43a528a39187a8a0235ea07bb438d97963 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SharedDictionaryInfo.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SharedDictionaryInfo.java
+@@ -29,7 +29,7 @@ public class SharedDictionaryInfo implements Serializable {
+ 
+     public void clear(
+             BrowserContextHandle browserContextHandle, StorageInfoClearedCallback callback) {
+-        WebsitePreferenceBridgeJni.get()
++        WebsitePreferenceBridge.getNativeBindings()
+                 .clearSharedDictionary(browserContextHandle, mOrigin, mTopLevelSite, callback);
+     }
+ 
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SingleCategorySettings.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SingleCategorySettings.java
+index f4023cc85ed3e4cb1c9bde82e9bb37c2d7c81d8c..5589c43b4822ba6f131a2eb7b6f7fb9fd752d095 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SingleCategorySettings.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SingleCategorySettings.java
+@@ -158,6 +158,7 @@ public class SingleCategorySettings extends BaseSiteSettingsFragment
+     // e.g. Location/Popups/All sites (if blank).
+     public static final String EXTRA_CATEGORY = "category";
+     public static final String EXTRA_TITLE = "title";
++    public static final String EXTRA_MAIN_MENU_KEY = "main_menu_key";
+ 
+     @SuppressWarnings("NullAway.Init")
+     private SettingsNavigation mSettingsNavigation;
+@@ -342,6 +343,12 @@ public class SingleCategorySettings extends BaseSiteSettingsFragment
+     }
+ 
+     private void getInfoForOrigins() {
++        if (mCategory.getType() == SiteSettingsCategory.Type.THIRD_PARTY_COOKIES
++                && !getSiteSettingsDelegate().supportsThirdPartyCookieExceptions()) {
++            resetList();
++            updateContainment();
++            return;
++        }
+         if (!mCategory.enabledInAndroid(getActivity())) {
+             // No need to fetch any data if we're not going to show it, but we do need to update
+             // the global toggle to reflect updates in Android settings (e.g. Location).
+@@ -553,6 +560,12 @@ public class SingleCategorySettings extends BaseSiteSettingsFragment
+         return mPageTitle;
+     }
+ 
++    @Override
++    public @Nullable String getMainMenuKey() {
++        Bundle args = getArguments();
++        return args != null ? args.getString(EXTRA_MAIN_MENU_KEY) : null;
++    }
++
+     @Override
+     public void setSearchViewObserver(SearchViewProvider.Observer observer) {
+         mSearchViewObserver = observer;
+@@ -804,7 +817,7 @@ public class SingleCategorySettings extends BaseSiteSettingsFragment
+         if (mode == CookieControlsMode.BLOCK_THIRD_PARTY) {
+             RecordUserAction.record("Settings.PrivacySandbox.Block3PCookies");
+         }
+-        PrefService prefService = UserPrefs.get(getBrowserContextHandle());
++        PrefService prefService = getSiteSettingsDelegate().getCookieControlsPreferences();
+         prefService.setInteger(COOKIE_CONTROLS_MODE, mode);
+     }
+ 
+@@ -984,7 +997,9 @@ public class SingleCategorySettings extends BaseSiteSettingsFragment
+                     (!mCategory.isManaged()
+                                     || mCategory.getType()
+                                             == SiteSettingsCategory.Type.THIRD_PARTY_COOKIES)
+-                            && blockAddingExceptionsReasonResourceId == 0;
++                            && blockAddingExceptionsReasonResourceId == 0
++                            && (mCategory.getType() != SiteSettingsCategory.Type.THIRD_PARTY_COOKIES
++                                    || getSiteSettingsDelegate().supportsThirdPartyCookieExceptions());
+             String exceptionDialogMessage =
+                     exceptionDialogMessageResourceId != 0
+                             ? getString(exceptionDialogMessageResourceId)
+@@ -997,6 +1012,10 @@ public class SingleCategorySettings extends BaseSiteSettingsFragment
+                                     exceptionDialogMessage,
+                                     enableAddExceptionButton,
+                                     mCategory,
++                                    pattern -> WebsitePreferenceBridge.isPatternValid(
++                                            getBrowserContextHandle(),
++                                            mCategory.getContentSettingsType(),
++                                            pattern),
+                                     this));
+ 
+             if (blockAddingExceptionsReasonResourceId != 0) {
+@@ -1511,14 +1530,16 @@ public class SingleCategorySettings extends BaseSiteSettingsFragment
+         cookieToggle.setOnPreferenceChangeListener(this);
+         cookieToggle.setCookiesDetailsRequestedListener(this);
+         CookieSettingsPreference.Params params = new CookieSettingsPreference.Params();
+-        params.cookieControlsMode = getCookieControlsMode();
+-        params.cookieControlsModeEnforced = mCategory.isManaged();
++        PrefService prefs = getSiteSettingsDelegate().getCookieControlsPreferences();
++        params.cookieControlsMode = prefs.getInteger(COOKIE_CONTROLS_MODE);
++        params.cookieControlsModeEnforced = prefs.isManagedPreference(COOKIE_CONTROLS_MODE);
+         cookieToggle.setState(params);
+     }
+ 
+     private int getCookieControlsMode() {
+-        PrefService prefService = UserPrefs.get(getBrowserContextHandle());
+-        return prefService.getInteger(COOKIE_CONTROLS_MODE);
++        return getSiteSettingsDelegate()
++                .getCookieControlsPreferences()
++                .getInteger(COOKIE_CONTROLS_MODE);
+     }
+ 
+     private void configureTriStateToggle(
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SingleWebsiteSettings.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SingleWebsiteSettings.java
+index 7d8843760049a6a341c9042146300f0d225373c2..e364c3b816bfcf7a896a774e9fc6ee3574e5ea81 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SingleWebsiteSettings.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SingleWebsiteSettings.java
+@@ -60,6 +60,8 @@ import java.util.Collection;
+ import java.util.HashMap;
+ import java.util.List;
+ import java.util.Map;
++import java.util.function.BooleanSupplier;
++import java.util.function.Supplier;
+ 
+ /** Shows the permissions and other settings for a particular website. */
+ @NullMarked
+@@ -239,6 +241,10 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+ 
+     // The website this page is displaying details about.
+     private @Nullable Website mSite;
++    private @Nullable PageInfoPermissions mPageInfoPermissions;
++
++    private record PageInfoPermissions(
++            Supplier<@Nullable Website> website, BooleanSupplier reset) {}
+ 
+     // Whether these settings were opened from GroupedWebsitesSettings.
+     private boolean mFromGrouped;
+@@ -345,6 +351,11 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+             return;
+         }
+ 
++        if (mPageInfoPermissions != null) {
++            refreshSitePermissions();
++            return;
++        }
++
+         Bundle arguments = getArguments();
+         assert arguments != null : "arguments must be provided.";
+         Object extraSite = arguments.get(EXTRA_SITE);
+@@ -467,11 +478,18 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+     }
+ 
+     public void refreshSitePermissions() {
++        if (mPageInfoPermissions != null) mSite = mPageInfoPermissions.website().get();
+         if (mSite != null) {
+             displaySitePermissions();
+         }
+     }
+ 
++    public void setPageInfoPermissions(
++            Supplier<@Nullable Website> website, BooleanSupplier reset) {
++        mPageInfoPermissions = new PageInfoPermissions(website, reset);
++        setHideNonPermissionPreferences(true);
++    }
++
+     public void setHideNonPermissionPreferences(boolean hide) {
+         mHideNonPermissionPreferences = hide;
+     }
+@@ -533,10 +551,8 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+                 for (var exception : exceptionList) {
+                     boolean matchesOrigin =
+                             other.getEmbedder() != null
+-                                    && WebsitePreferenceBridgeJni.get()
+-                                            .urlMatchesContentSettingsPattern(
+-                                                    origin,
+-                                                    assumeNonNull(exception.getSecondaryPattern()));
++                                    && WebsitePreferenceBridge.urlMatchesPattern(
++                                            origin, assumeNonNull(exception.getSecondaryPattern()));
+                     if (matchesOrigin) {
+                         merged.addEmbeddedPermission(exception);
+                     }
+@@ -561,6 +577,9 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+                         merged.getNumberOfCookies() + otherCookiesInfo.getCount();
+                 merged.setCookiesInfo(new CookiesInfo(mergedCookies));
+             }
++            if (other.hasUnmeasuredData() && host.equals(other.getAddress().getHost())) {
++                merged.setHasUnmeasuredData(true);
++            }
+             for (SharedDictionaryInfo sharedDictionaryInfo : other.getSharedDictionaryInfo()) {
+                 if (origin.equals(sharedDictionaryInfo.getOrigin())) {
+                     merged.addSharedDictionaryInfo(sharedDictionaryInfo);
+@@ -636,14 +655,22 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+         SiteSettingsCategory categoryWithWarning = getWarningCategory();
+ 
+         setupContentSettingsPreferences();
+-        setUpEmbeddedContentSettingPreferences();
+-        setUpChosenObjectPreferences();
+-        setupFileEditingGrants(/* setOrder= */ true);
++        if (mPageInfoPermissions == null) {
++            setUpEmbeddedContentSettingPreferences();
++            setUpChosenObjectPreferences();
++            setupFileEditingGrants(/* setOrder= */ true);
++        }
+         setupResetSitePreference();
+-        setUpClearDataPreference();
++        if (mPageInfoPermissions == null) {
++            setUpClearDataPreference();
++        }
+         setUpOsWarningPreferences(categoryWithWarning);
+-
+-        setUpAdsInformationalBanner();
++        if (mPageInfoPermissions == null) {
++            setUpAdsInformationalBanner();
++        } else {
++            removePreferenceSafely(PREF_INTRUSIVE_ADS_INFO);
++            removePreferenceSafely(PREF_INTRUSIVE_ADS_INFO_DIVIDER);
++        }
+ 
+         // Remove categories if no sub-items.
+         if (!hasUsagePreferences()) {
+@@ -668,8 +695,12 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+         Preference permissionsHeaderPref = findPreference(PREF_PERMISSIONS_HEADER);
+         mMaxPermissionOrder = permissionsHeaderPref.getOrder();
+         for (@ContentSettingsType.EnumType int type : SiteSettingsUtil.SETTINGS_ORDER) {
++            if (type == ContentSettingsType.COOKIES && getSiteSettingsDelegate().usesEngineBrowsingDataModel()) {
++                continue;
++            }
+             @Nullable PermissionSetting setting =
+                     mSite.getPermissionSetting(getBrowserContextHandle(), type);
++            if (mPageInfoPermissions != null && setting == null) continue;
+             Preference preference =
+                     getPermissionPreference(type, setting == null ? false : setting.isOneTime());
+             preference.setKey(getPreferenceKey(type));
+@@ -705,8 +736,10 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+         }
+ 
+         return (isOneTime
+-                        && PermissionsAndroidFeatureMap.isEnabled(
+-                                PermissionsAndroidFeatureList.APPROXIMATE_GEOLOCATION_PERMISSION))
++                        && (mPageInfoPermissions != null
++                                || PermissionsAndroidFeatureMap.isEnabled(
++                                        PermissionsAndroidFeatureList
++                                                .APPROXIMATE_GEOLOCATION_PERMISSION)))
+                 ? new ChromeImageViewPreference(getStyledContext())
+                 : new ChromeSwitchPreference(getStyledContext());
+     }
+@@ -740,15 +773,20 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+         long usage = mSite.getTotalUsage();
+         int cookies = mSite.getNumberOfCookies();
+         // Only take cookies into account when the new UI is enabled.
+-        if (usage > 0 || cookies > 0) {
++        if (usage > 0 || cookies > 0 || mSite.hasUnmeasuredData()) {
+             boolean appFound =
+                     getSiteSettingsDelegate()
+                             .getOriginsWithInstalledApp()
+                             .contains(mSite.getAddress().getOrigin());
+             Context context = preference.getContext();
+-            preference.setTitle(SiteSettingsUtil.generateStorageUsageText(context, usage, cookies));
+-            preference.setDataForDisplay(mSite.getTitle(), appFound, /* isGroup= */ false);
+-            if (mSite.isCookieDeletionDisabled(getBrowserContextHandle())) {
++            boolean domainDeletion = getSiteSettingsDelegate().usesEngineBrowsingDataModel();
++            preference.setTitle(mSite.hasUnmeasuredData()
++                    ? context.getString(R.string.site_data_page_title)
++                    : SiteSettingsUtil.generateStorageUsageText(context, usage, cookies));
++            preference.setDataForDisplay(domainDeletion ? mSite.getDomainAndRegistry() : mSite.getTitle(),
++                    appFound, domainDeletion);
++            if (!getSiteSettingsDelegate().supportsSiteDataDeletion()
++                    || mSite.isCookieDeletionDisabled(getBrowserContextHandle())) {
+                 preference.setEnabled(false);
+             }
+         } else {
+@@ -768,7 +806,9 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+                         : R.string.website_reset_full);
+         preference.setOrder(mMaxPermissionOrder + 1);
+         preference.setOnPreferenceClickListener(this);
+-        if (mSite.isCookieDeletionDisabled(getBrowserContextHandle())) {
++        if (mPageInfoPermissions == null
++                && (!getSiteSettingsDelegate().supportsSiteDataDeletion()
++                        || mSite.isCookieDeletionDisabled(getBrowserContextHandle()))) {
+             preference.setEnabled(false);
+         }
+     }
+@@ -1057,7 +1097,7 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+             // for changes each time Chrome becomes active.
+             if (assumeNonNull(mPreviousNotificationPermission) == ContentSetting.ALLOW
+                     && newPermission != ContentSetting.ALLOW) {
+-                WebsitePreferenceBridgeJni.get()
++                WebsitePreferenceBridge.getNativeBindings()
+                         .reportNotificationRevokedForOrigin(
+                                 getBrowserContextHandle(),
+                                 mSite.getAddress().getOrigin(),
+@@ -1296,8 +1336,11 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+                     SiteSettingsCategory.Type.AUGMENTED_REALITY,
+                     SiteSettingsCategory.Type.JAVASCRIPT_OPTIMIZER
+                 }) {
+-            @Nullable SiteSettingsCategory category =
+-                    getWarningCategoryFor(SiteSettingsCategory.contentSettingsType(type));
++            int contentType =
++                    mPageInfoPermissions != null && type == SiteSettingsCategory.Type.DEVICE_LOCATION
++                            ? ContentSettingsType.GEOLOCATION
++                            : SiteSettingsCategory.contentSettingsType(type);
++            @Nullable SiteSettingsCategory category = getWarningCategoryFor(contentType);
+             if (category != null && category.showPermissionBlockedMessage(getContext())) {
+                 warningCategories.add(category);
+             }
+@@ -1338,6 +1381,9 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+         if (permission == null || permission == ContentSetting.BLOCK) {
+             return null;
+         }
++        if (mPageInfoPermissions != null && contentType == ContentSettingsType.GEOLOCATION) {
++            return new LocationCategory(browserContextHandle, false, ContentSettingsType.GEOLOCATION);
++        }
+         return SiteSettingsCategory.createFromContentSettingsType(
+                 browserContextHandle, contentType);
+     }
+@@ -1423,9 +1469,10 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+                     R.drawable.material_ic_close_24dp,
+                     R.string.website_settings_revoke_permission,
+                     (View view) -> {
+-                        assumeNonNull(mSite);
++                        var site = mSite;
+                         PermissionInfo permissionInfo =
+-                                assumeNonNull(mSite.getPermissionInfo(contentType));
++                                site == null ? null : site.getPermissionInfo(contentType);
++                        if (permissionInfo == null) return;
+                         if (contentType == ContentSettingsType.GEOLOCATION_WITH_OPTIONS) {
+                             permissionInfo.setGeolocationSetting(getBrowserContextHandle(), null);
+                         } else {
+@@ -1546,6 +1593,10 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+         if (setting == null) {
+             return;
+         }
++        if (mPageInfoPermissions != null) {
++            setupContentSettingsPreference(preference, setting, false);
++            return;
++        }
+         if (PermissionsAndroidFeatureMap.isEnabled(
+                 PermissionsAndroidFeatureList.APPROXIMATE_GEOLOCATION_PERMISSION)) {
+             return;
+@@ -1889,7 +1940,8 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+         // to begin with. The only exception to this is if there are policy managed permissions as
+         // those cannot be reset and will always show.
+         boolean finishActivityImmediately =
+-                assumeNonNull(mSite).getTotalUsage() == 0 && !hasManagedChooserPermissions();
++                assumeNonNull(mSite).getTotalUsage() == 0 && !mSite.hasUnmeasuredData()
++                        && !hasManagedChooserPermissions();
+ 
+         SiteDataCleaner.resetPermissions(getBrowserContextHandle(), mSite);
+         SiteDataCleaner.clearData(getSiteSettingsDelegate(), mSite, mDataClearedCallback);
+@@ -1952,9 +2004,14 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+                         .setPositiveButton(
+                                 R.string.reset,
+                                 (dialog, which) -> {
+-                                    SiteDataCleaner.resetPermissions(
+-                                            getBrowserContextHandle(), assumeNonNull(mSite));
+-                                    if (mWebsiteSettingsObserver != null) {
++                                    boolean reset = true;
++                                    if (mPageInfoPermissions == null) {
++                                        SiteDataCleaner.resetPermissions(
++                                                getBrowserContextHandle(), assumeNonNull(mSite));
++                                    } else {
++                                        reset = mPageInfoPermissions.reset().getAsBoolean();
++                                    }
++                                    if (reset && mWebsiteSettingsObserver != null) {
+                                         mWebsiteSettingsObserver.onPermissionsReset();
+                                     }
+                                     mConfirmationDialog = null;
+@@ -1971,9 +2028,13 @@ public class SingleWebsiteSettings extends BaseSiteSettingsFragment
+         View dialogView =
+                 getActivity().getLayoutInflater().inflate(R.layout.clear_reset_dialog, null);
+         TextView mainMessage = dialogView.findViewById(R.id.main_message);
+-        mainMessage.setText(
+-                getString(
+-                        R.string.website_single_reset_confirmation, mSite.getAddress().getHost()));
++        if (getSiteSettingsDelegate().usesEngineBrowsingDataModel()) {
++            mainMessage.setText(getString(R.string.engine_site_reset_confirmation,
++                    mSite.getDomainAndRegistry(), mSite.getTitle()));
++        } else {
++            mainMessage.setText(getString(
++                    R.string.website_single_reset_confirmation, mSite.getAddress().getHost()));
++        }
+         TextView signedOutText = dialogView.findViewById(R.id.signed_out_text);
+         signedOutText.setText(R.string.webstorage_clear_data_dialog_sign_out_message);
+         TextView offlineText = dialogView.findViewById(R.id.offline_text);
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteDataCleaner.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteDataCleaner.java
+index 3803bfe89122ab8c075847296ce5e50f98afc4e0..596956610671b1dc3fcb43628c659a1e6b9184f7 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteDataCleaner.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteDataCleaner.java
+@@ -29,13 +29,17 @@ public class SiteDataCleaner {
+             SiteSettingsDelegate siteSettingsDelegate, Website site, Runnable finishCallback) {
+         String origin = site.getAddress().getOrigin();
+         var browserContextHandle = siteSettingsDelegate.getBrowserContextHandle();
+-        WebsitePreferenceBridgeJni.get().clearCookieData(browserContextHandle, origin);
++        if (siteSettingsDelegate.usesEngineBrowsingDataModel()) {
++            site.clearAllStoredData(siteSettingsDelegate, finishCallback::run);
++            return;
++        }
++        WebsitePreferenceBridge.getNativeBindings().clearCookieData(browserContextHandle, origin);
+ 
+         if (!siteSettingsDelegate.isBrowsingDataModelFeatureEnabled()) {
+-            WebsitePreferenceBridgeJni.get().clearMediaLicenses(browserContextHandle, origin);
++            WebsitePreferenceBridge.getNativeBindings().clearMediaLicenses(browserContextHandle, origin);
+         }
+ 
+-        WebsitePreferenceBridgeJni.get().clearBannerData(browserContextHandle, origin);
++        WebsitePreferenceBridge.getNativeBindings().clearBannerData(browserContextHandle, origin);
+         site.clearAllStoredData(siteSettingsDelegate, finishCallback::run);
+     }
+ 
+@@ -58,6 +62,10 @@ public class SiteDataCleaner {
+             finishCallback.run();
+             return;
+         }
++        if (siteSettingsDelegate.usesEngineBrowsingDataModel()) {
++            clearData(siteSettingsDelegate, sites.get(0), finishCallback);
++            return;
++        }
+         final Runnable singleWebsiteCallback =
+                 () -> {
+                     if (callbacksReceived.incrementAndGet() >= websitesCount) {
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteSettingsDelegate.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteSettingsDelegate.java
+index 4bddb192ad73ef71bd7fd7c4cfee61546e722981..674de42e4ddd9beb42079879bf834683af73c7ad 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteSettingsDelegate.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/SiteSettingsDelegate.java
+@@ -16,6 +16,8 @@ import org.chromium.components.browser_ui.settings.ManagedPreferenceDelegate;
+ import org.chromium.components.browsing_data.content.BrowsingDataModel;
+ import org.chromium.components.content_settings.ContentSettingsType;
+ import org.chromium.components.embedder_support.util.Origin;
++import org.chromium.components.prefs.PrefService;
++import org.chromium.components.user_prefs.UserPrefs;
+ import org.chromium.content_public.browser.BrowserContextHandle;
+ import org.chromium.url.GURL;
+ 
+@@ -31,6 +33,14 @@ public interface SiteSettingsDelegate {
+     /** Returns the BrowserContextHandle that should be used to read and update settings. */
+     BrowserContextHandle getBrowserContextHandle();
+ 
++    default PrefService getCookieControlsPreferences() {
++        return UserPrefs.get(getBrowserContextHandle());
++    }
++
++    default boolean supportsThirdPartyCookieExceptions() {
++        return true;
++    }
++
+     /**
+      * Returns the ManagedPreferenceDelegate instance that should be used when rendering
+      * Preferences.
+@@ -51,6 +61,21 @@ public interface SiteSettingsDelegate {
+     /** Returns true if the BrowsingDataModel Feature is enabled. */
+     boolean isBrowsingDataModelFeatureEnabled();
+ 
++    default boolean usesEngineBrowsingDataModel() {
++        return false;
++    }
++
++    default boolean supportsSiteDataDeletion() {
++        return true;
++    }
++
++    default boolean supportsContentSetting(@ContentSettingsType.EnumType int type) {
++        return true;
++    }
++
++    default void onSiteDataDeletionFailed() {}
++
++
+     /** Returns true if the given category type should be shown in the SiteSettings Fragment. */
+     boolean isCategoryVisible(@SiteSettingsCategory.Type int type);
+ 
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/StorageInfo.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/StorageInfo.java
+index 4bd9478cec96e21e29f7e5362f8921e265586769..894cb70c59f35c279fc2bf009be4af9c28aeac89 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/StorageInfo.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/StorageInfo.java
+@@ -30,7 +30,7 @@ public class StorageInfo implements Serializable {
+ 
+     public void clear(
+             BrowserContextHandle browserContextHandle, StorageInfoClearedCallback callback) {
+-        WebsitePreferenceBridgeJni.get().clearStorageData(browserContextHandle, mHost, callback);
++        WebsitePreferenceBridge.getNativeBindings().clearStorageData(browserContextHandle, mHost, callback);
+     }
+ 
+     public long getSize() {
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/Website.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/Website.java
+index 1e7e6506c783700e458b177ee6ed016f7fba41d9..f3ef7557b58364c85bfd6fc1967d63ae1f99dd36 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/Website.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/Website.java
+@@ -61,6 +61,7 @@ public final class Website implements WebsiteEntry {
+     private final List<ChosenObjectInfo> mObjectInfo = new ArrayList<>();
+ 
+     private boolean mIsDomainImportant;
++    private boolean mHasUnmeasuredData;
+ 
+     private static final String SCHEME_SUFFIX = "://";
+ 
+@@ -491,6 +492,15 @@ public final class Website implements WebsiteEntry {
+         return mFileEditingInfo;
+     }
+ 
++    @Override
++    public boolean hasUnmeasuredData() {
++        return mHasUnmeasuredData;
++    }
++
++    public void setHasUnmeasuredData(boolean hasUnmeasuredData) {
++        mHasUnmeasuredData = hasUnmeasuredData;
++    }
++
+     public void clearAllStoredData(
+             SiteSettingsDelegate siteSettingsDelegate, final StoredDataClearedCallback callback) {
+         var browserContextHandle = siteSettingsDelegate.getBrowserContextHandle();
+@@ -500,16 +510,23 @@ public final class Website implements WebsiteEntry {
+                     (model) -> {
+                         String host = getAddress().getHost();
+                         assertNonNull(host);
+-                        model.removeBrowsingData(
+-                                host,
+-                                () -> {
+-                                    mCookiesInfo = null;
+-                                    mLocalStorageInfo = null;
+-                                    mStorageInfo.clear();
+-                                    mSharedDictionaryInfo.clear();
+-                                    callback.onStoredDataCleared();
+-                                    model.releaseModel();
+-                                });
++                        Runnable completed = () -> {
++                            mCookiesInfo = null;
++                            mLocalStorageInfo = null;
++                            mStorageInfo.clear();
++                            mSharedDictionaryInfo.clear();
++                            mHasUnmeasuredData = false;
++                            callback.onStoredDataCleared();
++                            model.releaseModel();
++                        };
++                        if (siteSettingsDelegate.usesEngineBrowsingDataModel()) {
++                            if (!model.tryRemoveLocalBrowsingData(host, completed)) {
++                                model.releaseModel();
++                                siteSettingsDelegate.onSiteDataDeletionFailed();
++                            }
++                        } else {
++                            model.removeBrowsingData(host, completed);
++                        }
+                     });
+         } else {
+             // Here we need to delete localstorage e cookie info.
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteAddress.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteAddress.java
+index df98981175f72d4c68bdf90122b23b299462a80b..0c06bb2f86873cf4e25b57687300dade4ea4bc3a 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteAddress.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteAddress.java
+@@ -131,8 +131,7 @@ public class WebsiteAddress implements Comparable<WebsiteAddress>, Serializable
+ 
+     /** Returns true if {@code url} matches this WebsiteAddress's origin or host pattern. */
+     public boolean matches(String url) {
+-        return WebsitePreferenceBridgeJni.get()
+-                .urlMatchesContentSettingsPattern(url, mOriginOrHostPattern);
++        return WebsitePreferenceBridge.urlMatchesPattern(url, mOriginOrHostPattern);
+     }
+ 
+     /**
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteEntry.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteEntry.java
+index a5cc2829b1bb0b9457864196ee67340d16b1f97a..df79c403afdf5cc91b1d6e9a9951589ad8b0d6fc 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteEntry.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteEntry.java
+@@ -30,6 +30,10 @@ public interface WebsiteEntry extends Serializable {
+     /** @return the total number of cookies associated with the entry. */
+     int getNumberOfCookies();
+ 
++    default boolean hasUnmeasuredData() {
++        return false;
++    }
++
+     /**
+      * @return whether either the eTLD+1 or one of the origins associated with it matches the given
+      *     search query.
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteGroup.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteGroup.java
+index 4ac42259826eed56374e318ef4d021fbc0945ba8..6573fe0a55f0708d6a3d208098ca8d3ea379fbf6 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteGroup.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteGroup.java
+@@ -115,6 +115,14 @@ public class WebsiteGroup implements WebsiteEntry {
+         return mTotalUsage;
+     }
+ 
++    @Override
++    public boolean hasUnmeasuredData() {
++        for (Website site : mWebsites) {
++            if (site.hasUnmeasuredData()) return true;
++        }
++        return false;
++    }
++
+     @Override
+     public int getNumberOfCookies() {
+         return mCookiesCount;
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsitePermissionsFetcher.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsitePermissionsFetcher.java
+index 7a5455737aafe2743b10b615ab6d200a8902768b..101972757e328f5c861705ccbbb3effe9a0140b8 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsitePermissionsFetcher.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsitePermissionsFetcher.java
+@@ -307,6 +307,7 @@ public class WebsitePermissionsFetcher {
+ 
+         private void addFetcherForContentSettingsType(
+                 TaskQueue queue, @ContentSettingsType.EnumType int contentSettingsType) {
++            if (!mSiteSettingsDelegate.supportsContentSetting(contentSettingsType)) return;
+             @WebsitePermissionsType
+             int websitePermissionsType = getPermissionsType(contentSettingsType);
+             if (websitePermissionsType == WebsitePermissionsType.INVALID) {
+@@ -696,6 +697,7 @@ public class WebsitePermissionsFetcher {
+                                 website.addStorageInfo(
+                                         new StorageInfo(origin.getHost(), info.getStorageSize()));
+                                 website.setDomainImportant(info.isDomainImportant());
++                                website.setHasUnmeasuredData(info.hasUnmeasuredData());
+                             }
+                             queue.next();
+                             model.releaseModel();
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsitePreference.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsitePreference.java
+index 1add0c3b35f38ec878f7a808ac7bb6cabc4a0735..3f5f5556ddf6647ece62855127ef56a35eb34c27 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsitePreference.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsitePreference.java
+@@ -261,7 +261,10 @@ class WebsitePreference extends ChromeImageViewPreference {
+         usageText.setVisibility(View.GONE);
+         if (mCategory.getType() == SiteSettingsCategory.Type.USE_STORAGE) {
+             long totalUsage = mSite.getTotalUsage();
+-            if (totalUsage > 0) {
++            if (mSite.hasUnmeasuredData()) {
++                usageText.setText(R.string.site_data_page_title);
++                usageText.setVisibility(View.VISIBLE);
++            } else if (totalUsage > 0) {
+                 usageText.setText(Formatter.formatShortFileSize(getContext(), totalUsage));
+                 usageText.setVisibility(View.VISIBLE);
+             }
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsitePreferenceBridge.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsitePreferenceBridge.java
+index 6e91cd19745eef793720e2085781ff5ace944c93..273bc947bc3dd92833e4560bc9945d239c05d0d3 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsitePreferenceBridge.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsitePreferenceBridge.java
+@@ -13,7 +13,9 @@ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.Callback;
+ import org.chromium.base.FeatureList;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.content_settings.ContentSetting;
+ import org.chromium.components.content_settings.ContentSettingSource;
+ import org.chromium.components.content_settings.ContentSettingsType;
+@@ -30,12 +32,140 @@ import java.util.ArrayList;
+ import java.util.HashMap;
+ import java.util.List;
+ import java.util.Map;
++import java.util.Objects;
++import java.util.function.BiFunction;
++import java.util.function.Function;
+ 
+ /** Utility class that interacts with native to retrieve and set website settings. */
+ @NullMarked
+ public class WebsitePreferenceBridge {
+     public static final String SITE_WILDCARD = "*";
+ 
++    public interface NativeBindings {
++        Natives get();
++    }
++
++    public interface LocalUtilities {
++        boolean isPatternValid(String pattern);
++
++        boolean urlMatchesPattern(String url, String pattern);
++
++        @ContentSettingSource int getSettingSource(@ProviderType.EnumType int provider);
++
++        void recordContentSettingsHistogram(String histogram, @ContentSettingsType.EnumType int type);
++    }
++
++    private static final @Nullable NativeBindings sNativeBindings =
++            ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++    private static @Nullable LocalUtilities sLocalUtilities;
++
++    static Natives getNativeBindings() {
++        return Objects.requireNonNull(sNativeBindings).get();
++    }
++
++    public static void setLocalUtilities(LocalUtilities utilities) {
++        sLocalUtilities = utilities;
++    }
++
++    static boolean urlMatchesPattern(String url, String pattern) {
++        return sLocalUtilities != null ? sLocalUtilities.urlMatchesPattern(url, pattern)
++                : getNativeBindings().urlMatchesContentSettingsPattern(url, pattern);
++    }
++
++    static boolean isContentSettingsPatternValid(String pattern) {
++        return sLocalUtilities != null ? sLocalUtilities.isPatternValid(pattern)
++                : getNativeBindings().isContentSettingsPatternValid(pattern);
++    }
++
++    private static boolean isLocalBrowserContext(BrowserContextHandle context) {
++        return sLocalCookieDeletionPolicy != null && sLocalCookieDeletionPolicy.apply(context) != null;
++    }
++
++    public record LocalPermissionOrigin(String requesting, String embedding) {}
++
++    public interface LocalPermissionStore {
++        List<LocalPermissionOrigin> getOrigins();
++
++        @ContentSetting int getException(String requesting, String embedding);
++
++        void setException(String requesting, String embedding, @ContentSetting int value);
++
++        default @Nullable List<ContentSettingException> getContentSettingExceptions() {
++            return null;
++        }
++
++        default void setCustomScopeException(
++                String requesting, String embedding, @ContentSetting int value) {
++            setException(requesting, embedding, value);
++        }
++
++        boolean isEnabled();
++
++        void setEnabled(boolean enabled);
++
++        default @ContentSetting int getDefaultSetting() {
++            return isEnabled() ? ContentSetting.ASK : ContentSetting.BLOCK;
++        }
++
++        default void setDefaultSetting(@ContentSetting int setting) {
++            if (setting != ContentSetting.DEFAULT
++                    && setting != ContentSetting.ASK
++                    && setting != ContentSetting.BLOCK) {
++                throw new IllegalArgumentException("Invalid permission default");
++            }
++            setEnabled(setting != ContentSetting.BLOCK);
++        }
++
++        default boolean isPolicyBlocked() {
++            return false;
++        }
++
++        default @ContentSettingSource int getDefaultSettingSource() {
++            return isPolicyBlocked() ? ContentSettingSource.POLICY : ContentSettingSource.USER;
++        }
++
++        default boolean isPatternValid(String pattern) {
++            return false;
++        }
++    }
++
++    private static @Nullable BiFunction<BrowserContextHandle, Integer, @Nullable LocalPermissionStore>
++            sLocalPermissionResolver;
++    private static @Nullable BiFunction<String, Boolean, String> sLocalPatternConverter;
++    private static @Nullable Function<BrowserContextHandle, @Nullable Boolean> sLocalCookieDeletionPolicy;
++
++    public static void setLocalCookieDeletionPolicy(
++            Function<BrowserContextHandle, @Nullable Boolean> policy) {
++        sLocalCookieDeletionPolicy = policy;
++    }
++
++    public static void setLocalPermissionResolver(
++            BiFunction<BrowserContextHandle, Integer, @Nullable LocalPermissionStore> resolver) {
++        sLocalPermissionResolver = resolver;
++    }
++
++    public static void setLocalPatternConverter(BiFunction<String, Boolean, String> converter) {
++        sLocalPatternConverter = converter;
++    }
++
++    private static @Nullable LocalPermissionStore getLocalPermissionStore(
++            BrowserContextHandle browserContextHandle, @ContentSettingsType.EnumType int type) {
++        return sLocalPermissionResolver == null
++                ? null
++                : sLocalPermissionResolver.apply(browserContextHandle, type);
++    }
++
++    public static boolean isPatternValid(
++            BrowserContextHandle context, @ContentSettingsType.EnumType int type, String pattern) {
++        var local = getLocalPermissionStore(context, type);
++        return (local != null
++                        && (type == ContentSettingsType.SOUND
++                                || type == ContentSettingsType.AUTO_DARK_WEB_CONTENT
++                                || type == ContentSettingsType.REQUEST_DESKTOP_SITE))
++                ? local.isPatternValid(pattern)
++                : isContentSettingsPatternValid(pattern);
++    }
++
+     /** Interface for an object that listens to storage info is cleared callback. */
+     public interface StorageInfoClearedCallback {
+         @CalledByNative
+@@ -49,6 +179,13 @@ public class WebsitePreferenceBridge {
+     public List<PermissionInfo> getPermissionInfo(
+             BrowserContextHandle browserContextHandle, @ContentSettingsType.EnumType int type) {
+         ArrayList<PermissionInfo> list = new ArrayList<>();
++        var local = getLocalPermissionStore(browserContextHandle, type);
++        if (local != null) {
++            for (LocalPermissionOrigin origin : local.getOrigins()) {
++                list.add(new PermissionInfo(type, origin.requesting(), origin.embedding(), false));
++            }
++            return list;
++        }
+         boolean managedOnly = false;
+         // Camera, Location & Microphone can be managed by the custodian
+         // of a supervised account or by enterprise policy.
+@@ -59,7 +196,7 @@ public class WebsitePreferenceBridge {
+             case ContentSettingsType.MEDIASTREAM_MIC:
+                 managedOnly = !isContentSettingUserModifiable(browserContextHandle, type);
+         }
+-        WebsitePreferenceBridgeJni.get()
++        getNativeBindings()
+                 .getOriginsForPermission(browserContextHandle, type, list, managedOnly);
+         return list;
+     }
+@@ -138,7 +275,21 @@ public class WebsitePreferenceBridge {
+             BrowserContextHandle browserContextHandle,
+             @ContentSettingsType.EnumType int contentSettingsType) {
+         List<ContentSettingException> exceptions = new ArrayList<>();
+-        WebsitePreferenceBridgeJni.get()
++        var local = getLocalPermissionStore(browserContextHandle, contentSettingsType);
++        if (local != null) {
++            var localExceptions = local.getContentSettingExceptions();
++            if (localExceptions != null) return localExceptions;
++            for (var origin : local.getOrigins()) {
++                int setting = local.getException(origin.requesting(), origin.embedding());
++                if (setting != ContentSetting.DEFAULT) {
++                    exceptions.add(new ContentSettingException(
++                            contentSettingsType, origin.requesting(), setting,
++                            ProviderType.PREF_PROVIDER, false));
++                }
++            }
++            return exceptions;
++        }
++        getNativeBindings()
+                 .getContentSettingsExceptions(
+                         browserContextHandle, contentSettingsType, exceptions);
+         if (!isContentSettingManaged(browserContextHandle, contentSettingsType)) {
+@@ -158,24 +309,24 @@ public class WebsitePreferenceBridge {
+             BrowserContextHandle browserContextHandle,
+             Callback<HashMap> callback,
+             boolean fetchImportant) {
+-        WebsitePreferenceBridgeJni.get()
++        getNativeBindings()
+                 .fetchLocalStorageInfo(browserContextHandle, callback, fetchImportant);
+     }
+ 
+     public void fetchStorageInfo(
+             BrowserContextHandle browserContextHandle, Callback<ArrayList> callback) {
+-        WebsitePreferenceBridgeJni.get().fetchStorageInfo(browserContextHandle, callback);
++        getNativeBindings().fetchStorageInfo(browserContextHandle, callback);
+     }
+ 
+     public void fetchSharedDictionaryInfo(
+             BrowserContextHandle browserContextHandle, Callback<ArrayList> callback) {
+-        WebsitePreferenceBridgeJni.get().fetchSharedDictionaryInfo(browserContextHandle, callback);
++        getNativeBindings().fetchSharedDictionaryInfo(browserContextHandle, callback);
+     }
+ 
+     public void fetchCookiesInfo(
+             BrowserContextHandle browserContextHandle,
+             Callback<Map<String, CookiesInfo>> callback) {
+-        WebsitePreferenceBridgeJni.get().fetchCookiesInfo(browserContextHandle, callback);
++        getNativeBindings().fetchCookiesInfo(browserContextHandle, callback);
+     }
+ 
+     /**
+@@ -189,7 +340,7 @@ public class WebsitePreferenceBridge {
+             BrowserContextHandle browserContextHandle,
+             @ContentSettingsType.EnumType int contentSettingsType) {
+         ArrayList<ChosenObjectInfo> list = new ArrayList<>();
+-        WebsitePreferenceBridgeJni.get()
++        getNativeBindings()
+                 .getChosenObjects(browserContextHandle, contentSettingsType, list);
+         return list;
+     }
+@@ -208,7 +359,8 @@ public class WebsitePreferenceBridge {
+ 
+     /** Returns whether the DSE (Default Search Engine) origin matches the given origin. */
+     public static boolean isDseOrigin(BrowserContextHandle browserContextHandle, GURL origin) {
+-        return WebsitePreferenceBridgeJni.get().isDseOrigin(browserContextHandle, origin);
++        return !isLocalBrowserContext(browserContextHandle)
++                && getNativeBindings().isDseOrigin(browserContextHandle, origin);
+     }
+ 
+     /**
+@@ -217,8 +369,8 @@ public class WebsitePreferenceBridge {
+      */
+     public static boolean getAdBlockingActivated(
+             BrowserContextHandle browserContextHandle, String origin) {
+-        return WebsitePreferenceBridgeJni.get()
+-                .getAdBlockingActivated(browserContextHandle, origin);
++        return !isLocalBrowserContext(browserContextHandle)
++                && getNativeBindings().getAdBlockingActivated(browserContextHandle, origin);
+     }
+ 
+     @CalledByNative
+@@ -252,7 +404,9 @@ public class WebsitePreferenceBridge {
+     public static boolean isContentSettingEnabled(
+             BrowserContextHandle browserContextHandle,
+             @ContentSettingsType.EnumType int contentSettingsType) {
+-        return WebsitePreferenceBridgeJni.get()
++        var local = getLocalPermissionStore(browserContextHandle, contentSettingsType);
++        if (local != null) return local.isEnabled();
++        return getNativeBindings()
+                 .isContentSettingEnabled(browserContextHandle, contentSettingsType);
+     }
+ 
+@@ -298,7 +452,11 @@ public class WebsitePreferenceBridge {
+     public static @ContentSettingSource int getDefaultContentSettingProviderSource(
+             BrowserContextHandle browserContextHandle,
+             @ContentSettingsType.EnumType int contentSettingsType) {
+-        return WebsitePreferenceBridgeJni.get()
++        var local = getLocalPermissionStore(browserContextHandle, contentSettingsType);
++        if (local != null) {
++            return local.getDefaultSettingSource();
++        }
++        return getNativeBindings()
+                 .getDefaultContentSettingProviderSource(browserContextHandle, contentSettingsType);
+     }
+ 
+@@ -312,7 +470,12 @@ public class WebsitePreferenceBridge {
+             BrowserContextHandle browserContextHandle,
+             @ContentSettingsType.EnumType int contentSettingsType,
+             boolean enabled) {
+-        WebsitePreferenceBridgeJni.get()
++        var local = getLocalPermissionStore(browserContextHandle, contentSettingsType);
++        if (local != null) {
++            local.setEnabled(enabled);
++            return;
++        }
++        getNativeBindings()
+                 .setContentSettingEnabled(browserContextHandle, contentSettingsType, enabled);
+     }
+ 
+@@ -358,7 +521,9 @@ public class WebsitePreferenceBridge {
+     public static int getDefaultContentSetting(
+             BrowserContextHandle browserContextHandle,
+             @ContentSettingsType.EnumType int contentSettingsType) {
+-        return WebsitePreferenceBridgeJni.get()
++        var local = getLocalPermissionStore(browserContextHandle, contentSettingsType);
++        if (local != null) return local.getDefaultSetting();
++        return getNativeBindings()
+                 .getDefaultContentSetting(browserContextHandle, contentSettingsType);
+     }
+ 
+@@ -369,7 +534,12 @@ public class WebsitePreferenceBridge {
+             BrowserContextHandle browserContextHandle,
+             @ContentSettingsType.EnumType int contentSettingsType,
+             int setting) {
+-        WebsitePreferenceBridgeJni.get()
++        var local = getLocalPermissionStore(browserContextHandle, contentSettingsType);
++        if (local != null) {
++            local.setDefaultSetting(setting);
++            return;
++        }
++        getNativeBindings()
+                 .setDefaultContentSetting(browserContextHandle, contentSettingsType, setting);
+     }
+ 
+@@ -380,7 +550,11 @@ public class WebsitePreferenceBridge {
+      */
+     public static boolean isCookieDeletionDisabled(
+             BrowserContextHandle browserContextHandle, String origin) {
+-        return WebsitePreferenceBridgeJni.get()
++        if (sLocalCookieDeletionPolicy != null) {
++            Boolean disabled = sLocalCookieDeletionPolicy.apply(browserContextHandle);
++            if (disabled != null) return disabled;
++        }
++        return getNativeBindings()
+                 .isCookieDeletionDisabled(browserContextHandle, origin);
+     }
+ 
+@@ -388,7 +562,8 @@ public class WebsitePreferenceBridge {
+      * @return Whether geolocation information access is set to be shared with all sites, by policy.
+      */
+     public static boolean isLocationAllowedByPolicy(BrowserContextHandle browserContextHandle) {
+-        return WebsitePreferenceBridgeJni.get().getLocationAllowedByPolicy(browserContextHandle);
++        if (getLocalPermissionStore(browserContextHandle, getGeolocationType()) != null) return false;
++        return getNativeBindings().getLocationAllowedByPolicy(browserContextHandle);
+     }
+ 
+     /**
+@@ -405,7 +580,12 @@ public class WebsitePreferenceBridge {
+     public static boolean isContentSettingUserModifiable(
+             BrowserContextHandle browserContextHandle,
+             @ContentSettingsType.EnumType int contentSettingsType) {
+-        return WebsitePreferenceBridgeJni.get()
++        var local = getLocalPermissionStore(browserContextHandle, contentSettingsType);
++        if (local != null) {
++            int source = local.getDefaultSettingSource();
++            return source != ContentSettingSource.POLICY && source != ContentSettingSource.SUPERVISED;
++        }
++        return getNativeBindings()
+                 .isContentSettingUserModifiable(browserContextHandle, contentSettingsType);
+     }
+ 
+@@ -418,7 +598,11 @@ public class WebsitePreferenceBridge {
+             @ContentSettingsType.EnumType int contentSettingType,
+             GURL primaryUrl,
+             GURL secondaryUrl) {
+-        return WebsitePreferenceBridgeJni.get()
++        var local = getLocalPermissionStore(browserContextHandle, contentSettingType);
++        if (local != null) {
++            return getEffectiveSetting(local, primaryUrl.getSpec(), secondaryUrl.getSpec());
++        }
++        return getNativeBindings()
+                 .getContentSetting(
+                         browserContextHandle, contentSettingType, primaryUrl, secondaryUrl);
+     }
+@@ -429,7 +613,7 @@ public class WebsitePreferenceBridge {
+         assert PermissionsAndroidFeatureMap.isEnabled(
+                 PermissionsAndroidFeatureList.APPROXIMATE_GEOLOCATION_PERMISSION);
+         return assumeNonNull(
+-                WebsitePreferenceBridgeJni.get()
++                getNativeBindings()
+                         .getPermissionSettingWithEmbargo(
+                                 browserContextHandle,
+                                 ContentSettingsType.GEOLOCATION_WITH_OPTIONS,
+@@ -445,8 +629,7 @@ public class WebsitePreferenceBridge {
+             String origin,
+             String embedder) {
+         return assumeNonNull(
+-                WebsitePreferenceBridgeJni.get()
+-                        .getPermissionSettingWithEmbargo(
++                getPermissionSettingWithEmbargo(
+                                 browserContextHandle, contentSettingsType, origin, embedder)
+                         .getContentSetting());
+     }
+@@ -457,7 +640,15 @@ public class WebsitePreferenceBridge {
+             @ContentSettingsType.EnumType int contentSettingsType,
+             String origin,
+             String embedder) {
+-        return WebsitePreferenceBridgeJni.get()
++        var local = getLocalPermissionStore(browserContextHandle, contentSettingsType);
++        if (local != null) {
++            return new PermissionSetting(
++                    null,
++                    getEffectiveSetting(local, origin, embedder),
++                    false,
++                    local.isPolicyBlocked() ? ContentSettingSource.POLICY : ContentSettingSource.USER);
++        }
++        return getNativeBindings()
+                 .getPermissionSettingWithEmbargo(
+                         browserContextHandle, contentSettingsType, origin, embedder);
+     }
+@@ -469,11 +660,24 @@ public class WebsitePreferenceBridge {
+             String origin,
+             String embedder,
+             @ContentSetting int value) {
+-        WebsitePreferenceBridgeJni.get()
++        var local = getLocalPermissionStore(browserContextHandle, contentSettingsType);
++        if (local != null) {
++            local.setException(origin, embedder, value);
++            return;
++        }
++        getNativeBindings()
+                 .setPermissionSettingForOrigin(
+                         browserContextHandle, contentSettingsType, origin, embedder, value);
+     }
+ 
++    private static @ContentSetting int getEffectiveSetting(
++            LocalPermissionStore local, String origin, String embedder) {
++        if (local.isPolicyBlocked()) return ContentSetting.BLOCK;
++        int exception = local.getException(origin, embedder);
++        if (exception != ContentSetting.DEFAULT) return exception;
++        return local.getDefaultSetting();
++    }
++
+     /**
+      * @return Whether the ContentSettings is global setting.
+      */
+@@ -482,7 +686,12 @@ public class WebsitePreferenceBridge {
+             @ContentSettingsType.EnumType int contentSettingType,
+             GURL primaryUrl,
+             GURL secondaryUrl) {
+-        return WebsitePreferenceBridgeJni.get()
++        var local = getLocalPermissionStore(browserContextHandle, contentSettingType);
++        if (local != null) {
++            return local.getException(primaryUrl.getSpec(), secondaryUrl.getSpec())
++                    == ContentSetting.DEFAULT;
++        }
++        return getNativeBindings()
+                 .isContentSettingGlobal(
+                         browserContextHandle, contentSettingType, primaryUrl, secondaryUrl);
+     }
+@@ -498,7 +707,12 @@ public class WebsitePreferenceBridge {
+             GURL primaryUrl,
+             GURL secondaryUrl,
+             @ContentSetting int setting) {
+-        WebsitePreferenceBridgeJni.get()
++        var local = getLocalPermissionStore(browserContextHandle, contentSettingType);
++        if (local != null) {
++            local.setException(primaryUrl.getSpec(), secondaryUrl.getSpec(), setting);
++            return;
++        }
++        getNativeBindings()
+                 .setContentSettingDefaultScope(
+                         browserContextHandle,
+                         contentSettingType,
+@@ -518,6 +732,25 @@ public class WebsitePreferenceBridge {
+             String primaryPattern,
+             String secondaryPattern,
+             @ContentSetting int setting) {
++        var local = getLocalPermissionStore(browserContextHandle, contentSettingType);
++        if (local != null && contentSettingType == ContentSettingsType.REQUEST_DESKTOP_SITE) {
++            local.setCustomScopeException(
++                    primaryPattern,
++                    secondaryPattern.isEmpty() ? SITE_WILDCARD : secondaryPattern,
++                    setting);
++            return;
++        }
++        if (local != null && contentSettingType == ContentSettingsType.SOUND) {
++            String embedding = secondaryPattern.isEmpty() || SITE_WILDCARD.equals(secondaryPattern)
++                    ? primaryPattern : secondaryPattern;
++            local.setException(primaryPattern, embedding, setting);
++            return;
++        }
++        if (local != null) {
++            local.setCustomScopeException(primaryPattern,
++                    secondaryPattern.isEmpty() ? SITE_WILDCARD : secondaryPattern, setting);
++            return;
++        }
+         if (contentSettingType == ContentSettingsType.STORAGE_ACCESS) {
+             // StorageAccess exceptions should always specify a primary pattern. The secondary
+             // pattern might or not be empty depending if the exception is normal or embargoed.
+@@ -535,7 +768,7 @@ public class WebsitePreferenceBridge {
+             assert !primaryPattern.isEmpty();
+         }
+ 
+-        WebsitePreferenceBridgeJni.get()
++        getNativeBindings()
+                 .setContentSettingCustomScope(
+                         browserContextHandle,
+                         contentSettingType,
+@@ -549,7 +782,7 @@ public class WebsitePreferenceBridge {
+      * content-setting.
+      */
+     public static boolean canAddExceptionsForJavascriptOptimizerSetting() {
+-        return WebsitePreferenceBridgeJni.get().canAddExceptionsForJavascriptOptimizerSetting();
++        return getNativeBindings().canAddExceptionsForJavascriptOptimizerSetting();
+     }
+ 
+     /**
+@@ -560,7 +793,9 @@ public class WebsitePreferenceBridge {
+      * @return The domain wildcard pattern.
+      */
+     public static String toDomainWildcardPattern(String pattern) {
+-        return WebsitePreferenceBridgeJni.get().toDomainWildcardPattern(pattern);
++        return sLocalPatternConverter == null
++                ? getNativeBindings().toDomainWildcardPattern(pattern)
++                : sLocalPatternConverter.apply(pattern, true);
+     }
+ 
+     /**
+@@ -570,38 +805,44 @@ public class WebsitePreferenceBridge {
+      * @return The host only pattern.
+      */
+     public static String toHostOnlyPattern(String pattern) {
+-        return WebsitePreferenceBridgeJni.get().toHostOnlyPattern(pattern);
++        return sLocalPatternConverter == null
++                ? getNativeBindings().toHostOnlyPattern(pattern)
++                : sLocalPatternConverter.apply(pattern, false);
+     }
+ 
+     /** Return the ContentSettingSource for the given ProviderType. */
+     public static @ContentSettingSource int getSettingSourceFromProviderType(
+             @ProviderType.EnumType int providerType) {
+-        return WebsitePreferenceBridgeJni.get().getSettingSourceFromProviderType(providerType);
++        return sLocalUtilities != null ? sLocalUtilities.getSettingSource(providerType)
++                : getNativeBindings().getSettingSourceFromProviderType(providerType);
+     }
+ 
+     /** Records a linear UMA histogram for the given ContentSettingsType. */
+     public static void recordContentSettingsHistogram(
+             String histogramName, @ContentSettingsType.EnumType int contentSettingsType) {
+-        WebsitePreferenceBridgeJni.get()
+-                .recordContentSettingsHistogram(histogramName, contentSettingsType);
++        if (sLocalUtilities != null) {
++            sLocalUtilities.recordContentSettingsHistogram(histogramName, contentSettingsType);
++        } else {
++            getNativeBindings().recordContentSettingsHistogram(histogramName, contentSettingsType);
++        }
+     }
+ 
+     public static boolean hasHeuristicDataForTesting(
+             BrowserContextHandle browserContextHandle, String origin, int type) {
+-        return WebsitePreferenceBridgeJni.get()
++        return getNativeBindings()
+                 .hasHeuristicDataForTesting(browserContextHandle, origin, type);
+     }
+ 
+     public static void recordHeuristicActionForTesting(
+             BrowserContextHandle browserContextHandle, String origin, int type, int action) {
+-        WebsitePreferenceBridgeJni.get()
++        getNativeBindings()
+                 .recordHeuristicActionForTesting(browserContextHandle, origin, type, action);
+     }
+ 
+     /** Resets notification settings for the given profile. */
+     public static void resetNotificationsSettingsForTest(
+             BrowserContextHandle browserContextHandle) {
+-        WebsitePreferenceBridgeJni.get().resetNotificationsSettingsForTest(browserContextHandle);
++        getNativeBindings().resetNotificationsSettingsForTest(browserContextHandle);
+     }
+ 
+     @NativeMethods
+diff --git a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteRowPreference.java b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteRowPreference.java
+index 5fed255bedd7ca87ea54696a62aa0ef7b6fc0f9b..0d9767828afda382f74f2756e1cebb8f4b1a998f 100644
+--- a/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteRowPreference.java
++++ b/components/browser_ui/site_settings/android/java/src/org/chromium/components/browser_ui/site_settings/WebsiteRowPreference.java
+@@ -67,7 +67,7 @@ public class WebsiteRowPreference extends ChromeImageViewPreference {
+         // favicon becomes available.
+         setIcon(new ColorDrawable(Color.TRANSPARENT));
+         setTitle(mSiteEntry.getTitleForPreferenceRow());
+-        setImageView(
++        if (mSiteSettingsDelegate.supportsSiteDataDeletion()) setImageView(
+                 R.drawable.ic_delete_white_24dp,
+                 context.getString(
+                         R.string.webstorage_delete_data_content_description,
+@@ -134,7 +134,12 @@ public class WebsiteRowPreference extends ChromeImageViewPreference {
+     private void displayResetDialog() {
+         View dialogView = mLayoutInflater.inflate(R.layout.clear_reset_dialog, null);
+         TextView mainMessage = dialogView.findViewById(R.id.main_message);
+-        mainMessage.setText(R.string.website_reset_confirmation);
++        if (mSiteSettingsDelegate.usesEngineBrowsingDataModel() && mSiteEntry instanceof Website) {
++            mainMessage.setText(getContext().getString(R.string.engine_site_reset_confirmation,
++                    mSiteEntry.getDomainAndRegistry(), mSiteEntry.getTitleForPreferenceRow()));
++        } else {
++            mainMessage.setText(R.string.website_reset_confirmation);
++        }
+         TextView signedOutText = dialogView.findViewById(R.id.signed_out_text);
+         signedOutText.setText(R.string.webstorage_clear_data_dialog_sign_out_message);
+         TextView offlineText = dialogView.findViewById(R.id.offline_text);
+@@ -206,6 +211,10 @@ public class WebsiteRowPreference extends ChromeImageViewPreference {
+             }
+         }
+ 
++        if (mSiteEntry.hasUnmeasuredData()) {
++            summary = getContext().getString(R.string.site_data_page_title);
++        }
++
+         // When a single HTTP origin is represented, mark it as such.
+         if (isSiteEntryASingleHttpOrigin()) {
+             if (summary.isEmpty()) {
+diff --git a/components/browser_ui/strings/android/site_settings.grdp b/components/browser_ui/strings/android/site_settings.grdp
+index 2fc02cd1311723b6ac11b55e68d0332f49cd065e..1a2ef5adc1553df6f9c87b831279b6d0bb45ba8c 100644
+--- a/components/browser_ui/strings/android/site_settings.grdp
++++ b/components/browser_ui/strings/android/site_settings.grdp
+@@ -404,6 +404,15 @@
+   <message name="IDS_WEBSITE_SINGLE_RESET_CONFIRMATION" desc="The confirmation text asking if the user is sure about deleting all data and resetting the permissions for a single origin.">
+     This action will delete all local data, including cookies, and reset all permissions for <ph name="ORIGIN">%1$s<ex>mail.google.com</ex></ph>
+   </message>
++  <message name="IDS_ENGINE_SITE_RESET_CONFIRMATION" desc="Confirmation before deleting website data for the whole registrable domain and resetting the selected website permissions.">
++    This will delete data and cookies for <ph name="DOMAIN">%1$s<ex>example.com</ex></ph> and all sites under it, and reset permissions for <ph name="ORIGIN">%2$s<ex>www.example.com</ex></ph>.
++  </message>
++  <message name="IDS_ENGINE_SITE_DATA_DELETE_SELECTED" desc="Confirmation for deletion of data and cookies for selected website domains when storage byte counts are unavailable.">
++    This will delete data and cookies stored by the selected sites and all sites under the same domains.
++  </message>
++  <message name="IDS_SITE_DATA_DELETION_FAILED" desc="An error displayed if the engine cannot delete website data.">
++    Couldn't delete site data. Try again.
++  </message>
+   <message name="IDS_WEBSITE_GROUP_RESET_CONFIRMATION" desc="The confirmation text asking if the user is sure about deleting all data and resetting the permissions for a group of sites.">
+     This action will delete all local data, including cookies, and reset all permissions for <ph name="DOMAIN">%1$s<ex>google.com</ex></ph> and all sites under it
+   </message>
+diff --git a/components/browser_ui/widget/android/BUILD.gn b/components/browser_ui/widget/android/BUILD.gn
+index ef7607c6c2a21a941bfc096e758bb555aa3ae618..34cfdde83136aaa45a86604b3860745d99a2cc12 100644
+--- a/components/browser_ui/widget/android/BUILD.gn
++++ b/components/browser_ui/widget/android/BUILD.gn
+@@ -145,7 +145,6 @@ android_library("java") {
+     "java/src/org/chromium/components/browser_ui/widget/selectable_list/SelectableListUtils.java",
+     "java/src/org/chromium/components/browser_ui/widget/selectable_list/SelectionDelegate.java",
+     "java/src/org/chromium/components/browser_ui/widget/text/AccessibleTextView.java",
+-    "java/src/org/chromium/components/browser_ui/widget/text/AlertDialogEditText.java",
+     "java/src/org/chromium/components/browser_ui/widget/text/TemplatePreservingTextView.java",
+     "java/src/org/chromium/components/browser_ui/widget/text/TextViewWithCompoundDrawables.java",
+     "java/src/org/chromium/components/browser_ui/widget/text/VerticallyFixedEditText.java",
+@@ -189,9 +188,19 @@ android_library("java") {
+     "//ui/edge_to_edge:java",
+     "//url:gurl_java",
+   ]
++  public_deps = [ ":alert_dialog_edit_text_java" ]
+   resources_package = "org.chromium.components.browser_ui.widget"
+ }
+ 
++android_library("alert_dialog_edit_text_java") {
++  sources = [ "java/src/org/chromium/components/browser_ui/widget/text/AlertDialogEditText.java" ]
++  deps = [
++    "//build/android:build_java",
++    "//third_party/androidx:androidx_appcompat_appcompat_java",
++    "//url:gurl_java",
++  ]
++}
++
+ android_resources("java_resources") {
+   sources = [
+     "java/res/anim/chip_in.xml",
+diff --git a/components/browser_ui/widget/android/java/src/org/chromium/components/browser_ui/widget/ClipDrawableProgressBar.java b/components/browser_ui/widget/android/java/src/org/chromium/components/browser_ui/widget/ClipDrawableProgressBar.java
+index d231606854131de46be58e31c5c6045f5bcacf19..95656ab8dfbbfdd56f4c6adbf27cef44aa3bbaae 100644
+--- a/components/browser_ui/widget/android/java/src/org/chromium/components/browser_ui/widget/ClipDrawableProgressBar.java
++++ b/components/browser_ui/widget/android/java/src/org/chromium/components/browser_ui/widget/ClipDrawableProgressBar.java
+@@ -75,6 +75,7 @@ public class ClipDrawableProgressBar extends ImageView {
+     // android progress bar animations might need cleaning up.
+     private int mCompositedLayersVisibility;
+     private int mDesiredAndroidVisibility;
++    private boolean mUseAndroidViewOnly;
+ 
+     /**
+      * The width of the moving background drawable in pixels. This is used when {@link
+@@ -439,8 +440,14 @@ public class ClipDrawableProgressBar extends ImageView {
+         return super.onSetAlpha(alpha);
+     }
+ 
++    protected void useAndroidViewOnly() {
++        mUseAndroidViewOnly = true;
++        updateInternalVisibility();
++    }
++
+     public boolean shouldAnimateCompositedLayer() {
+-        return ChromeFeatureList.sAndroidAnimatedProgressBarInBrowser.isEnabled();
++        return !mUseAndroidViewOnly
++                && ChromeFeatureList.sAndroidAnimatedProgressBarInBrowser.isEnabled();
+     }
+ 
+     public int getCompositedVisibilityForTesting() {

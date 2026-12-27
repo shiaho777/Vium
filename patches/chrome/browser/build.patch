@@ -1,0 +1,243 @@
+diff --git a/chrome/browser/BUILD.gn b/chrome/browser/BUILD.gn
+index 5528a3f9dd57df82b1fc720ed97e2ba65a5f1074..d26ca528b893a9709cf42e35d4e931cc3e286f7f 100644
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -200,6 +200,17 @@ source_set("after_startup_task_utils") {
+   public_deps = [ "//base" ]
+ }
+ 
++source_set("after_startup_task_queue") {
++  sources = [
++    "util/after_startup_task_queue.cc",
++    "util/after_startup_task_queue.h",
++  ]
++  deps = [
++    ":after_startup_task_utils",
++    "//base",
++  ]
++}
++
+ source_set("bad_message") {
+   public = [ "bad_message.h" ]
+   sources = [ "bad_message.cc" ]
+@@ -1048,6 +1059,7 @@ source_set("core") {
+ 
+   deps = [
+     ":active_use_util",
++    ":after_startup_task_queue",
+     ":after_startup_task_utils",
+     ":bad_message",
+     ":browser_about_handler",
+@@ -1518,6 +1530,7 @@ source_set("core") {
+       "//chrome/browser/ui/webui/chrome_finds_internals:mojo_bindings",
+       "//chrome/browser/ui/webui/feed_internals",
+       "//chrome/browser/ui/webui/notifications_internals",
++      "//chrome/browser/util:after_startup_jni_headers",
+       "//chrome/browser/util:jni_headers",
+       "//chrome/browser/webapps:android",
+       "//components/android_autofill/browser:features",
+diff --git a/chrome/browser/after_startup_task_utils.cc b/chrome/browser/after_startup_task_utils.cc
+index 1d8c9582aa43e95b8f20547bcb4b7c72c07f996a..56a1daf62cb28811cd4b932bf20ecedd2c6b6aab 100644
+--- a/chrome/browser/after_startup_task_utils.cc
++++ b/chrome/browser/after_startup_task_utils.cc
+@@ -9,32 +9,29 @@
+ #include "base/check.h"
+ #include "base/check_op.h"
+ #include "base/command_line.h"
+-#include "base/containers/circular_deque.h"
+ #include "base/containers/flat_set.h"
+ #include "base/feature_list.h"
+ #include "base/functional/bind.h"
+ #include "base/functional/callback.h"
+ #include "base/memory/ptr_util.h"
+ #include "base/memory/raw_ptr.h"
+-#include "base/metrics/histogram_functions.h"
+-#include "base/metrics/histogram_macros.h"
+-#include "base/no_destructor.h"
+-#include "base/process/process.h"
+-#include "base/synchronization/atomic_flag.h"
+ #include "base/task/sequenced_task_runner.h"
+ #include "base/time/time.h"
+ #include "base/timer/timer.h"
+-#include "base/trace_event/trace_event.h"
+ #include "build/build_config.h"
+-#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
++#include "chrome/browser/util/after_startup_task_queue.h"
+ #include "chrome/common/chrome_features.h"
++#include "content/public/browser/browser_task_traits.h"
++#include "content/public/browser/browser_thread.h"
++
++#if !BUILDFLAG(IS_ANDROID)
++#include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+ #include "chrome/common/chrome_switches.h"
+ #include "components/performance_manager/public/graph/graph.h"
+ #include "components/performance_manager/public/graph/page_node.h"
+ #include "components/performance_manager/public/performance_manager.h"
+-#include "content/public/browser/browser_task_traits.h"
+-#include "content/public/browser/browser_thread.h"
+ #include "url/gurl.h"
++#endif
+ 
+ #if BUILDFLAG(IS_CHROMEOS)
+ #include "ash/constants/ash_switches.h"
+@@ -45,105 +42,17 @@ using content::BrowserThread;
+ 
+ namespace {
+ 
+-struct AfterStartupTask {
+-  AfterStartupTask(const base::Location& from_here,
+-                   const scoped_refptr<base::SequencedTaskRunner>& task_runner,
+-                   base::OnceClosure task)
+-      : from_here(from_here), task_runner(task_runner), task(std::move(task)) {}
+-  ~AfterStartupTask() = default;
+-
+-  const base::Location from_here;
+-  const scoped_refptr<base::SequencedTaskRunner> task_runner;
+-  base::OnceClosure task;
+-};
+-
+-// The flag may be read on any thread, but must only be set on the UI thread.
+-base::AtomicFlag& GetStartupCompleteFlag() {
+-  static base::NoDestructor<base::AtomicFlag> startup_complete_flag;
+-  return *startup_complete_flag;
+-}
+-
+-// The queue may only be accessed on the UI thread.
+-base::circular_deque<AfterStartupTask*>& GetAfterStartupTasks() {
+-  static base::NoDestructor<base::circular_deque<AfterStartupTask*>>
+-      after_startup_tasks;
+-  return *after_startup_tasks;
+-}
+-
+-bool IsBrowserStartupComplete() {
+-  return GetStartupCompleteFlag().IsSet();
+-}
+-
+-void RunTask(std::unique_ptr<AfterStartupTask> queued_task) {
+-  // We're careful to delete the caller's |task| on the target runner's thread.
+-  CHECK(queued_task->task_runner->RunsTasksInCurrentSequence(),
+-        base::NotFatalUntil::M162);
+-  std::move(queued_task->task).Run();
+-}
+-
+-void ScheduleTask(std::unique_ptr<AfterStartupTask> queued_task) {
+-  scoped_refptr<base::SequencedTaskRunner> target_runner =
+-      queued_task->task_runner;
+-  base::Location from_here = queued_task->from_here;
+-  target_runner->PostTask(from_here,
+-                          base::BindOnce(&RunTask, std::move(queued_task)));
+-}
+-
+-void QueueTask(std::unique_ptr<AfterStartupTask> queued_task) {
+-  CHECK(queued_task, base::NotFatalUntil::M162);
+-
+-  // Use CHECK instead of DCHECK to crash earlier. See http://crbug.com/40515428
+-  // for details.
+-  CHECK(queued_task->task);
+-
+-  if (!BrowserThread::CurrentlyOn(BrowserThread::UI)) {
+-    // Posted with USER_VISIBLE priority to avoid this becoming an after startup
+-    // task itself.
+-    content::GetUIThreadTaskRunner({base::TaskPriority::USER_VISIBLE})
+-        ->PostTask(FROM_HERE,
+-                   base::BindOnce(QueueTask, std::move(queued_task)));
+-    return;
+-  }
+-
+-  // The flag may have been set while the task to invoke this method
+-  // on the UI thread was inflight.
+-  if (IsBrowserStartupComplete()) {
+-    ScheduleTask(std::move(queued_task));
+-    return;
+-  }
+-  GetAfterStartupTasks().push_back(queued_task.release());
+-}
+-
+ void SetBrowserStartupIsComplete(StartupIsCompleteReason reason) {
+   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
+-
+-  if (IsBrowserStartupComplete())
++  if (chrome_startup::IsComplete()) {
+     return;
++  }
+ 
+   size_t browser_count = 0;
+ #if !BUILDFLAG(IS_ANDROID)
+   browser_count = GlobalBrowserCollection::GetInstance()->GetSize();
+-#endif  // !BUILDFLAG(IS_ANDROID)
+-  TRACE_EVENT_INSTANT1("startup", "Startup.StartupComplete",
+-                       TRACE_EVENT_SCOPE_GLOBAL, "BrowserCount", browser_count);
+-  GetStartupCompleteFlag().Set();
+-  base::UmaHistogramEnumeration("Startup.BrowserStartupCompleteReason", reason);
+-#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) || \
+-    BUILDFLAG(IS_CHROMEOS)
+-  // Process::Current().CreationTime() is not available on all platforms.
+-  const base::Time process_creation_time =
+-      base::Process::Current().CreationTime();
+-  if (!process_creation_time.is_null()) {
+-    UMA_HISTOGRAM_LONG_TIMES("Startup.AfterStartupTaskDelayedUntilTime",
+-                             base::Time::Now() - process_creation_time);
+-  }
+-#endif  // BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) ||
+-        // BUILDFLAG(IS_CHROMEOS)
+-  for (AfterStartupTask* queued_task : GetAfterStartupTasks()) {
+-    ScheduleTask(base::WrapUnique(queued_task));
+-  }
+-  GetAfterStartupTasks().clear();
+-  GetAfterStartupTasks().shrink_to_fit();
++#endif
++  chrome_startup::MarkComplete(reason, browser_count);
+ }
+ 
+ bool g_is_monitoring_started = false;
+@@ -471,9 +380,15 @@ void AfterStartupTaskUtils::PostTask(
+     return;
+   }
+ 
+-  std::unique_ptr<AfterStartupTask> queued_task(
+-      new AfterStartupTask(from_here, destination_runner, std::move(task)));
+-  QueueTask(std::move(queued_task));
++  CHECK(task);
++  if (!BrowserThread::CurrentlyOn(BrowserThread::UI)) {
++    content::GetUIThreadTaskRunner({base::TaskPriority::USER_VISIBLE})
++        ->PostTask(FROM_HERE,
++                   base::BindOnce(chrome_startup::PostTask, from_here,
++                                  destination_runner, std::move(task)));
++    return;
++  }
++  chrome_startup::PostTask(from_here, destination_runner, std::move(task));
+ }
+ 
+ void AfterStartupTaskUtils::SetBrowserStartupIsCompleteForTesting(
+@@ -487,15 +402,14 @@ void AfterStartupTaskUtils::SetBrowserStartupIsComplete(
+ }
+ 
+ bool AfterStartupTaskUtils::IsBrowserStartupComplete() {
+-  return ::IsBrowserStartupComplete();
++  return chrome_startup::IsComplete();
+ }
+ 
+ void AfterStartupTaskUtils::UnsafeResetForTesting() {
+   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
+-  CHECK(GetAfterStartupTasks().empty(), base::NotFatalUntil::M162);
+-  if (!IsBrowserStartupComplete())
++  if (!chrome_startup::ResetForTesting()) {
+     return;
+-  GetStartupCompleteFlag().UnsafeResetForTesting();  // IN-TEST
++  }
+ #if !BUILDFLAG(IS_ANDROID)
+   g_ref_count = 1;
+ #endif
+diff --git a/chrome/browser/after_startup_task_utils_android.cc b/chrome/browser/after_startup_task_utils_android.cc
+index 977bef696b752e31b86135c957bb078c84015137..6f2a2e815809ee841dad618105aaa4f1f8c036d2 100644
+--- a/chrome/browser/after_startup_task_utils_android.cc
++++ b/chrome/browser/after_startup_task_utils_android.cc
+@@ -5,7 +5,7 @@
+ #include "chrome/browser/after_startup_task_utils.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/browser/util/jni_headers/AfterStartupTaskUtils_jni.h"
++#include "chrome/browser/util/after_startup_jni_headers/AfterStartupTaskUtils_jni.h"
+ 
+ using jni_zero::JavaRef;
+ 

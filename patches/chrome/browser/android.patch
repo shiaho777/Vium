@@ -1,0 +1,2711 @@
+diff --git a/chrome/browser/android/BUILD.gn b/chrome/browser/android/BUILD.gn
+index 530834d91d20b197a28428d5ee526c3df3f3e2c1..6d27b19728cca8dc0ba66b8c48a27efd5f4a856a 100644
+--- a/chrome/browser/android/BUILD.gn
++++ b/chrome/browser/android/BUILD.gn
+@@ -2,8 +2,10 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//build/config/android/vium.gni")
+ import("//build/config/buildflags_paint_preview.gni")
+ import("//chrome/android/features/dev_ui/dev_ui_module.gni")
++import("//chrome/browser/engine/android/config.gni")
+ import("//chrome/common/features.gni")
+ import("//device/vr/buildflags/buildflags.gni")
+ import("//extensions/buildflags/buildflags.gni")
+@@ -11,6 +13,17 @@ import("//printing/buildflags/buildflags.gni")
+ import("//third_party/protobuf/proto_library.gni")
+ import("//ui/webui/webui_features.gni")
+ 
++source_set("suggestions_omt_input") {
++  public = [ "omnibox/suggestions_omt_input_anchor.h" ]
++  sources = [ "omnibox/suggestions_omt_input_anchor.cc" ]
++  deps = [
++    "//base",
++    "//chrome/browser/ui/android/omnibox:suggestions_omt_input_anchor_jni",
++    "//third_party/jni_zero",
++  ]
++  libs = [ "android" ]
++}
++
+ source_set("tabs_public") {
+   public = [
+     "tab_android.h",
+@@ -321,7 +334,7 @@ source_set("resource_mapper") {
+   ]
+   deps = [
+     "//base",
+-    "//chrome/android:chrome_jni_headers",
++    "//chrome/android:resource_mapper_jni",
+     "//chrome/app/theme:theme_resources",
+     "//chrome/browser/page_info:page_info_buildflags",
+     "//components/password_manager/core/browser:password_manager_buildflags",
+@@ -350,6 +363,29 @@ proto_library("usage_stats_proto") {
+   sources = [ "usage_stats/website_event.proto" ]
+ }
+ 
++if (is_android && vium_webview_apk) {
++  source_set("local_usage_stats") {
++    sources = [
++      "usage_stats/usage_stats_bridge.cc",
++      "usage_stats/usage_stats_bridge.h",
++      "usage_stats/usage_stats_database.cc",
++      "usage_stats/usage_stats_database.h",
++    ]
++    defines = [ "VIUM_LOCAL_USAGE_STATS" ]
++    deps = [
++      ":usage_stats_proto",
++      "//base",
++      "//chrome/android:usage_stats_jni",
++      "//chrome/browser/history/android:local_history",
++      "//chrome/browser/profiles/android:local_profile_database",
++      "//chrome/common:usage_stats_pref_names",
++      "//components/history/core/browser",
++      "//components/leveldb_proto",
++      "//components/pref_registry",
++    ]
++  }
++}
++
+ if (is_android) {
+   source_set("shortcut_helper") {
+     sources = [ "shortcut_helper.cc" ]
+@@ -415,6 +451,136 @@ if (is_android) {
+     ]
+   }
+ 
++  source_set("launch_intent") {
++    sources = [ "intent_handler.cc" ]
++    deps = [
++      "//base",
++      "//chrome/android:launch_intent_jni_headers",
++      "//chrome/browser/ui/startup:launch_url_validation",
++      "//services/network/public/cpp",
++      "//url",
++    ]
++  }
++
++  source_set("startup_window_policy") {
++    public = [ "tabbed_startup_window_policy_delegate_bridge.h" ]
++    sources = [ "tabbed_startup_window_policy_delegate_bridge.cc" ]
++    deps = [
++      "//base",
++      "//chrome/android:startup_window_policy_jni",
++      "//chrome/browser/prefs:session_startup_pref",
++      "//chrome/browser/ui/startup:launch_url_validation",
++      "//components/prefs",
++      "//url",
++    ]
++  }
++
++  source_set("messages_resource_mapper") {
++    sources = [ "messages_resource_mapper_initializer.cc" ]
++    deps = [
++      ":resource_mapper",
++      "//base",
++      "//chrome/browser/android/messages:jni_headers",
++      "//components/messages/android",
++    ]
++  }
++
++  source_set("recent_tabs_page_prefs") {
++    public = [ "ntp/recent_tabs_page_prefs.h" ]
++    sources = [ "ntp/recent_tabs_page_prefs.cc" ]
++    deps = [
++      "//base",
++      "//chrome/android:recent_tabs_page_prefs_jni",
++      "//chrome/common:recent_tabs_pref_names",
++      "//components/pref_registry",
++      "//components/prefs",
++    ]
++  }
++
++  source_set("favicon_helper") {
++    sources = [
++      "favicon_helper.cc",
++      "favicon_helper.h",
++    ]
++    deps = [
++      "//base",
++      "//chrome/browser/ui/android/favicon:jni_headers",
++      "//components/favicon/core",
++      "//components/favicon_base",
++      "//skia",
++      "//ui/gfx",
++      "//ui/gfx/codec",
++      "//url",
++    ]
++    if (vium_webview_apk) {
++      assert_no_deps = vium_embedded_native_targets
++      sources += [ "favicon_helper_local_profile.cc" ]
++      deps += [
++        "//chrome/browser/history/android:local_history",
++        "//chrome/browser/ui/android/favicon:profile_jni_headers",
++      ]
++    } else {
++      sources += [ "favicon_helper_chromium_profile.cc" ]
++      deps += [
++        "//chrome/browser/favicon",
++        "//chrome/browser/profiles:profile",
++      ]
++    }
++  }
++
++  source_set("most_visited_sites_bridge") {
++    sources = [
++      "ntp/most_visited_sites_bridge.cc",
++      "ntp/most_visited_sites_bridge.h",
++    ]
++    deps = [
++      "//base",
++      "//chrome/android:most_visited_sites_jni_headers",
++      "//components/favicon_base",
++      "//components/history/core/browser",
++      "//components/ntp_tiles:core",
++      "//third_party/jni_zero",
++      "//url",
++    ]
++    if (vium_webview_apk) {
++      assert_no_deps = vium_embedded_native_targets
++      sources += [ "ntp/most_visited_sites_local_profile.cc" ]
++      deps += [
++        "//chrome/browser/history:url_filter",
++        "//chrome/browser/history/android:local_history",
++        "//chrome/browser/profiles/android:local_profile_preferences",
++        "//chrome/browser/search_engines/android:local_profile_search",
++        "//chrome/browser/ui/android/favicon:local_large_icon_service",
++        "//chrome/browser/ui/android/favicon:profile_jni_headers",
++        "//components/favicon/android:bridge_core",
++        "//components/image_fetcher/core",
++        "//services/data_decoder/public/cpp",
++      ]
++    } else {
++      sources += [ "ntp/most_visited_sites_chromium_profile.cc" ]
++      deps += [
++        "//chrome/browser/history",
++        "//chrome/browser/ntp_tiles",
++        "//chrome/browser/profiles:profile",
++      ]
++    }
++  }
++
++  if (vium_webview_apk) {
++    source_set("local_connectivity_checker") {
++      sources = [
++        "feedback/connectivity_check_result.h",
++        "feedback/vium_connectivity_checker.cc",
++      ]
++      deps = [
++        "//base",
++        "//chrome/android:app_utility_jni",
++        "//net",
++        "//url",
++      ]
++    }
++  }
++
+   source_set("android") {
+     sources = [
+       "background_sync_launcher_android.cc",
+@@ -542,9 +708,8 @@ if (is_android) {
+       "devtools_manager_delegate_android.h",
+       "devtools_server.cc",
+       "devtools_server.h",
+-      "favicon_helper.cc",
+-      "favicon_helper.h",
+       "feature_engagement/tracker_factory_android.cc",
++      "feedback/connectivity_check_result.h",
+       "feedback/connectivity_checker.cc",
+       "feedback/screenshot_mode.h",
+       "feedback/screenshot_task.cc",
+@@ -568,9 +733,7 @@ if (is_android) {
+       "httpclient/http_client_bridge.h",
+       "initialize_feature_list_android.cc",
+       "initialize_feature_list_android.h",
+-      "intent_handler.cc",
+       "media/media_capture_devices_dispatcher_android.cc",
+-      "messages_resource_mapper_initializer.cc",
+       "metrics/android_atoms_logger.cc",
+       "metrics/android_atoms_logger.h",
+       "metrics/android_session_durations_service.cc",
+@@ -587,12 +750,8 @@ if (is_android) {
+       "mojo/chrome_interface_registrar_android.cc",
+       "mojo/chrome_interface_registrar_android.h",
+       "navigation_predictor/navigation_predictor_bridge.cc",
+-      "ntp/most_visited_sites_bridge.cc",
+-      "ntp/most_visited_sites_bridge.h",
+       "ntp/new_tab_page_url_handler.cc",
+       "ntp/new_tab_page_url_handler.h",
+-      "ntp/recent_tabs_page_prefs.cc",
+-      "ntp/recent_tabs_page_prefs.h",
+       "omnibox/autocomplete_controller_android.cc",
+       "omnibox/autocomplete_controller_android.h",
+       "omnibox/chrome_omnibox_navigation_observer_android.cc",
+@@ -604,8 +763,6 @@ if (is_android) {
+       "omnibox/omnibox_prerender.h",
+       "omnibox/search_engine_service_android.cc",
+       "omnibox/search_engine_service_android.h",
+-      "omnibox/suggestions_omt_input_anchor.cc",
+-      "omnibox/suggestions_omt_input_anchor.h",
+       "omnibox/tab_context_capture_request.cc",
+       "omnibox/tab_context_capture_request.h",
+       "overlay_panel/overlay_panel_content.cc",
+@@ -613,7 +770,6 @@ if (is_android) {
+       "partner_browser_customizations.cc",
+       "partner_browser_customizations.h",
+       "policy/policy_auditor.cc",
+-      "preferences/about_settings_bridge.cc",
+       "preferences/autofill/autofill_payment_methods_delegate.cc",
+       "preferences/autofill/autofill_payment_methods_delegate.h",
+       "preferences/browser_prefs_android.cc",
+@@ -630,8 +786,6 @@ if (is_android) {
+       "profile_key_util.h",
+       "quick_delete/quick_delete_bridge.cc",
+       "quick_delete/quick_delete_bridge.h",
+-      "recently_closed_tabs_bridge.cc",
+-      "recently_closed_tabs_bridge.h",
+       "reparenting_task.cc",
+       "restore_entity_tracker_android.cc",
+       "restore_entity_tracker_android.h",
+@@ -672,8 +826,6 @@ if (is_android) {
+       "tab_web_contents_delegate_android.h",
+       "tab_web_contents_destroyer.cc",
+       "tab_web_contents_destroyer.h",
+-      "tabbed_startup_window_policy_delegate_bridge.cc",
+-      "tabbed_startup_window_policy_delegate_bridge.h",
+       "trusted_cdn.cc",
+       "usage_stats/usage_stats_bridge.cc",
+       "usage_stats/usage_stats_bridge.h",
+@@ -702,8 +854,19 @@ if (is_android) {
+       "webapps/webapp_registry.h",
+     ]
+ 
++    if (!vium_webview_apk) {
++      sources += [
++        "preferences/about_settings_bridge.cc",
++        "recently_closed_tabs_bridge.cc",
++        "recently_closed_tabs_bridge.h",
++      ]
++    }
++
+     public_deps = [
+       ":persisted_tab_data",
++      ":recent_tabs_page_prefs",
++      ":startup_window_policy",
++      ":suggestions_omt_input",
+       "//chrome/browser/accessibility/accessibility_prefs",
+       "//chrome/browser/android/webapk:webapk_sources",
+       "//chrome/browser/glic/browser_ui",
+@@ -712,8 +875,12 @@ if (is_android) {
+ 
+     deps = [
+       ":delta_file_proto",
++      ":favicon_helper",
+       ":language_data_proto",
++      ":launch_intent",
+       ":media_state_observer",
++      ":messages_resource_mapper",
++      ":most_visited_sites_bridge",
+       ":oom_intervention",
+       ":policy_auditor_bridge",
+       ":profile_key_startup_accessor",
+@@ -727,11 +894,11 @@ if (is_android) {
+       ":web_contents_theme_client",
+       ":window_color_provider_delegate",
+       "//cc/slim",
++      "//chrome/android:app_utility_jni",
+       "//chrome/android:jni_headers",
+       "//chrome/app:command_ids",
+       "//chrome/app:generated_resources",
+       "//chrome/browser:global_features",
+-      "//chrome/browser/accessibility/settings",
+       "//chrome/browser/actor",
+       "//chrome/browser/android/content:jni_headers",
+       "//chrome/browser/android/discards",
+@@ -807,6 +974,7 @@ if (is_android) {
+       "//chrome/browser/preloading/android:jni_headers",
+       "//chrome/browser/privacy:jni_headers",
+       "//chrome/browser/privacy:secure_dns_bridge",
++      "//chrome/browser/profiles/android:chromium_jni_headers",
+       "//chrome/browser/quick_delete:jni_headers",
+       "//chrome/browser/readaloud/android:features",
+       "//chrome/browser/readaloud/android:jni_headers",
+@@ -1279,7 +1447,6 @@ source_set("unit_tests") {
+     "oom_intervention/near_oom_reduction_message_delegate_unittest.cc",
+     "oom_intervention/oom_intervention_decider_unittest.cc",
+     "persisted_tab_data/leveldb_persisted_tab_data_storage_android_factory_unittest.cc",
+-    "recently_closed_tabs_bridge_unittest.cc",
+     "rlz/rlz_ping_handler_unittest.cc",
+     "search_permissions/search_permissions_service_unittest.cc",
+     "selection/chrome_selection_dropdown_menu_delegate_unittest.cc",
+@@ -1290,6 +1457,9 @@ source_set("unit_tests") {
+     "webapps/twa_launch_queue_delegate_unittest.cc",
+     "webapps/twa_launch_queue_tab_helper_unittest.cc",
+   ]
++  if (!vium_webview_apk) {
++    sources += [ "recently_closed_tabs_bridge_unittest.cc" ]
++  }
+ 
+   # TODO(crbug.com/40031409): Fix code that adds exit-time destructors and
+   # enable the diagnostic by removing this line.
+diff --git a/chrome/browser/android/browserservices/metrics/BUILD.gn b/chrome/browser/android/browserservices/metrics/BUILD.gn
+index ce0638eed8759e5cce31bec3a7cf74d1aa620e17..c3347a43f57fb2fc5dbee7d4e85a59da15154d51 100644
+--- a/chrome/browser/android/browserservices/metrics/BUILD.gn
++++ b/chrome/browser/android/browserservices/metrics/BUILD.gn
+@@ -3,10 +3,11 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+-android_library("java") {
+-  srcjar_deps = [ ":jni_headers" ]
++vium_android_library("java") {
++  srcjar_deps = []
+   sources = [
+     "java/src/org/chromium/chrome/browser/browserservices/metrics/OriginVerifierMetricsRecorder.java",
+     "java/src/org/chromium/chrome/browser/browserservices/metrics/TrustedWebActivityUmaRecorder.java",
+@@ -24,6 +25,12 @@ android_library("java") {
+     "//third_party/androidx:androidx_annotation_annotation_java",
+     "//third_party/jni_zero:jni_zero_java",
+   ]
++  if (!vium_webview_apk) {
++    chromium_bindings = [
++      "org.chromium.chrome.browser.browserservices.metrics.WebApkUkmRecorder",
++    ]
++    srcjar_deps += [ ":jni_headers" ]
++  }
+ }
+ 
+ generate_jni("jni_headers") {
+diff --git a/chrome/browser/android/browserservices/metrics/java/src/org/chromium/chrome/browser/browserservices/metrics/WebApkUkmRecorder.java b/chrome/browser/android/browserservices/metrics/java/src/org/chromium/chrome/browser/browserservices/metrics/WebApkUkmRecorder.java
+index effdde8a599162e28fa2a9d432cde8fb92d4d398..ffce22eb5bc643ab21513bf001e62543d67e8116 100644
+--- a/chrome/browser/android/browserservices/metrics/java/src/org/chromium/chrome/browser/browserservices/metrics/WebApkUkmRecorder.java
++++ b/chrome/browser/android/browserservices/metrics/java/src/org/chromium/chrome/browser/browserservices/metrics/WebApkUkmRecorder.java
+@@ -8,10 +8,13 @@ import org.jni_zero.JNINamespace;
+ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.components.webapps.WebApkDistributor;
+ 
++import java.util.Objects;
++
+ /**
+  * A class to record User Keyed Metrics relevant to WebAPKs. This will allow us to concentrate on
+  * the use cases for the most used WebAPKs.
+@@ -19,6 +22,16 @@ import org.chromium.components.webapps.WebApkDistributor;
+ @JNINamespace("webapk")
+ @NullMarked
+ public class WebApkUkmRecorder {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     /**
+      * Records the duration, in exponentially-bucketed milliseconds, of a WebAPK session (from
+      * launch/foreground to background).
+@@ -28,7 +41,8 @@ public class WebApkUkmRecorder {
+             @WebApkDistributor int distributor,
+             int versionCode,
+             long duration) {
+-        WebApkUkmRecorderJni.get()
++        if (NativeBindings.INSTANCE == null) return;
++        nativeBindings()
+                 .recordSessionDuration(manifestId, distributor, versionCode, duration);
+     }
+ 
+@@ -40,7 +54,8 @@ public class WebApkUkmRecorder {
+             @WebApkDistributor int distributor,
+             int versionCode,
+             int source) {
+-        WebApkUkmRecorderJni.get().recordVisit(manifestId, distributor, versionCode, source);
++        if (NativeBindings.INSTANCE == null) return;
++        nativeBindings().recordVisit(manifestId, distributor, versionCode, source);
+     }
+ 
+     /**
+@@ -53,7 +68,8 @@ public class WebApkUkmRecorder {
+             int versionCode,
+             int launchCount,
+             long installedDurationMs) {
+-        WebApkUkmRecorderJni.get()
++        if (NativeBindings.INSTANCE == null) return;
++        nativeBindings()
+                 .recordUninstall(
+                         manifestId, distributor, versionCode, launchCount, installedDurationMs);
+     }
+diff --git a/chrome/browser/android/browserservices/verification/BUILD.gn b/chrome/browser/android/browserservices/verification/BUILD.gn
+index 98c9644f1b60f3115a4e9db1639071f2788f3193..465439d5393e4ce1415f2748272d21fd6f48b9e0 100644
+--- a/chrome/browser/android/browserservices/verification/BUILD.gn
++++ b/chrome/browser/android/browserservices/verification/BUILD.gn
+@@ -3,10 +3,11 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+-android_library("java") {
+-  srcjar_deps = [ ":jni_headers" ]
++vium_android_library("java") {
++  srcjar_deps = []
+   sources = [
+     "java/src/org/chromium/chrome/browser/browserservices/verification/ChromeOriginVerifier.java",
+     "java/src/org/chromium/chrome/browser/browserservices/verification/ChromeOriginVerifierFactory.java",
+@@ -29,6 +30,12 @@ android_library("java") {
+     "//third_party/androidx:androidx_browser_browser_java",
+     "//third_party/jni_zero:jni_zero_java",
+   ]
++  if (!vium_webview_apk) {
++    chromium_bindings = [
++      "org.chromium.chrome.browser.browserservices.verification.ChromeOriginVerifier",
++    ]
++    srcjar_deps += [ ":jni_headers" ]
++  }
+ }
+ 
+ generate_jni("jni_headers") {
+diff --git a/chrome/browser/android/browserservices/verification/java/src/org/chromium/chrome/browser/browserservices/verification/ChromeOriginVerifier.java b/chrome/browser/android/browserservices/verification/java/src/org/chromium/chrome/browser/browserservices/verification/ChromeOriginVerifier.java
+index 2bca866aaf7db681bb5cc31db976e4b2f2ae65c1..c9c16e1b60e22ba9fbedfbed750200cb6a838759 100644
+--- a/chrome/browser/android/browserservices/verification/java/src/org/chromium/chrome/browser/browserservices/verification/ChromeOriginVerifier.java
++++ b/chrome/browser/android/browserservices/verification/java/src/org/chromium/chrome/browser/browserservices/verification/ChromeOriginVerifier.java
+@@ -22,6 +22,7 @@ import org.jni_zero.NativeMethods;
+ import org.chromium.base.CommandLine;
+ import org.chromium.base.Log;
+ import org.chromium.base.PackageUtils;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.base.TriState;
+ import org.chromium.base.task.PostTask;
+@@ -42,6 +43,7 @@ import org.chromium.content_public.browser.WebContents;
+ import java.util.Arrays;
+ import java.util.HashSet;
+ import java.util.List;
++import java.util.Objects;
+ 
+ /**
+  * Should be acquired through {@link ChromeOriginVerifierFactory} for ease of mocking in tests.
+@@ -60,6 +62,16 @@ import java.util.List;
+ @JNINamespace("customtabs")
+ @NullMarked
+ public class ChromeOriginVerifier extends OriginVerifier {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     private static final String TAG = "ChromeOriginVerifier";
+ 
+     static String relationToRelationship(@Relation int relation) {
+@@ -107,7 +119,7 @@ public class ChromeOriginVerifier extends OriginVerifier {
+     @Override
+     public void start(OriginVerificationListener listener, Origin origin) {
+         ThreadUtils.assertOnUiThread();
+-        if (!isNativeOriginVerifierInitialized()) {
++        if (NativeBindings.INSTANCE != null && !isNativeOriginVerifierInitialized()) {
+             initNativeOriginVerifier(ProfileManager.getLastUsedRegularProfile());
+         }
+         if (mListeners.containsKey(origin)) {
+@@ -270,7 +282,7 @@ public class ChromeOriginVerifier extends OriginVerifier {
+ 
+     @Override
+     protected void initNativeOriginVerifier(BrowserContextHandle browserContextHandle) {
+-        setNativeOriginVerifier(ChromeOriginVerifierJni.get().init(this, browserContextHandle));
++        if (NativeBindings.INSTANCE != null) setNativeOriginVerifier(nativeBindings().init(this, browserContextHandle));
+     }
+ 
+     @Override
+diff --git a/chrome/browser/android/content/BUILD.gn b/chrome/browser/android/content/BUILD.gn
+index e56bab027b891d6c55dcb7243206be22eb2a090d..0f66c33bc9361e38ef06494abf79acb91b856331 100644
+--- a/chrome/browser/android/content/BUILD.gn
++++ b/chrome/browser/android/content/BUILD.gn
+@@ -3,27 +3,38 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+-android_library("java") {
+-  srcjar_deps = [ ":jni_headers" ]
++vium_android_library("java") {
++  srcjar_deps = []
+   sources = [
+     "java/src/org/chromium/chrome/browser/content/ContentUtils.java",
+     "java/src/org/chromium/chrome/browser/content/WebContentsFactory.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [ "java/src/org/chromium/chrome/browser/content/ChromiumContentUtilsBindings.java" ]
++  }
+   deps = [
+     "//base:base_java",
++    "//base:service_loader_java",
+     "//build/android:build_java",
+     "//chrome/browser/profiles/android:java",
+     "//content/public/android:content_java",
+     "//net/android:net_java",
+     "//third_party/jni_zero:jni_zero_java",
+   ]
++  if (!vium_webview_apk) {
++    chromium_bindings = [ "org.chromium.chrome.browser.content.WebContentsFactory" ]
++    srcjar_deps += [ ":jni_headers" ]
++  }
+ }
+ 
+ generate_jni("jni_headers") {
+   sources = [
+-    "java/src/org/chromium/chrome/browser/content/ContentUtils.java",
+     "java/src/org/chromium/chrome/browser/content/WebContentsFactory.java",
+   ]
++  if (!vium_webview_apk) {
++    sources += [ "java/src/org/chromium/chrome/browser/content/ContentUtils.java" ]
++  }
+ }
+diff --git a/chrome/browser/android/content/java/src/org/chromium/chrome/browser/content/ContentUtils.java b/chrome/browser/android/content/java/src/org/chromium/chrome/browser/content/ContentUtils.java
+index 8d8beeefa3d3b4ef42a70e2129917c2b9c946722..3f16c944044b9e6ae5b378efe116cf8019154f00 100644
+--- a/chrome/browser/android/content/java/src/org/chromium/chrome/browser/content/ContentUtils.java
++++ b/chrome/browser/android/content/java/src/org/chromium/chrome/browser/content/ContentUtils.java
+@@ -4,10 +4,15 @@
+ 
+ package org.chromium.chrome.browser.content;
+ 
++import android.webkit.WebSettings;
++
+ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ContextUtils;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ import org.chromium.content_public.browser.WebContents;
+ 
+ /** A utility class to expose content functionality. */
+@@ -17,7 +22,9 @@ public class ContentUtils {
+      * @return The user agent string of Chrome.
+      */
+     public static String getBrowserUserAgent() {
+-        return ContentUtilsJni.get().getBrowserUserAgent();
++        var bindings = ChromiumBindingsHolder.INSTANCE;
++        return bindings != null ? bindings.get().getBrowserUserAgent()
++                : WebSettings.getDefaultUserAgent(ContextUtils.getApplicationContext());
+     }
+ 
+     /**
+@@ -27,7 +34,18 @@ public class ContentUtils {
+      * overridden.
+      */
+     public static void setUserAgentOverride(WebContents webContents, boolean overrideInNewTabs) {
+-        ContentUtilsJni.get().setUserAgentOverride(webContents, overrideInNewTabs);
++        var bindings = ChromiumBindingsHolder.INSTANCE;
++        if (bindings == null) throw new IllegalStateException("Chromium WebContents is unavailable");
++        bindings.get().setUserAgentOverride(webContents, overrideInNewTabs);
++    }
++
++    public interface ChromiumBindings {
++        Natives get();
++    }
++
++    private static final class ChromiumBindingsHolder {
++        private static final @Nullable ChromiumBindings INSTANCE =
++                ServiceLoaderUtil.maybeCreate(ChromiumBindings.class);
+     }
+ 
+     @NativeMethods
+diff --git a/chrome/browser/android/content/java/src/org/chromium/chrome/browser/content/WebContentsFactory.java b/chrome/browser/android/content/java/src/org/chromium/chrome/browser/content/WebContentsFactory.java
+index f6fd8117d5ca828032b968041e7fa25810108d14..055b5ec7abdf694664a2063e853f99bae828c6b7 100644
+--- a/chrome/browser/android/content/java/src/org/chromium/chrome/browser/content/WebContentsFactory.java
++++ b/chrome/browser/android/content/java/src/org/chromium/chrome/browser/content/WebContentsFactory.java
+@@ -8,6 +8,7 @@ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.ResettersForTesting;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.BuildConfig;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+@@ -15,12 +16,24 @@ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.content_public.browser.WebContents;
+ import org.chromium.net.NetId;
+ 
++import java.util.Objects;
++
+ /**
+  * This factory creates WebContents objects and the associated native counterpart. TODO(dtrainor):
+  * Move this to the content/ layer if BrowserContext is ever supported in Java.
+  */
+ @NullMarked
+ public class WebContentsFactory {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     private static @Nullable WebContents sWebContentsForTesting;
+ 
+     private WebContentsFactory() {}
+@@ -64,7 +77,7 @@ public class WebContentsFactory {
+         if (sWebContentsForTesting != null) {
+             return sWebContentsForTesting;
+         }
+-        return WebContentsFactoryJni.get()
++        return nativeBindings()
+                 .createWebContentsWithSeparateStoragePartitionForExperiment(
+                         profile, maybeCreateWebContentsCreationException(profile));
+     }
+@@ -89,7 +102,7 @@ public class WebContentsFactory {
+         if (sWebContentsForTesting != null) {
+             return sWebContentsForTesting;
+         }
+-        return WebContentsFactoryJni.get()
++        return nativeBindings()
+                 .createWebContents(
+                         profile,
+                         initiallyHidden,
+diff --git a/chrome/browser/android/cookies/BUILD.gn b/chrome/browser/android/cookies/BUILD.gn
+index 3f3217dabebd89640407d9ce1a8e1ae5e23d4c05..165098ea0a10dc9d0223eb7d681a91bdbe9a1162 100644
+--- a/chrome/browser/android/cookies/BUILD.gn
++++ b/chrome/browser/android/cookies/BUILD.gn
+@@ -3,11 +3,13 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+ android_library("java") {
+   deps = [
+     "//base:base_java",
++    "//base:service_loader_java",
+     "//chrome/browser/android/crypto:java",
+     "//chrome/browser/profiles/android:java",
+     "//third_party/androidx:androidx_annotation_annotation_java",
+@@ -15,11 +17,14 @@ android_library("java") {
+     "//third_party/jni_zero:jni_zero_java",
+   ]
+ 
+-  srcjar_deps = [ ":jni_headers" ]
+   sources = [
+     "java/src/org/chromium/chrome/browser/cookies/CanonicalCookie.java",
+     "java/src/org/chromium/chrome/browser/cookies/CookiesFetcher.java",
+   ]
++  if (!vium_webview_apk) {
++    srcjar_deps = [ ":jni_headers" ]
++    sources += [ "java/src/org/chromium/chrome/browser/cookies/ChromiumCookiePersistence.java" ]
++  }
+ }
+ 
+ generate_jni("jni_headers") {
+diff --git a/chrome/browser/android/cookies/java/src/org/chromium/chrome/browser/cookies/CookiesFetcher.java b/chrome/browser/android/cookies/java/src/org/chromium/chrome/browser/cookies/CookiesFetcher.java
+index b2f5a35b94047d1db21b4b889ad22cbeab8f7f33..75ded28cec248dade973d9a0362e066acc51b508 100644
+--- a/chrome/browser/android/cookies/java/src/org/chromium/chrome/browser/cookies/CookiesFetcher.java
++++ b/chrome/browser/android/cookies/java/src/org/chromium/chrome/browser/cookies/CookiesFetcher.java
+@@ -13,6 +13,7 @@ import org.jni_zero.NativeMethods;
+ import org.chromium.base.ContextUtils;
+ import org.chromium.base.ImportantFileWriterAndroid;
+ import org.chromium.base.Log;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.base.lifetime.Destroyable;
+ import org.chromium.base.task.AsyncTask;
+@@ -48,6 +49,15 @@ import javax.crypto.CipherOutputStream;
+  */
+ @NullMarked
+ public class CookiesFetcher implements Destroyable {
++    public interface NativeBindings {
++        Natives get();
++    }
++
++    private static class BindingsHolder {
++        static final @Nullable NativeBindings INSTANCE =
++                ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++    }
++
+     /** The default file name for the encrypted cookies storage for the primary OTR profile. */
+     @VisibleForTesting public static final String DEFAULT_COOKIE_FILE_NAME = "COOKIES.DAT";
+ 
+@@ -57,7 +67,8 @@ public class CookiesFetcher implements Destroyable {
+     private final ProfileProvider mProfileProvider;
+     private final CipherFactory mCipherFactory;
+     private final ProfileManager.Observer mProfileManagerObserver;
+-    private final String mCookieDirPath;
++    private final @Nullable Natives mNativeBindings;
++    private final @Nullable File mCookieDirectory;
+ 
+     /**
+      * Constructs a CookiesFetcher for a given {@link ProfileProvider}.
+@@ -81,21 +92,21 @@ public class CookiesFetcher implements Destroyable {
+                         }
+                     }
+                 };
+-        ProfileManager.addObserver(mProfileManagerObserver);
+-
+-        mCookieDirPath =
+-                CookiesFetcherJni.get()
+-                        .getCookieFileDirectory(mProfileProvider.getOriginalProfile());
++        var bindings = BindingsHolder.INSTANCE;
++        mNativeBindings = bindings == null ? null : bindings.get();
++        mCookieDirectory = mNativeBindings == null ? null : new File(
++                mNativeBindings.getCookieFileDirectory(mProfileProvider.getOriginalProfile()));
++        if (mNativeBindings != null) ProfileManager.addObserver(mProfileManagerObserver);
+     }
+ 
+     @Override
+     public void destroy() {
+-        ProfileManager.removeObserver(mProfileManagerObserver);
++        if (mNativeBindings != null) ProfileManager.removeObserver(mProfileManagerObserver);
+     }
+ 
+     /** Return the directory for cookie files for the appropriate Profile. */
+-    protected File getCookieDir() {
+-        return new File(mCookieDirPath);
++    protected @Nullable File getCookieDir() {
++        return mCookieDirectory;
+     }
+ 
+     /** Return the cookie file path for the appropriate Profile. */
+@@ -103,6 +114,7 @@ public class CookiesFetcher implements Destroyable {
+     @Nullable String fetchAbsoluteFilePath() {
+         ThreadUtils.assertOnBackgroundThread();
+         File directory = getCookieDir();
++        if (directory == null) return null;
+         if (!directory.exists() && !directory.mkdir()) {
+             Log.e(TAG, "Failed to create cookie directory");
+             return null;
+@@ -136,11 +148,13 @@ public class CookiesFetcher implements Destroyable {
+     /** Asynchronously fetches cookies from the incognito profile and saves them to a file. */
+     public void persistCookies() {
+         ThreadUtils.assertOnUiThread();
++        var backend = mNativeBindings;
++        if (backend == null) return;
+         Profile offTheRecordProfile = mProfileProvider.getOffTheRecordProfile();
+         if (offTheRecordProfile == null) {
+             return;
+         }
+-        CookiesFetcherJni.get().persistCookies(offTheRecordProfile, this);
++        backend.persistCookies(offTheRecordProfile, this);
+     }
+ 
+     /**
+@@ -153,6 +167,11 @@ public class CookiesFetcher implements Destroyable {
+      */
+     public void restoreCookies(Runnable restoreCompletedAction) {
+         ThreadUtils.assertOnUiThread();
++        var backend = mNativeBindings;
++        if (backend == null) {
++            restoreCompletedAction.run();
++            return;
++        }
+         Profile offTheRecordProfile = mProfileProvider.getOffTheRecordProfile();
+         if (offTheRecordProfile == null) {
+             scheduleDeleteCookies();
+@@ -207,8 +226,7 @@ public class CookiesFetcher implements Destroyable {
+                     return;
+                 }
+                 for (CanonicalCookie cookie : cookies) {
+-                    CookiesFetcherJni.get()
+-                            .restoreCookies(
++                    backend.restoreCookies(
+                                     offTheRecordProfile,
+                                     cookie.getName(),
+                                     cookie.getValue(),
+@@ -239,6 +257,7 @@ public class CookiesFetcher implements Destroyable {
+     /** Delete the cookies file. Called when we detect that all incognito tabs have been closed. */
+     protected void scheduleDeleteCookies() {
+         ThreadUtils.assertOnUiThread();
++        if (mNativeBindings == null) return;
+         boolean isLegacyFileApplicable = isLegacyFileApplicable();
+         new BackgroundOnlyAsyncTask<Void>() {
+             @Override
+diff --git a/chrome/browser/android/devtools_server.cc b/chrome/browser/android/devtools_server.cc
+index 0eaf1f6c2090fb3eb7441a6cee11a2649fef9e09..1b8f28fd93d37b34aa7f00bd7dff9b16f20704b6 100644
+--- a/chrome/browser/android/devtools_server.cc
++++ b/chrome/browser/android/devtools_server.cc
+@@ -38,7 +38,7 @@
+ #include "net/socket/unix_domain_server_socket_posix.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/android/chrome_jni_headers/DevToolsServer_jni.h"
++#include "chrome/android/devtools_server_jni/DevToolsServer_jni.h"
+ 
+ using base::android::JavaRef;
+ using content::DevToolsAgentHost;
+diff --git a/chrome/browser/android/extensions/BUILD.gn b/chrome/browser/android/extensions/BUILD.gn
+index e96cc5eb9ede5b21f054c1333cd74702cd083135..8bd3e397c29e59db9bc85898d94d11c83ff23358 100644
+--- a/chrome/browser/android/extensions/BUILD.gn
++++ b/chrome/browser/android/extensions/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//extensions/buildflags/buildflags.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+@@ -41,8 +42,8 @@ generate_jni("jni_headers") {
+   sources = [ "java/src/org/chromium/chrome/browser/extensions/ExtensionsUrlOverrideRegistryManager.java" ]
+ }
+ 
+-android_library("java") {
+-  srcjar_deps = [ ":jni_headers" ]
++vium_android_library("java") {
++  srcjar_deps = []
+   resources_package = "org.chromium.chrome.browser.extensions"
+   sources = [
+     "java/src/org/chromium/chrome/browser/extensions/ExtensionsUrlOverrideRegistryManager.java",
+@@ -58,6 +59,12 @@ android_library("java") {
+     "//third_party/androidx:androidx_annotation_annotation_java",
+     "//third_party/jni_zero:jni_zero_java",
+   ]
++  if (!vium_webview_apk) {
++    chromium_bindings = [
++      "org.chromium.chrome.browser.extensions.ExtensionsUrlOverrideRegistryManager",
++    ]
++    srcjar_deps += [ ":jni_headers" ]
++  }
+ }
+ 
+ source_set("unit_tests") {
+diff --git a/chrome/browser/android/extensions/java/src/org/chromium/chrome/browser/extensions/ExtensionsUrlOverrideRegistryManager.java b/chrome/browser/android/extensions/java/src/org/chromium/chrome/browser/extensions/ExtensionsUrlOverrideRegistryManager.java
+index c1e776eb0772b05968192e4943ad58ec849428a6..fcaea6a5f9df5c6b2454abef310006bf06d54b01 100644
+--- a/chrome/browser/android/extensions/java/src/org/chromium/chrome/browser/extensions/ExtensionsUrlOverrideRegistryManager.java
++++ b/chrome/browser/android/extensions/java/src/org/chromium/chrome/browser/extensions/ExtensionsUrlOverrideRegistryManager.java
+@@ -9,12 +9,16 @@ import org.jni_zero.JNINamespace;
+ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.lifetime.Destroyable;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.profiles.Profile;
+ import org.chromium.chrome.browser.url_constants.ExtensionsUrlOverrideRegistry;
+ import org.chromium.components.embedder_support.util.UrlConstants;
+ 
++import java.util.Objects;
++
+ /**
+  * Listens to changes to the Native-level extensions URL registry and handles updates to Android
+  * classes.
+@@ -22,16 +26,26 @@ import org.chromium.components.embedder_support.util.UrlConstants;
+ @NullMarked
+ @JNINamespace("extensions")
+ public class ExtensionsUrlOverrideRegistryManager implements Destroyable {
++    public interface NativeBindings {
++        @Nullable NativeBindings INSTANCE = ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
++        Natives get();
++    }
++
++    private static Natives nativeBindings() {
++        return Objects.requireNonNull(NativeBindings.INSTANCE).get();
++    }
++
+     private long mNativePtr;
+ 
+     public ExtensionsUrlOverrideRegistryManager(Profile profile) {
+-        mNativePtr = ExtensionsUrlOverrideRegistryManagerJni.get().initialize(this, profile);
++        if (NativeBindings.INSTANCE != null) mNativePtr = nativeBindings().initialize(this, profile);
+     }
+ 
+     @Override
+     public void destroy() {
+         if (mNativePtr != 0) {
+-            ExtensionsUrlOverrideRegistryManagerJni.get().destroy(mNativePtr);
++            nativeBindings().destroy(mNativePtr);
+             mNativePtr = 0;
+         }
+     }
+diff --git a/chrome/browser/android/favicon_helper.cc b/chrome/browser/android/favicon_helper.cc
+index 37e7e8bde99ae5486f1d7b7517598d0d214b7222..241de3fa095e405bb459995b8838662f4da5766c 100644
+--- a/chrome/browser/android/favicon_helper.cc
++++ b/chrome/browser/android/favicon_helper.cc
+@@ -8,29 +8,18 @@
+ #include <stddef.h>
+ 
+ #include <memory>
+-#include <vector>
++#include <utility>
+ 
+ #include "base/android/jni_android.h"
+ #include "base/android/scoped_java_ref.h"
++#include "base/check.h"
+ #include "base/functional/bind.h"
+-#include "base/memory/raw_ptr.h"
+ #include "base/metrics/histogram_functions.h"
+-#include "base/strings/string_util.h"
+-#include "chrome/browser/android/compose_bitmaps_helper.h"
+-#include "chrome/browser/favicon/favicon_service_factory.h"
+-#include "chrome/browser/favicon/history_ui_favicon_request_handler_factory.h"
+-#include "chrome/browser/profiles/profile.h"
+ #include "components/favicon/core/favicon_service.h"
+-#include "components/favicon/core/favicon_util.h"
+ #include "components/favicon/core/history_ui_favicon_request_handler.h"
+-#include "components/favicon_base/favicon_util.h"
+-#include "content/public/browser/web_contents.h"
+ #include "third_party/skia/include/core/SkBitmap.h"
+ #include "ui/gfx/android/java_bitmap.h"
+ #include "ui/gfx/codec/png_codec.h"
+-#include "ui/gfx/color_utils.h"
+-#include "ui/gfx/image/image_skia.h"
+-#include "ui/gfx/image/image_skia_rep.h"
+ #include "url/android/gurl_android.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+@@ -54,36 +43,52 @@ void FaviconHelper::Destroy() {
+ }
+ 
+ bool FaviconHelper::GetLocalFaviconImageForURL(
+-    Profile* profile,
++    const JavaRef<jobject>& java_profile,
+     const GURL& page_url,
+-    int32_t j_desired_size_in_pixel,
++    int32_t desired_size_in_pixel,
+     bool fallback_to_host,
+     const JavaRef<jobject>& j_favicon_image_callback) {
+-  // TODO(crbug.com/575577375): CHECK-exclusion: Convert to a CHECK once we are
+-  // confident it won't be triggered.
+-  DCHECK(profile);
+-  if (!profile) {
+-    return false;
+-  }
++  return GetFaviconImageForURL(java_profile, page_url, desired_size_in_pixel,
++                               fallback_to_host, j_favicon_image_callback,
++                               false);
++}
+ 
+-  favicon::FaviconService* favicon_service =
+-      FaviconServiceFactory::GetForProfile(profile,
+-                                           ServiceAccessType::EXPLICIT_ACCESS);
+-  CHECK(favicon_service, base::NotFatalUntil::M161);
+-  if (!favicon_service) {
++bool FaviconHelper::GetForeignFaviconImageForURL(
++    const JavaRef<jobject>& java_profile,
++    const GURL& page_url,
++    int32_t desired_size_in_pixel,
++    bool fallback_to_host,
++    const JavaRef<jobject>& j_favicon_image_callback) {
++  return GetFaviconImageForURL(java_profile, page_url, desired_size_in_pixel,
++                               fallback_to_host, j_favicon_image_callback,
++                               true);
++}
++
++bool FaviconHelper::GetFaviconImageForURL(
++    const JavaRef<jobject>& java_profile,
++    const GURL& page_url,
++    int desired_size_in_pixel,
++    bool fallback_to_host,
++    const JavaRef<jobject>& j_favicon_image_callback,
++    bool request_foreign) {
++  auto services = GetProfileServices(java_profile, request_foreign);
++  if (!services.history_ui_request_handler && !services.favicon_service) {
+     return false;
+   }
+ 
+-  favicon_base::FaviconRawBitmapCallback callback_runner =
+-      base::BindOnce(&FaviconHelper::OnFaviconBitmapResultAvailable,
+-                     weak_ptr_factory_.GetWeakPtr(),
+-                     ScopedJavaGlobalRef<jobject>(j_favicon_image_callback),
+-                     fallback_to_host, profile->IsOffTheRecord());
+-
+-  GetLocalFaviconImageForURLInternal(
+-      favicon_service, page_url, static_cast<int>(j_desired_size_in_pixel),
+-      fallback_to_host, std::move(callback_runner));
+-
++  auto callback = base::BindOnce(
++      &FaviconHelper::OnFaviconBitmapResultAvailable,
++      weak_ptr_factory_.GetWeakPtr(),
++      ScopedJavaGlobalRef<jobject>(j_favicon_image_callback), fallback_to_host,
++      services.off_the_record);
++  if (services.history_ui_request_handler) {
++    services.history_ui_request_handler->GetRawFaviconForPageURL(
++        page_url, desired_size_in_pixel, fallback_to_host, std::move(callback));
++  } else {
++    GetLocalFaviconImageForURLInternal(
++        services.favicon_service, page_url, desired_size_in_pixel,
++        fallback_to_host, std::move(callback));
++  }
+   return true;
+ }
+ 
+@@ -107,32 +112,6 @@ void FaviconHelper::GetLocalFaviconImageForURLInternal(
+       cancelable_task_tracker_.get());
+ }
+ 
+-bool FaviconHelper::GetForeignFaviconImageForURL(
+-    Profile* profile,
+-    const GURL& page_url,
+-    int32_t j_desired_size_in_pixel,
+-    bool fallback_to_host,
+-    const base::android::JavaRef<jobject>& j_favicon_image_callback) {
+-  if (!profile) {
+-    return false;
+-  }
+-
+-  favicon::HistoryUiFaviconRequestHandler* history_ui_favicon_request_handler =
+-      HistoryUiFaviconRequestHandlerFactory::GetForBrowserContext(profile);
+-  // Can be null in tests.
+-  if (!history_ui_favicon_request_handler) {
+-    return false;
+-  }
+-
+-  history_ui_favicon_request_handler->GetRawFaviconForPageURL(
+-      page_url, static_cast<int>(j_desired_size_in_pixel), fallback_to_host,
+-      base::BindOnce(&FaviconHelper::OnFaviconBitmapResultAvailable,
+-                     weak_ptr_factory_.GetWeakPtr(),
+-                     ScopedJavaGlobalRef<jobject>(j_favicon_image_callback),
+-                     fallback_to_host, profile->IsOffTheRecord()));
+-  return true;
+-}
+-
+ FaviconHelper::~FaviconHelper() = default;
+ 
+ void FaviconHelper::OnFaviconBitmapResultAvailable(
+diff --git a/chrome/browser/android/favicon_helper.h b/chrome/browser/android/favicon_helper.h
+index 187d4566f1b3819b10b7c946a78f4d5ebca19db6..b47cf5a596ebcbcbd2840a2b9b9c0b9c49feb4ee 100644
+--- a/chrome/browser/android/favicon_helper.h
++++ b/chrome/browser/android/favicon_helper.h
+@@ -10,13 +10,16 @@
+ #include <memory>
+ 
+ #include "base/android/scoped_java_ref.h"
++#include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "base/task/cancelable_task_tracker.h"
+ #include "components/favicon/core/favicon_service.h"
+ #include "components/favicon_base/favicon_types.h"
+ #include "url/gurl.h"
+ 
+-class Profile;
++namespace favicon {
++class HistoryUiFaviconRequestHandler;
++}
+ 
+ class FaviconHelper {
+  public:
+@@ -27,13 +30,13 @@ class FaviconHelper {
+   FaviconHelper& operator=(const FaviconHelper&) = delete;
+ 
+   bool GetLocalFaviconImageForURL(
+-      Profile* profile,
++      const base::android::JavaRef<jobject>& java_profile,
+       const GURL& page_url,
+       int32_t j_desired_size_in_pixel,
+       bool fallback_to_host,
+       const base::android::JavaRef<jobject>& j_favicon_image_callback);
+   bool GetForeignFaviconImageForURL(
+-      Profile* profile,
++      const base::android::JavaRef<jobject>& java_profile,
+       const GURL& page_url,
+       int32_t j_desired_size_in_pixel,
+       bool fallback_to_host,
+@@ -48,6 +51,24 @@ class FaviconHelper {
+   void OnJobFinished(int job_id);
+ 
+  private:
++  struct ProfileServices {
++    raw_ptr<favicon::FaviconService> favicon_service = nullptr;
++    raw_ptr<favicon::HistoryUiFaviconRequestHandler> history_ui_request_handler;
++    bool off_the_record = false;
++  };
++
++  static ProfileServices GetProfileServices(
++      const base::android::JavaRef<jobject>& java_profile,
++      bool request_foreign);
++
++  bool GetFaviconImageForURL(
++      const base::android::JavaRef<jobject>& java_profile,
++      const GURL& page_url,
++      int desired_size_in_pixel,
++      bool fallback_to_host,
++      const base::android::JavaRef<jobject>& j_favicon_image_callback,
++      bool request_foreign);
++
+   virtual ~FaviconHelper();
+ 
+   // This function is expected to be bound to a WeakPtr<FaviconHelper>, so that
+diff --git a/chrome/browser/android/feature_engagement/tracker_factory_android.cc b/chrome/browser/android/feature_engagement/tracker_factory_android.cc
+index cf9f4468d73ccfc4a7fef4f8499a74e61aca4934..a354d4ed5c66645e30a7085db4aaa7f131219fdf 100644
+--- a/chrome/browser/android/feature_engagement/tracker_factory_android.cc
++++ b/chrome/browser/android/feature_engagement/tracker_factory_android.cc
+@@ -9,7 +9,7 @@
+ #include "components/feature_engagement/public/tracker.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/browser/feature_engagement/jni_headers/TrackerFactory_jni.h"
++#include "chrome/browser/feature_engagement/jni_headers/TrackerFactoryBackend_jni.h"
+ 
+ namespace {
+ 
+@@ -23,14 +23,14 @@ std::unique_ptr<KeyedService> CreateWrapperTrackerFactory(
+ }  // namespace
+ 
+ static base::android::ScopedJavaLocalRef<jobject>
+-JNI_TrackerFactory_GetTrackerForProfile(JNIEnv* env, Profile* profile) {
++JNI_TrackerFactoryBackend_GetTrackerForProfile(JNIEnv* env, Profile* profile) {
+   CHECK(profile, base::NotFatalUntil::M161);
+   return feature_engagement::Tracker::GetJavaObject(
+       feature_engagement::TrackerFactory::GetInstance()->GetForBrowserContext(
+           profile));
+ }
+ 
+-static void JNI_TrackerFactory_SetTestingFactory(
++static void JNI_TrackerFactoryBackend_SetTestingFactory(
+     JNIEnv* env,
+     Profile* profile,
+     const base::android::JavaRef<jobject>& jtracker) {
+@@ -42,4 +42,4 @@ static void JNI_TrackerFactory_SetTestingFactory(
+                    base::android::ScopedJavaGlobalRef<jobject>(jtracker)));
+ }
+ 
+-DEFINE_JNI(TrackerFactory)
++DEFINE_JNI(TrackerFactoryBackend)
+diff --git a/chrome/browser/android/feedback/connectivity_checker.cc b/chrome/browser/android/feedback/connectivity_checker.cc
+index aa7271671f74457db833bef12a69f46ae8a3b2e1..e495a90a166207f8a8de56672556357e27b1639f 100644
+--- a/chrome/browser/android/feedback/connectivity_checker.cc
++++ b/chrome/browser/android/feedback/connectivity_checker.cc
+@@ -13,6 +13,7 @@
+ #include "base/task/single_thread_task_runner.h"
+ #include "base/time/time.h"
+ #include "base/timer/timer.h"
++#include "chrome/browser/android/feedback/connectivity_check_result.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "content/public/browser/storage_partition.h"
+ #include "net/base/load_flags.h"
+@@ -24,7 +25,7 @@
+ #include "url/gurl.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/android/chrome_jni_headers/ConnectivityChecker_jni.h"
++#include "chrome/android/app_utility_jni/ConnectivityChecker_jni.h"
+ 
+ using base::android::JavaRef;
+ 
+@@ -32,17 +33,6 @@ namespace chrome {
+ namespace android {
+ 
+ namespace {
+-// GENERATED_JAVA_ENUM_PACKAGE: org.chromium.chrome.browser.feedback
+-// GENERATED_JAVA_PREFIX_TO_STRIP: CONNECTIVITY_CHECK_RESULT_
+-enum ConnectivityCheckResult {
+-  CONNECTIVITY_CHECK_RESULT_UNKNOWN = 0,
+-  CONNECTIVITY_CHECK_RESULT_CONNECTED = 1,
+-  CONNECTIVITY_CHECK_RESULT_NOT_CONNECTED = 2,
+-  CONNECTIVITY_CHECK_RESULT_TIMEOUT = 3,
+-  CONNECTIVITY_CHECK_RESULT_ERROR = 4,
+-  CONNECTIVITY_CHECK_RESULT_END = 5
+-};
+-
+ void ExecuteCallback(const base::android::JavaRef<jobject>& callback,
+                      ConnectivityCheckResult result) {
+   CHECK(result >= CONNECTIVITY_CHECK_RESULT_UNKNOWN);
+@@ -171,11 +161,12 @@ void ConnectivityChecker::OnTimeout() {
+ 
+ static void JNI_ConnectivityChecker_CheckConnectivity(
+     JNIEnv* env,
+-    Profile* profile,
++    const JavaRef<jobject>& j_profile,
+     const std::string& j_url,
+     int64_t j_timeout_ms,
+     const JavaRef<jobject>& j_callback,
+     int32_t j_network_annotation_hash_code) {
++  Profile* profile = Profile::FromJavaObject(j_profile);
+   if (!profile) {
+     JNI_ConnectivityChecker_PostCallback(env, j_callback,
+                                          CONNECTIVITY_CHECK_RESULT_ERROR);
+diff --git a/chrome/browser/android/historical_tab_saver.cc b/chrome/browser/android/historical_tab_saver.cc
+index b11be33de1f4745e42084e1cc6ab3a5fe0381d91..f3f67f47b7807fd3282d5c589d24a94b905de16f 100644
+--- a/chrome/browser/android/historical_tab_saver.cc
++++ b/chrome/browser/android/historical_tab_saver.cc
+@@ -38,7 +38,7 @@
+ #include "content/public/browser/web_contents.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/android/chrome_jni_headers/HistoricalTabSaverImpl_jni.h"
++#include "chrome/android/chrome_jni_headers/HistoricalTabSaverBackend_jni.h"
+ 
+ using base::android::JavaRef;
+ using base::android::ScopedJavaLocalRef;
+@@ -302,7 +302,7 @@ std::unique_ptr<ScopedWebContents> ScopedWebContents::CreateForTab(
+ 
+ // Static JNI methods.
+ 
+-static int32_t JNI_HistoricalTabSaverImpl_CreateHistoricalTab(
++static int32_t JNI_HistoricalTabSaverBackend_CreateHistoricalTab(
+     TabAndroid* tab_android,
+     int32_t index,
+     const JavaRef<jobject>& state,
+@@ -319,7 +319,7 @@ static int32_t JNI_HistoricalTabSaverImpl_CreateHistoricalTab(
+   return session_id;
+ }
+ 
+-static int32_t JNI_HistoricalTabSaverImpl_CreateHistoricalGroup(
++static int32_t JNI_HistoricalTabSaverBackend_CreateHistoricalGroup(
+     TabModel* model,
+     const base::Token& tab_group_id_token,
+     const std::u16string& serialized_saved_tab_group_id,
+@@ -349,7 +349,7 @@ static int32_t JNI_HistoricalTabSaverImpl_CreateHistoricalGroup(
+   return session_id;
+ }
+ 
+-static int32_t JNI_HistoricalTabSaverImpl_CreateHistoricalBulkClosure(
++static int32_t JNI_HistoricalTabSaverBackend_CreateHistoricalBulkClosure(
+     TabModel* model,
+     const std::vector<std::optional<base::Token>>& tab_group_token_ids,
+     const std::vector<std::u16string>& serialized_saved_tab_group_ids,
+@@ -388,4 +388,4 @@ static int32_t JNI_HistoricalTabSaverImpl_CreateHistoricalBulkClosure(
+ 
+ }  // namespace historical_tab_saver
+ 
+-DEFINE_JNI(HistoricalTabSaverImpl)
++DEFINE_JNI(HistoricalTabSaverBackend)
+diff --git a/chrome/browser/android/history/history_deletion_bridge.cc b/chrome/browser/android/history/history_deletion_bridge.cc
+index 181476d7b9d7589c2f01984dc2a4222f6306360e..ad02b36f2288920a66602e6d28ee296dfb40dd5c 100644
+--- a/chrome/browser/android/history/history_deletion_bridge.cc
++++ b/chrome/browser/android/history/history_deletion_bridge.cc
+@@ -14,14 +14,15 @@
+ #include "content/public/browser/browser_thread.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
++#include "chrome/browser/history/jni_headers/HistoryDeletionBackend_jni.h"
+ #include "chrome/browser/history/jni_headers/HistoryDeletionBridge_jni.h"
+ 
+ using base::android::JavaRef;
+ using base::android::ScopedJavaGlobalRef;
+ 
+-static int64_t JNI_HistoryDeletionBridge_Init(JNIEnv* env,
+-                                              const JavaRef<jobject>& jobj,
+-                                              Profile* profile) {
++static int64_t JNI_HistoryDeletionBackend_Init(JNIEnv* env,
++                                               const JavaRef<jobject>& jobj,
++                                               Profile* profile) {
+   return reinterpret_cast<intptr_t>(new HistoryDeletionBridge(jobj, profile));
+ }
+ 
+@@ -71,3 +72,4 @@ void HistoryDeletionBridge::HistoryServiceBeingDeleted(
+ }
+ 
+ DEFINE_JNI(HistoryDeletionBridge)
++DEFINE_JNI(HistoryDeletionBackend)
+diff --git a/chrome/browser/android/httpclient/BUILD.gn b/chrome/browser/android/httpclient/BUILD.gn
+index 8e1a47ceeb5c249bd5e82e4e62d9da2486da7839..587865c76dba5e0c61a5e630b78fefd61ad343c3 100644
+--- a/chrome/browser/android/httpclient/BUILD.gn
++++ b/chrome/browser/android/httpclient/BUILD.gn
+@@ -27,6 +27,19 @@ generate_jni("jni_headers") {
+   sources = [ "java/src/org/chromium/chrome/browser/android/httpclient/SimpleHttpClient.java" ]
+ }
+ 
++source_set("public_asset_fetcher") {
++  sources = [
++    "public_asset_fetcher.cc",
++    "public_asset_fetcher.h",
++  ]
++  deps = [
++    "//base",
++    "//net",
++    "//net/traffic_annotation",
++    "//url",
++  ]
++}
++
+ source_set("android") {
+   # Not listed here are http_client_bridge.h|cc because they need to use
+   # profile_android.h which is not modularised yet. As such they live in
+diff --git a/chrome/browser/android/intent_handler.cc b/chrome/browser/android/intent_handler.cc
+index ba9ee55eb22c7a4a4f1e752ed6ddd211822a9e69..f9f63533f8dbe2e9875d3453479bca6e252134e6 100644
+--- a/chrome/browser/android/intent_handler.cc
++++ b/chrome/browser/android/intent_handler.cc
+@@ -3,14 +3,13 @@
+ // found in the LICENSE file.
+ 
+ #include "base/android/jni_string.h"
+-#include "base/strings/string_util.h"
+ #include "chrome/browser/ui/startup/url_util.h"
+ #include "services/network/public/cpp/cors/cors.h"
+ #include "url/android/gurl_android.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/android/chrome_jni_headers/ExternalIntentUrlChecker_jni.h"
+-#include "chrome/android/chrome_jni_headers/IntentHandler_jni.h"
++#include "chrome/android/launch_intent_jni_headers/ExternalIntentUrlChecker_jni.h"
++#include "chrome/android/launch_intent_jni_headers/IntentHandler_jni.h"
+ 
+ using base::android::JavaRef;
+ 
+diff --git a/chrome/browser/android/locale/BUILD.gn b/chrome/browser/android/locale/BUILD.gn
+index 8bf0f1829ff006f38b9c9802c7507d43cdbc44fb..47ccd5acd53e51e1a4d5045c608b5a9f04ed4ec5 100644
+--- a/chrome/browser/android/locale/BUILD.gn
++++ b/chrome/browser/android/locale/BUILD.gn
+@@ -2,23 +2,34 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//build/buildflag_header.gni")
++import("//build/config/android/vium.gni")
++
+ assert(is_android)
+ 
++buildflag_header("locale_backend") {
++  header = "locale_backend.h"
++  flags = [ "VIUM_LOCAL_LOCALE_LOADER=$vium_webview_apk" ]
++}
++
+ source_set("locale") {
+   public = [ "locale_template_url_loader.h" ]
+ 
+   sources = [ "locale_template_url_loader.cc" ]
+ 
+   public_deps = [
++    ":locale_backend",
+     "//base",
+-    "//chrome/browser/profiles:profile",
+     "//components/search_engines",
+   ]
+ 
+-  deps = [
+-    "//chrome/browser/locale:jni_headers",
+-    "//chrome/browser/search_engines",
+-  ]
++  deps = [ "//chrome/browser/locale:jni_headers" ]
++  if (vium_webview_apk) {
++    deps += [ "//chrome/browser/search_engines/android:local_profile_search" ]
++  } else {
++    public_deps += [ "//chrome/browser/profiles:profile" ]
++    deps += [ "//chrome/browser/search_engines" ]
++  }
+ }
+ 
+ source_set("unit_tests") {
+diff --git a/chrome/browser/android/locale/locale_template_url_loader.cc b/chrome/browser/android/locale/locale_template_url_loader.cc
+index 192dd42d668a3b203abc2e0368f5f97cc5933dbb..9f044949f0f4404d368fa6ddb1459f37e83d3064 100644
+--- a/chrome/browser/android/locale/locale_template_url_loader.cc
++++ b/chrome/browser/android/locale/locale_template_url_loader.cc
+@@ -7,8 +7,6 @@
+ #include "base/android/jni_string.h"
+ #include "base/check_deref.h"
+ #include "base/debug/dump_without_crashing.h"
+-#include "chrome/browser/profiles/profile.h"
+-#include "chrome/browser/search_engines/template_url_service_factory.h"
+ #include "components/search_engines/template_url_data.h"
+ #include "components/search_engines/template_url_prepopulate_data.h"
+ #include "components/search_engines/template_url_service.h"
+@@ -16,9 +14,30 @@
+ #include "third_party/jni_zero/jni_zero.h"
+ #include "third_party/search_engines_data/resources/definitions/prepopulated_engines.h"
+ 
++#if BUILDFLAG(VIUM_LOCAL_LOCALE_LOADER)
++#include "base/files/file_path.h"
++#include "chrome/browser/search_engines/android/vium_profile_search_services.h"
++#else
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/browser/search_engines/template_url_service_factory.h"
++#endif
++
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+ #include "chrome/browser/locale/jni_headers/LocaleTemplateUrlLoader_jni.h"
+ 
++#if BUILDFLAG(VIUM_LOCAL_LOCALE_LOADER)
++static jni_zero::JniUniquePtr<LocaleTemplateUrlLoader>
++JNI_LocaleTemplateUrlLoader_Init(const std::string& locale,
++                                 const std::string& profile_directory) {
++  return jni_zero::MakeUnique<LocaleTemplateUrlLoader>(
++      locale,
++      &vium::GetLocalTemplateUrlService(base::FilePath(profile_directory)));
++}
++
++LocaleTemplateUrlLoader::LocaleTemplateUrlLoader(const std::string& locale,
++                                                 TemplateURLService* service)
++    : locale_(locale), template_url_service_(service) {}
++#else
+ static jni_zero::JniUniquePtr<LocaleTemplateUrlLoader>
+ JNI_LocaleTemplateUrlLoader_Init(const std::string& locale, Profile* profile) {
+   return jni_zero::MakeUnique<LocaleTemplateUrlLoader>(
+@@ -40,6 +59,7 @@ void LocaleTemplateUrlLoader::OnProfileWillBeDestroyed(Profile* profile) {
+   profile_observation_.Reset();
+   template_url_service_ = nullptr;
+ }
++#endif
+ 
+ bool LocaleTemplateUrlLoader::LoadTemplateUrls() {
+   CHECK(locale_.length() == 2, base::NotFatalUntil::M161);
+diff --git a/chrome/browser/android/locale/locale_template_url_loader.h b/chrome/browser/android/locale/locale_template_url_loader.h
+index 972106fb111339c7410a97f7fdcb5bee2c5df26b..aad7255bcb8d41168af49b98c9b1d414dd32dfb8 100644
+--- a/chrome/browser/android/locale/locale_template_url_loader.h
++++ b/chrome/browser/android/locale/locale_template_url_loader.h
+@@ -11,17 +11,30 @@
+ 
+ #include "base/gtest_prod_util.h"
+ #include "base/memory/raw_ptr.h"
++#include "chrome/browser/android/locale/locale_backend.h"
++#include "components/search_engines/template_url.h"
++
++#if !BUILDFLAG(VIUM_LOCAL_LOCALE_LOADER)
+ #include "base/scoped_observation.h"
+ #include "chrome/browser/profiles/profile_observer.h"
+-#include "components/search_engines/template_url.h"
++#endif
+ 
+ class TemplateURLService;
+ 
++#if BUILDFLAG(VIUM_LOCAL_LOCALE_LOADER)
++class LocaleTemplateUrlLoader {
++#else
+ class LocaleTemplateUrlLoader : public ProfileObserver {
++#endif
+  public:
++#if BUILDFLAG(VIUM_LOCAL_LOCALE_LOADER)
++  LocaleTemplateUrlLoader(const std::string& locale,
++                          TemplateURLService* service);
++#else
+   LocaleTemplateUrlLoader(const std::string& locale,
+                           TemplateURLService* service,
+                           Profile* profile);
++#endif
+   bool LoadTemplateUrls();
+   void RemoveTemplateUrls();
+   void OverrideDefaultSearchProvider();
+@@ -30,10 +43,12 @@ class LocaleTemplateUrlLoader : public ProfileObserver {
+   LocaleTemplateUrlLoader(const LocaleTemplateUrlLoader&) = delete;
+   LocaleTemplateUrlLoader& operator=(const LocaleTemplateUrlLoader&) = delete;
+ 
++#if BUILDFLAG(VIUM_LOCAL_LOCALE_LOADER)
++  virtual ~LocaleTemplateUrlLoader();
++#else
+   ~LocaleTemplateUrlLoader() override;
+-
+-  // ProfileObserver overrides.
+   void OnProfileWillBeDestroyed(Profile* profile) override;
++#endif
+ 
+  protected:
+   virtual std::vector<std::unique_ptr<TemplateURLData>>
+@@ -54,7 +69,9 @@ class LocaleTemplateUrlLoader : public ProfileObserver {
+   // Pointer to the TemplateUrlService for the main profile.
+   raw_ptr<TemplateURLService> template_url_service_;
+ 
++#if !BUILDFLAG(VIUM_LOCAL_LOCALE_LOADER)
+   base::ScopedObservation<Profile, ProfileObserver> profile_observation_{this};
++#endif
+ };
+ 
+ #endif  // CHROME_BROWSER_ANDROID_LOCALE_LOCALE_TEMPLATE_URL_LOADER_H_
+diff --git a/chrome/browser/android/messages_resource_mapper_initializer.cc b/chrome/browser/android/messages_resource_mapper_initializer.cc
+index 11b41532876607fc1a4993f6d03f4065163fa12f..6b6cc93f89252788d232bb28c442539b32af0df7 100644
+--- a/chrome/browser/android/messages_resource_mapper_initializer.cc
++++ b/chrome/browser/android/messages_resource_mapper_initializer.cc
+@@ -2,6 +2,7 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include "base/functional/bind.h"
+ #include "chrome/browser/android/messages/jni_headers/MessagesResourceMapperInitializer_jni.h"
+ #include "chrome/browser/android/resource_mapper.h"
+ #include "components/messages/android/message_dispatcher_bridge.h"
+diff --git a/chrome/browser/android/metrics/BUILD.gn b/chrome/browser/android/metrics/BUILD.gn
+index 48c6d28d3dbbd6e482e96cc6f5e1c7f554592a5a..5430f46b30442f243f6433818e7df3421aa4c683 100644
+--- a/chrome/browser/android/metrics/BUILD.gn
++++ b/chrome/browser/android/metrics/BUILD.gn
+@@ -4,31 +4,42 @@
+ 
+ if (is_android) {
+   import("//build/config/android/rules.gni")
++  import("//build/config/android/vium.gni")
+   import("//third_party/jni_zero/jni_zero.gni")
+ 
+   _jni_sources = [
+-    "java/src/org/chromium/chrome/browser/metrics/AndroidSessionDurationsServiceState.java",
+     "java/src/org/chromium/chrome/browser/metrics/AppUpdateInfoUtils.java",
+     "java/src/org/chromium/chrome/browser/metrics/ChromeStatsLogHelper.java",
+   ]
+ 
+   android_library("base_java") {
+-    srcjar_deps = [ ":base_jni_headers" ]
+     sources = [
+       "java/src/org/chromium/chrome/browser/metrics/SimpleStartupForegroundSessionDetector.java",
+       "java/src/org/chromium/chrome/browser/metrics/UmaUtils.java",
+     ]
+     deps = [
+       "//base:base_java",
++      "//base:service_loader_java",
++      "//build/android:build_java",
+       "//third_party/androidx:androidx_annotation_annotation_java",
+       "//third_party/jni_zero:jni_zero_java",
+     ]
++    if (!vium_webview_apk) {
++      srcjar_deps = [ ":base_jni_headers" ]
++      sources += [ "java/src/org/chromium/chrome/browser/metrics/ChromiumUmaSampling.java" ]
++    }
+   }
+ 
+   android_library("java") {
+     srcjar_deps = [ ":jni_headers" ]
+-    sources = [ "java/src/org/chromium/chrome/browser/metrics/MainIntentBehaviorMetrics.java" ]
++    sources = [
++      "java/src/org/chromium/chrome/browser/metrics/AndroidSessionDurationsServiceState.java",
++      "java/src/org/chromium/chrome/browser/metrics/MainIntentBehaviorMetrics.java",
++    ]
+     sources += _jni_sources
++    if (!vium_webview_apk) {
++      sources += [ "java/src/org/chromium/chrome/browser/metrics/ChromiumSessionDurationBindings.java" ]
++    }
+ 
+     deps = [
+       ":chrome_stats_log_java",
+@@ -67,5 +78,8 @@ if (is_android) {
+ 
+   generate_jni("jni_headers") {
+     sources = _jni_sources
++    if (!vium_webview_apk) {
++      sources += [ "java/src/org/chromium/chrome/browser/metrics/AndroidSessionDurationsServiceState.java" ]
++    }
+   }
+ }
+diff --git a/chrome/browser/android/metrics/java/src/org/chromium/chrome/browser/metrics/AndroidSessionDurationsServiceState.java b/chrome/browser/android/metrics/java/src/org/chromium/chrome/browser/metrics/AndroidSessionDurationsServiceState.java
+index 4c7378a1b4aaea8cb7272b1e5d813a109229074b..f219156e76155b827db20921a5563510ae9ca308 100644
+--- a/chrome/browser/android/metrics/java/src/org/chromium/chrome/browser/metrics/AndroidSessionDurationsServiceState.java
++++ b/chrome/browser/android/metrics/java/src/org/chromium/chrome/browser/metrics/AndroidSessionDurationsServiceState.java
+@@ -10,7 +10,9 @@ import org.jni_zero.CalledByNative;
+ import org.jni_zero.JniType;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ import org.chromium.chrome.browser.profiles.Profile;
+ 
+ /**
+@@ -23,6 +25,15 @@ public class AndroidSessionDurationsServiceState {
+     private static final String INCOGNITO_SESSION_LAST_REPORTED_DURATION =
+             "incognito_session_last_reported_duration";
+ 
++    public interface NativeBindings {
++        Natives get();
++    }
++
++    private static class NativeBindingsHolder {
++        static final @Nullable NativeBindings INSTANCE =
++                ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++    }
++
+     // Session start time, converted from native base::Time.
+     private final long mSessionStartTime;
+     // Last reported duration in minutes.
+@@ -53,6 +64,8 @@ public class AndroidSessionDurationsServiceState {
+      *     restored.
+      */
+     public static void restoreNativeFromSerialized(BaseBundle inState, Profile profile) {
++        var bindings = NativeBindingsHolder.INSTANCE;
++        if (bindings == null || profile.isLocalProfile()) return;
+         long sessionStartTime = inState.getLong(INCOGNITO_SESSION_STARTUP_TIME, -1);
+         if (sessionStartTime == -1) {
+             return;
+@@ -61,7 +74,7 @@ public class AndroidSessionDurationsServiceState {
+         long lastReportedDuration = inState.getLong(INCOGNITO_SESSION_LAST_REPORTED_DURATION, -1);
+         assert lastReportedDuration != -1;
+ 
+-        AndroidSessionDurationsServiceStateJni.get()
++        bindings.get()
+                 .restoreAndroidSessionDurationsServiceState(
+                         profile,
+                         new AndroidSessionDurationsServiceState(
+@@ -77,9 +90,10 @@ public class AndroidSessionDurationsServiceState {
+      *     serialized.
+      */
+     public static void serializeFromNative(BaseBundle outState, Profile profile) {
++        var bindings = NativeBindingsHolder.INSTANCE;
++        if (bindings == null || profile.isLocalProfile()) return;
+         AndroidSessionDurationsServiceState data =
+-                AndroidSessionDurationsServiceStateJni.get()
+-                        .getAndroidSessionDurationsServiceState(profile);
++                bindings.get().getAndroidSessionDurationsServiceState(profile);
+         outState.putLong(INCOGNITO_SESSION_STARTUP_TIME, data.getSessionStartTime());
+         outState.putLong(INCOGNITO_SESSION_LAST_REPORTED_DURATION, data.getLastReportedDuration());
+     }
+diff --git a/chrome/browser/android/metrics/java/src/org/chromium/chrome/browser/metrics/UmaUtils.java b/chrome/browser/android/metrics/java/src/org/chromium/chrome/browser/metrics/UmaUtils.java
+index cc90d4fd5e520f10b6636e104555eede73ea83cc..7638432e787f12762a95f0ac95f7852fba497787 100644
+--- a/chrome/browser/android/metrics/java/src/org/chromium/chrome/browser/metrics/UmaUtils.java
++++ b/chrome/browser/android/metrics/java/src/org/chromium/chrome/browser/metrics/UmaUtils.java
+@@ -18,6 +18,7 @@ import org.jni_zero.JNINamespace;
+ import org.jni_zero.NativeMethods;
+ 
+ import org.chromium.base.ContextUtils;
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.base.ThreadUtils;
+ import org.chromium.base.metrics.RecordHistogram;
+ import org.chromium.build.annotations.NullMarked;
+@@ -30,6 +31,14 @@ import java.lang.annotation.RetentionPolicy;
+ @JNINamespace("chrome::android")
+ @NullMarked
+ public class UmaUtils {
++    public interface Sampling {
++        Natives get();
++    }
++
++    private static class SamplingHolder {
++        static final @Nullable Sampling INSTANCE = ServiceLoaderUtil.maybeCreate(Sampling.class);
++    }
++
+     /** Observer for this class. */
+     public interface Observer {
+         /**
+@@ -160,7 +169,8 @@ public class UmaUtils {
+      * was user consent, then metrics should be reported.
+      */
+     public static boolean isClientInSampleForMetrics() {
+-        return UmaUtilsJni.get().isClientInSampleForMetrics();
++        var sampling = SamplingHolder.INSTANCE;
++        return sampling != null && sampling.get().isClientInSampleForMetrics();
+     }
+ 
+     /**
+@@ -168,7 +178,8 @@ public class UmaUtils {
+      * was user consent, then crashes should be reported.
+      */
+     public static boolean isClientInSampleForCrashes() {
+-        return UmaUtilsJni.get().isClientInSampleForCrashes();
++        var sampling = SamplingHolder.INSTANCE;
++        return sampling != null && sampling.get().isClientInSampleForCrashes();
+     }
+ 
+     /** Records various levels of background restrictions imposed by android on chrome. */
+@@ -242,7 +253,8 @@ public class UmaUtils {
+      * This should only be set once, and only during first-run.
+      */
+     public static void recordMetricsReportingDefaultOptIn(boolean optIn) {
+-        UmaUtilsJni.get().recordMetricsReportingDefaultOptIn(optIn);
++        var sampling = SamplingHolder.INSTANCE;
++        if (sampling != null) sampling.get().recordMetricsReportingDefaultOptIn(optIn);
+     }
+ 
+     @CalledByNative
+diff --git a/chrome/browser/android/metrics/launch_metrics.cc b/chrome/browser/android/metrics/launch_metrics.cc
+index dd757584be6d4871955b8b0b6f459dbf3fad9d48..e9df1baedb6838dcda5f4bfa809c20532b432e07 100644
+--- a/chrome/browser/android/metrics/launch_metrics.cc
++++ b/chrome/browser/android/metrics/launch_metrics.cc
+@@ -2,93 +2,28 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
+-#include <optional>
++#include <string>
+ 
+ #include "base/android/jni_string.h"
+-#include "base/metrics/histogram_functions.h"
+-#include "base/time/time.h"
+-#include "chrome/browser/prefs/pref_metrics_service.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "components/site_engagement/content/site_engagement_service.h"
+-#include "components/webapps/browser/android/shortcut_info.h"
+-#include "components/webapps/browser/banners/app_banner_settings_helper.h"
+ #include "content/public/browser/web_contents.h"
+-#include "third_party/blink/public/mojom/manifest/display_mode.mojom.h"
+ #include "url/gurl.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+ #include "chrome/android/chrome_jni_headers/LaunchMetrics_jni.h"
+ 
+-using base::android::JavaRef;
+-
+ namespace metrics {
+ 
+-enum class HomeScreenLaunchType { STANDALONE = 0, SHORTCUT = 1, COUNT = 2 };
+-
+-static void JNI_LaunchMetrics_RecordLaunch(
+-    JNIEnv* env,
+-    bool is_shortcut,
+-    const std::string& jurl,
+-    int source,
+-    int display_mode,
+-    const JavaRef<jobject>& jweb_contents) {
+-  // Interpolate the legacy ADD_TO_HOMESCREEN source into standalone/shortcut.
+-  // Unfortunately, we cannot concretely determine whether a standalone add to
+-  // homescreen source means a full PWA (with service worker) or a site that has
+-  // a manifest with display: standalone.
+-  int histogram_source = source;
+-  if (histogram_source ==
+-      webapps::ShortcutInfo::SOURCE_ADD_TO_HOMESCREEN_DEPRECATED) {
+-    if (is_shortcut)
+-      histogram_source =
+-          webapps::ShortcutInfo::SOURCE_ADD_TO_HOMESCREEN_SHORTCUT;
+-    else
+-      histogram_source =
+-          webapps::ShortcutInfo::SOURCE_ADD_TO_HOMESCREEN_STANDALONE;
+-  }
+-
+-  GURL url(jurl);
+-  content::WebContents* web_contents =
+-      content::WebContents::FromJavaWebContents(jweb_contents);
+-
+-  if (web_contents && (histogram_source ==
+-                       webapps::ShortcutInfo::SOURCE_ADD_TO_HOMESCREEN_PWA)) {
+-    // Tell the Site Engagement Service about this launch as sites recently
+-    // launched from a shortcut receive a boost to their engagement.
+-    site_engagement::SiteEngagementService* service =
+-        site_engagement::SiteEngagementService::Get(
+-            Profile::FromBrowserContext(web_contents->GetBrowserContext()));
+-    service->SetLastShortcutLaunchTime(web_contents, url);
+-  }
+-
+-  base::UmaHistogramEnumeration(
+-      "Launch.HomeScreenSource",
+-      static_cast<webapps::ShortcutInfo::Source>(histogram_source),
+-      webapps::ShortcutInfo::SOURCE_COUNT);
+-
+-  if (!is_shortcut) {
+-    base::UmaHistogramEnumeration(
+-        "Launch.WebAppDisplayMode",
+-        static_cast<blink::mojom::DisplayMode>(display_mode));
+-  } else {
+-    base::UmaHistogramEnumeration(
+-        "Launch.Window.CreateShortcutApp.WebAppDisplayMode",
+-        static_cast<blink::mojom::DisplayMode>(display_mode));
++static void JNI_LaunchMetrics_RecordShortcutEngagement(
++    const std::string& shortcut_url,
++    content::WebContents* web_contents) {
++  if (!web_contents) {
++    return;
+   }
+-
+-  HomeScreenLaunchType action = is_shortcut ? HomeScreenLaunchType::SHORTCUT
+-                                            : HomeScreenLaunchType::STANDALONE;
+-
+-  base::UmaHistogramEnumeration("Launch.HomeScreen", action,
+-                                HomeScreenLaunchType::COUNT);
+-}
+-
+-static void JNI_LaunchMetrics_RecordHomePageLaunchMetrics(
+-    JNIEnv* env,
+-    bool show_home_button,
+-    bool homepage_is_ntp) {
+-  PrefMetricsService::RecordHomePageLaunchMetrics(show_home_button,
+-                                                  homepage_is_ntp);
++  auto* service = site_engagement::SiteEngagementService::Get(
++      Profile::FromBrowserContext(web_contents->GetBrowserContext()));
++  service->SetLastShortcutLaunchTime(web_contents, GURL(shortcut_url));
+ }
+ 
+ }  // namespace metrics
+diff --git a/chrome/browser/android/ntp/most_visited_sites_bridge.cc b/chrome/browser/android/ntp/most_visited_sites_bridge.cc
+index 572f89550b17fdbe63e700287c688e0a8887e438..4217b69963da891ca9585c143d3658f1bd92a052 100644
+--- a/chrome/browser/android/ntp/most_visited_sites_bridge.cc
++++ b/chrome/browser/android/ntp/most_visited_sites_bridge.cc
+@@ -12,14 +12,9 @@
+ #include "base/android/jni_android.h"
+ #include "base/android/jni_string.h"
+ #include "base/android/scoped_java_ref.h"
++#include "base/check.h"
+ #include "base/functional/bind.h"
+-#include "base/memory/raw_ptr.h"
+-#include "base/strings/utf_string_conversions.h"
+-#include "chrome/browser/browser_process.h"
+-#include "chrome/browser/flags/android/chrome_feature_list.h"
+-#include "chrome/browser/history/history_service_factory.h"
+-#include "chrome/browser/ntp_tiles/chrome_most_visited_sites_factory.h"
+-#include "chrome/browser/profiles/profile.h"
++#include "base/task/cancelable_task_tracker.h"
+ #include "components/favicon_base/favicon_types.h"
+ #include "components/history/core/browser/history_service.h"
+ #include "components/ntp_tiles/metrics.h"
+@@ -27,12 +22,11 @@
+ #include "components/ntp_tiles/section_type.h"
+ #include "components/ntp_tiles/tile_source.h"
+ #include "third_party/jni_zero/jni_zero.h"
+-#include "ui/gfx/android/java_bitmap.h"
+ #include "url/android/gurl_android.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/android/chrome_jni_headers/MostVisitedSitesBridge_jni.h"
+-#include "chrome/android/chrome_jni_headers/MostVisitedSites_jni.h"
++#include "chrome/android/most_visited_sites_jni_headers/MostVisitedSitesBridge_jni.h"
++#include "chrome/android/most_visited_sites_jni_headers/MostVisitedSites_jni.h"
+ 
+ using base::android::AttachCurrentThread;
+ using base::android::JavaRef;
+@@ -51,7 +45,7 @@ class JavaHomepageClient : public MostVisitedSites::HomepageClient {
+  public:
+   JavaHomepageClient(JNIEnv* env,
+                      const JavaRef<jobject>& obj,
+-                     Profile* profile);
++                     MostVisitedHistoryGetter history);
+ 
+   JavaHomepageClient(const JavaHomepageClient&) = delete;
+   JavaHomepageClient& operator=(const JavaHomepageClient&) = delete;
+@@ -65,7 +59,7 @@ class JavaHomepageClient : public MostVisitedSites::HomepageClient {
+                          history::QueryURLResult result);
+ 
+   ScopedJavaGlobalRef<jobject> client_;
+-  raw_ptr<Profile> profile_;
++  MostVisitedHistoryGetter history_;
+ 
+   // Used in loading titles.
+   base::CancelableTaskTracker task_tracker_;
+@@ -73,10 +67,8 @@ class JavaHomepageClient : public MostVisitedSites::HomepageClient {
+ 
+ JavaHomepageClient::JavaHomepageClient(JNIEnv* env,
+                                        const JavaRef<jobject>& obj,
+-                                       Profile* profile)
+-    : client_(env, obj), profile_(profile) {
+-  CHECK(profile, base::NotFatalUntil::M161);
+-}
++                                       MostVisitedHistoryGetter history)
++    : client_(env, obj), history_(std::move(history)) {}
+ 
+ void JavaHomepageClient::QueryHomepageTitle(TitleCallback title_callback) {
+   CHECK(!title_callback.is_null(), base::NotFatalUntil::M161);
+@@ -85,9 +77,7 @@ void JavaHomepageClient::QueryHomepageTitle(TitleCallback title_callback) {
+     std::move(title_callback).Run(std::nullopt);
+     return;
+   }
+-  history::HistoryService* const history_service =
+-      HistoryServiceFactory::GetForProfileIfExists(
+-          profile_, ServiceAccessType::EXPLICIT_ACCESS);
++  history::HistoryService* const history_service = history_.Run();
+   if (!history_service) {
+     std::move(title_callback).Run(std::nullopt);
+     return;
+@@ -167,10 +157,10 @@ void MostVisitedSitesBridge::JavaObserver::OnIconMadeAvailable(
+   Java_MostVisitedSitesBridge_onIconMadeAvailable(env, observer_, site_url);
+ }
+ 
+-MostVisitedSitesBridge::MostVisitedSitesBridge(Profile* profile)
+-    : most_visited_(ChromeMostVisitedSitesFactory::NewForProfile(profile)),
+-      profile_(profile) {
+-  CHECK(!profile->IsOffTheRecord(), base::NotFatalUntil::M161);
++MostVisitedSitesBridge::MostVisitedSitesBridge(
++    MostVisitedSitesProfileServices services)
++    : most_visited_(std::move(services.sites)),
++      history_(std::move(services.history)) {
+   most_visited_->EnableTileTypes(
+       ntp_tiles::MostVisitedSites::EnableTileTypesOptions()
+           .with_top_sites(true)
+@@ -187,12 +177,15 @@ void MostVisitedSitesBridge::SetHomepageClient(
+     JNIEnv* env,
+     const base::android::JavaRef<jobject>& j_client) {
+   most_visited_->SetHomepageClient(
+-      std::make_unique<JavaHomepageClient>(env, j_client, profile_));
++      std::make_unique<JavaHomepageClient>(env, j_client, history_));
+ }
+ 
+ void MostVisitedSitesBridge::SetObserver(JNIEnv* env,
+                                          const JavaRef<jobject>& j_observer,
+                                          int32_t num_sites) {
++  if (java_observer_) {
++    most_visited_->RemoveMostVisitedURLsObserver(java_observer_.get());
++  }
+   java_observer_ = std::make_unique<JavaObserver>(env, j_observer);
+   most_visited_->AddMostVisitedURLsObserver(java_observer_.get(), num_sites);
+ }
+@@ -280,8 +273,12 @@ double MostVisitedSitesBridge::GetSuggestionScore(const GURL& url) {
+ }
+ 
+ static jni_zero::JniUniquePtr<MostVisitedSitesBridge>
+-JNI_MostVisitedSitesBridge_Init(Profile* profile) {
+-  return jni_zero::MakeUnique<MostVisitedSitesBridge>(profile);
++JNI_MostVisitedSitesBridge_Init(const JavaRef<jobject>& profile) {
++  auto services = GetMostVisitedSitesProfileServices(profile);
++  if (!services.sites) {
++    return {};
++  }
++  return jni_zero::MakeUnique<MostVisitedSitesBridge>(std::move(services));
+ }
+ 
+ DEFINE_JNI(MostVisitedSitesBridge)
+diff --git a/chrome/browser/android/ntp/most_visited_sites_bridge.h b/chrome/browser/android/ntp/most_visited_sites_bridge.h
+index c4c435d635996d9a41e2f497f81c1c5a8dedf324..91727ccfb0ef1539e1001c166325a6f9d8d28623 100644
+--- a/chrome/browser/android/ntp/most_visited_sites_bridge.h
++++ b/chrome/browser/android/ntp/most_visited_sites_bridge.h
+@@ -11,19 +11,32 @@
+ #include <string>
+ 
+ #include "base/android/scoped_java_ref.h"
+-#include "base/memory/raw_ptr.h"
++#include "base/functional/callback.h"
+ #include "url/gurl.h"
+ 
+-class Profile;
++namespace history {
++class HistoryService;
++}
+ 
+ namespace ntp_tiles {
+ class MostVisitedSites;
+ }  // namespace ntp_tiles
+ 
++using MostVisitedHistoryGetter =
++    base::RepeatingCallback<history::HistoryService*()>;
++
++struct MostVisitedSitesProfileServices {
++  std::unique_ptr<ntp_tiles::MostVisitedSites> sites;
++  MostVisitedHistoryGetter history;
++};
++
++MostVisitedSitesProfileServices GetMostVisitedSitesProfileServices(
++    const base::android::JavaRef<jobject>& profile);
++
+ // Provides the list of most visited sites and their thumbnails to Java.
+ class MostVisitedSitesBridge {
+  public:
+-  explicit MostVisitedSitesBridge(Profile* profile);
++  explicit MostVisitedSitesBridge(MostVisitedSitesProfileServices services);
+ 
+   MostVisitedSitesBridge(const MostVisitedSitesBridge&) = delete;
+   MostVisitedSitesBridge& operator=(const MostVisitedSitesBridge&) = delete;
+@@ -64,7 +77,7 @@ class MostVisitedSitesBridge {
+   std::unique_ptr<JavaObserver> java_observer_;
+ 
+   std::unique_ptr<ntp_tiles::MostVisitedSites> most_visited_;
+-  raw_ptr<Profile> profile_;
++  MostVisitedHistoryGetter history_;
+ };
+ 
+ #endif  // CHROME_BROWSER_ANDROID_NTP_MOST_VISITED_SITES_BRIDGE_H_
+diff --git a/chrome/browser/android/ntp/recent_tabs_page_prefs.cc b/chrome/browser/android/ntp/recent_tabs_page_prefs.cc
+index 12192c284571ad3e0f0cb7b940bf252943fac681..6c3f043ad63e1dc63b380d08d22dd4fcc0e54426 100644
+--- a/chrome/browser/android/ntp/recent_tabs_page_prefs.cc
++++ b/chrome/browser/android/ntp/recent_tabs_page_prefs.cc
+@@ -11,75 +11,71 @@
+ #include "base/android/jni_string.h"
+ #include "base/check.h"
+ #include "base/values.h"
+-#include "chrome/browser/profiles/profile.h"
+-#include "chrome/common/pref_names.h"
++#include "chrome/common/recent_tabs_pref_names.h"
+ #include "components/pref_registry/pref_registry_syncable.h"
++#include "components/prefs/android/pref_service_android.h"
+ #include "components/prefs/pref_service.h"
+ #include "components/prefs/scoped_user_pref_update.h"
+ #include "third_party/jni_zero/jni_zero.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/android/chrome_jni_headers/RecentTabsPagePrefs_jni.h"
++#include "chrome/android/recent_tabs_page_prefs_jni/RecentTabsPagePrefs_jni.h"
+ 
+ static bool JNI_RecentTabsPagePrefs_GetSnapshotDocumentCollapsed(
+-    Profile* profile) {
+-  CHECK(profile);
+-  return profile->GetPrefs()->GetBoolean(prefs::kNtpCollapsedSnapshotDocument);
++    PrefService* pref_service) {
++  CHECK(pref_service);
++  return pref_service->GetBoolean(prefs::kNtpCollapsedSnapshotDocument);
+ }
+ 
+ static void JNI_RecentTabsPagePrefs_SetSnapshotDocumentCollapsed(
+-    Profile* profile,
++    PrefService* pref_service,
+     bool is_collapsed) {
+-  CHECK(profile);
+-  PrefService* prefs = profile->GetPrefs();
+-  prefs->SetBoolean(prefs::kNtpCollapsedSnapshotDocument, is_collapsed);
++  CHECK(pref_service);
++  pref_service->SetBoolean(prefs::kNtpCollapsedSnapshotDocument, is_collapsed);
+ }
+ 
+ static bool JNI_RecentTabsPagePrefs_GetRecentlyClosedTabsCollapsed(
+-    Profile* profile) {
+-  CHECK(profile);
+-  return profile->GetPrefs()->GetBoolean(
++    PrefService* pref_service) {
++  CHECK(pref_service);
++  return pref_service->GetBoolean(
+       prefs::kNtpCollapsedRecentlyClosedTabs);
+ }
+ 
+ static void JNI_RecentTabsPagePrefs_SetRecentlyClosedTabsCollapsed(
+-    Profile* profile,
++    PrefService* pref_service,
+     bool is_collapsed) {
+-  CHECK(profile);
+-  PrefService* prefs = profile->GetPrefs();
+-  prefs->SetBoolean(prefs::kNtpCollapsedRecentlyClosedTabs, is_collapsed);
++  CHECK(pref_service);
++  pref_service->SetBoolean(prefs::kNtpCollapsedRecentlyClosedTabs, is_collapsed);
+ }
+ 
+-static bool JNI_RecentTabsPagePrefs_GetSyncPromoCollapsed(Profile* profile) {
+-  CHECK(profile);
+-  return profile->GetPrefs()->GetBoolean(prefs::kNtpCollapsedSyncPromo);
++static bool JNI_RecentTabsPagePrefs_GetSyncPromoCollapsed(PrefService* pref_service) {
++  CHECK(pref_service);
++  return pref_service->GetBoolean(prefs::kNtpCollapsedSyncPromo);
+ }
+ 
+-static void JNI_RecentTabsPagePrefs_SetSyncPromoCollapsed(Profile* profile,
++static void JNI_RecentTabsPagePrefs_SetSyncPromoCollapsed(PrefService* pref_service,
+                                                           bool is_collapsed) {
+-  CHECK(profile);
+-  PrefService* prefs = profile->GetPrefs();
+-  prefs->SetBoolean(prefs::kNtpCollapsedSyncPromo, is_collapsed);
++  CHECK(pref_service);
++  pref_service->SetBoolean(prefs::kNtpCollapsedSyncPromo, is_collapsed);
+ }
+ 
+ static bool JNI_RecentTabsPagePrefs_GetForeignSessionCollapsed(
+-    Profile* profile,
++    PrefService* pref_service,
+     const std::string& session_tag) {
+-  CHECK(profile);
++  CHECK(pref_service);
+   const base::DictValue& dict =
+-      profile->GetPrefs()->GetDict(prefs::kNtpCollapsedForeignSessions);
++      pref_service->GetDict(prefs::kNtpCollapsedForeignSessions);
+   return dict.contains(session_tag);
+ }
+ 
+ static void JNI_RecentTabsPagePrefs_SetForeignSessionCollapsed(
+-    Profile* profile,
++    PrefService* pref_service,
+     const std::string& session_tag,
+     bool is_collapsed) {
+-  CHECK(profile);
++  CHECK(pref_service);
+   // Store session tags for collapsed sessions in a preference so that the
+   // collapsed state persists.
+-  PrefService* prefs = profile->GetPrefs();
+-  ScopedDictPrefUpdate update(prefs, prefs::kNtpCollapsedForeignSessions);
++  ScopedDictPrefUpdate update(pref_service, prefs::kNtpCollapsedForeignSessions);
+   if (is_collapsed) {
+     update->Set(session_tag, true);
+   } else {
+diff --git a/chrome/browser/android/omnibox/suggestions_omt_input_anchor.cc b/chrome/browser/android/omnibox/suggestions_omt_input_anchor.cc
+index 0b3e25a447bb3df1867cff89cf61f67f3714d2af..d354961cce4f9349b34e82a0b49c9fdf496297db 100644
+--- a/chrome/browser/android/omnibox/suggestions_omt_input_anchor.cc
++++ b/chrome/browser/android/omnibox/suggestions_omt_input_anchor.cc
+@@ -22,7 +22,7 @@
+ #include "third_party/jni_zero/jni_zero.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/browser/ui/android/omnibox/jni_headers/SuggestionsOmtInputAnchor_jni.h"
++#include "chrome/browser/ui/android/omnibox/suggestions_omt_input_anchor_jni/SuggestionsOmtInputAnchor_jni.h"
+ 
+ // Forward declare ASurfaceControl type from NDK.
+ typedef struct ASurfaceControl ASurfaceControl;
+diff --git a/chrome/browser/android/profile_key_util.cc b/chrome/browser/android/profile_key_util.cc
+index 3adb57fb78d7ba378d732398f68a0b6802e311b5..404d936a0f50b88f2fb0e6bedf4f4d0b7444416d 100644
+--- a/chrome/browser/android/profile_key_util.cc
++++ b/chrome/browser/android/profile_key_util.cc
+@@ -11,7 +11,7 @@
+ #include "chrome/browser/profiles/profile_manager.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/browser/profiles/android/jni_headers/ProfileKeyUtil_jni.h"
++#include "chrome/browser/profiles/android/chromium_jni_headers/ProfileKeyUtil_jni.h"
+ 
+ using base::android::ScopedJavaLocalRef;
+ 
+diff --git a/chrome/browser/android/proto/profile_token.proto b/chrome/browser/android/proto/profile_token.proto
+index 42400ed602a08d25c08ce545607c963fc74c76b1..c3aed1bf524b2711f693a9598e3ea317222d7f55 100644
+--- a/chrome/browser/android/proto/profile_token.proto
++++ b/chrome/browser/android/proto/profile_token.proto
+@@ -5,6 +5,8 @@
+ syntax = "proto3";
+ option optimize_for = LITE_RUNTIME;
+ package profile_resolver;
++option java_package = "org.chromium.chrome.browser.profiles.proto";
++option java_multiple_files = true;
+ 
+ // Used to support serializing enough information about a profile that it can
+ // be looked up at a later time.
+diff --git a/chrome/browser/android/reparenting_task.cc b/chrome/browser/android/reparenting_task.cc
+index c027f13e27e91d27633b9195e952e465211c5b47..98640428963a6a6fb0df650acbb4a05c77c02526 100644
+--- a/chrome/browser/android/reparenting_task.cc
++++ b/chrome/browser/android/reparenting_task.cc
+@@ -8,12 +8,13 @@
+ #include "content/public/browser/web_contents.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/android/chrome_jni_headers/ReparentingTask_jni.h"
++#include "chrome/android/chrome_jni_headers/ChromiumPageSession_jni.h"
+ 
+ using chrome::android::BackgroundTabManager;
+ using content::WebContents;
+ 
+-static void JNI_ReparentingTask_AttachTab(content::WebContents* web_contents) {
++static void JNI_ChromiumPageSession_FinishReparenting(
++    content::WebContents* web_contents) {
+   auto* background_tab_manager =
+       BackgroundTabManager::FromWebContents(web_contents);
+ 
+@@ -25,4 +26,4 @@ static void JNI_ReparentingTask_AttachTab(content::WebContents* web_contents) {
+   }
+ }
+ 
+-DEFINE_JNI(ReparentingTask)
++DEFINE_JNI(ChromiumPageSession)
+diff --git a/chrome/browser/android/resource_mapper.cc b/chrome/browser/android/resource_mapper.cc
+index d3914a411327c8db90969a9f1ff40c2abaf0bd1d..a656e165bb0bf4424370a3f5031fd9a33a1b5b0d 100644
+--- a/chrome/browser/android/resource_mapper.cc
++++ b/chrome/browser/android/resource_mapper.cc
+@@ -16,7 +16,7 @@
+ #include "components/grit/components_scaled_resources.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/android/chrome_jni_headers/ResourceMapper_jni.h"
++#include "chrome/android/resource_mapper_jni/ResourceMapper_jni.h"
+ 
+ namespace {
+ 
+diff --git a/chrome/browser/android/screenshot_protection/java/src/org/chromium/chrome/browser/screenshot_protection/ScreenshotProtectionController.java b/chrome/browser/android/screenshot_protection/java/src/org/chromium/chrome/browser/screenshot_protection/ScreenshotProtectionController.java
+index c466ebd8b03f93063c8a1282d535c4d71dc42e8e..82269ef7b26ec4646669e296103678f46393776e 100644
+--- a/chrome/browser/android/screenshot_protection/java/src/org/chromium/chrome/browser/screenshot_protection/ScreenshotProtectionController.java
++++ b/chrome/browser/android/screenshot_protection/java/src/org/chromium/chrome/browser/screenshot_protection/ScreenshotProtectionController.java
+@@ -71,8 +71,7 @@ public class ScreenshotProtectionController
+                 public void wasFirstTabCreated() {
+                     Profile profile = mTabModelSelector.getModel(true).getProfile();
+                     if (profile != null && !profile.shutdownStarted()) {
+-                        PolicyServiceFactory.getProfilePolicyService(profile)
+-                                .addObserver(ScreenshotProtectionController.this);
++                        observePolicy(profile);
+                     }
+                     initialize();
+                 }
+@@ -82,6 +81,7 @@ public class ScreenshotProtectionController
+                     Profile profile = mTabModelSelector.getModel(true).getProfile();
+                     if (profile != null
+                             && !profile.shutdownStarted()
++                            && !profile.isLocalProfile()
+                             && ScreenshotProtectionController.this != null) {
+                         PolicyServiceFactory.getProfilePolicyService(profile)
+                                 .removeObserver(ScreenshotProtectionController.this);
+@@ -99,6 +99,8 @@ public class ScreenshotProtectionController
+     private @Nullable LayoutStateProvider mLayoutStateProvider;
+     private @Nullable LayoutStateObserver mLayoutStateObserver;
+     private @Nullable Callback<TabModel> mCurrentTabModelObserver;
++    private @Nullable PolicyService mLocalPolicyService;
++    private boolean mDestroyed;
+     private boolean mHasEnterpriseScreenshotRules;
+     private boolean mActiveTabBlocked;
+     private int mActiveScreenshotCallbackTabId = Tab.INVALID_TAB_ID;
+@@ -129,7 +131,7 @@ public class ScreenshotProtectionController
+         for (TabModel model : tabModelSelector.getModels()) {
+             Profile profile = model.getProfile();
+             if (profile != null && !profile.shutdownStarted()) {
+-                PolicyServiceFactory.getProfilePolicyService(profile).addObserver(this);
++                observePolicy(profile);
+             }
+         }
+         // Incognito tabs don't have a profile until tab is opened, and have a different profile
+@@ -140,6 +142,16 @@ public class ScreenshotProtectionController
+         mTabModelSelector.addObserver(this);
+     }
+ 
++    private void observePolicy(Profile profile) {
++        if (profile.isLocalProfile()) {
++            if (mLocalPolicyService != null) return;
++            mLocalPolicyService = PolicyServiceFactory.getProfilePolicyService(profile);
++            mLocalPolicyService.addObserver(this);
++        } else {
++            PolicyServiceFactory.getProfilePolicyService(profile).addObserver(this);
++        }
++    }
++
+     /**
+      * Returns true if this tab should not allow screenshots for any reason.
+      *
+@@ -205,6 +217,7 @@ public class ScreenshotProtectionController
+     }
+ 
+     private void initialize() {
++        if (mDestroyed) return;
+         resetStateAndObservers();
+ 
+         for (TabModel model : mTabModelSelector.getModels()) {
+@@ -305,11 +318,17 @@ public class ScreenshotProtectionController
+     // TabModelSelectorObserver override
+     @Override
+     public void onDestroyed() {
++        mDestroyed = true;
+         resetStateAndObservers();
+ 
++        if (mLocalPolicyService != null) {
++            mLocalPolicyService.removeObserver(this);
++            mLocalPolicyService = null;
++        }
++
+         for (TabModel model : mTabModelSelector.getModels()) {
+             Profile profile = model.getProfile();
+-            if (profile != null && !profile.shutdownStarted()) {
++            if (profile != null && !profile.shutdownStarted() && !profile.isLocalProfile()) {
+                 PolicyServiceFactory.getProfilePolicyService(profile).removeObserver(this);
+             }
+         }
+diff --git a/chrome/browser/android/storage_loaded_data_android.cc b/chrome/browser/android/storage_loaded_data_android.cc
+index aa4a89e86d5cfb76ed3380b0afe58d7ce089af6a..4824cc7d1b34a3d15866176d166916b9d13e706a 100644
+--- a/chrome/browser/android/storage_loaded_data_android.cc
++++ b/chrome/browser/android/storage_loaded_data_android.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/android/storage_loaded_data_android.h"
+ 
++#include <stdint.h>
++
+ #include <memory>
+ #include <string>
+ #include <utility>
+@@ -32,26 +34,29 @@ namespace tabs {
+ base::android::ScopedJavaLocalRef<jobject> CreateLoadedTabState(
+     JNIEnv* env,
+     tabs_pb::TabState& tab_state) {
+-  base::android::ScopedJavaLocalRef<jobject> j_web_contents_state_buffer;
++  const bool has_page_state = tab_state.has_page_state_bytes() &&
++                              tab_state.page_state_format() != 0 &&
++                              tab_state.has_page_state_version();
++  const int32_t page_state_format =
++      has_page_state ? tab_state.page_state_format() : 0;
++  const int32_t page_state_version =
++      has_page_state ? tab_state.page_state_version()
++                     : tab_state.web_contents_state_version();
++  base::android::ScopedJavaLocalRef<jobject> j_page_state_buffer;
+   // Take ownership of the protobuf's C++ `std::string`, copy its bytes into a
+   // Java-owned direct `ByteBuffer` (`ByteBuffer.allocateDirect`) when
+   // non-empty, and free the C++ `std::string` immediately when `state_bytes`
+-  // goes out of scope on the DB sequence. Once stored in `WebContentsState`,
+-  // the `DirectByteBuffer`'s off-heap memory is owned by Java and freed
+-  // automatically by the Android GC when unreachable (no manual
+-  // `WebContentsState#destroy()` needed).
+-  if (tab_state.has_web_contents_state_bytes()) {
+-    std::unique_ptr<std::string> state_bytes(
+-        tab_state.release_web_contents_state_bytes());
+-    if (!state_bytes->empty() &&
+-        base::IsValueInRangeForNumericType<int>(state_bytes->size())) {
+-      j_web_contents_state_buffer = jni_zero::ByteBufferAllocateDirect(
+-          env, base::checked_cast<int>(state_bytes->size()));
+-      if (j_web_contents_state_buffer) {
+-        base::android::JavaByteBufferToMutableSpan(env,
+-                                                   j_web_contents_state_buffer)
+-            .copy_from(base::as_byte_span(*state_bytes));
+-      }
++  // goes out of scope on the DB sequence.
++  std::unique_ptr<std::string> state_bytes(
++      has_page_state ? tab_state.release_page_state_bytes()
++                     : tab_state.release_web_contents_state_bytes());
++  if (state_bytes && !state_bytes->empty() &&
++      base::IsValueInRangeForNumericType<int>(state_bytes->size())) {
++    j_page_state_buffer = jni_zero::ByteBufferAllocateDirect(
++        env, base::checked_cast<int>(state_bytes->size()));
++    if (j_page_state_buffer) {
++      base::android::JavaByteBufferToMutableSpan(env, j_page_state_buffer)
++          .copy_from(base::as_byte_span(*state_bytes));
+     }
+   }
+ 
+@@ -65,7 +70,7 @@ base::android::ScopedJavaLocalRef<jobject> CreateLoadedTabState(
+   base::android::ScopedJavaLocalRef<jobject> j_tab_state =
+       Java_StorageLoadedData_createTabState(
+           env, tab_state.parent_id(), tab_state.timestamp_millis(),
+-          j_web_contents_state_buffer, tab_state.web_contents_state_version(),
++          j_page_state_buffer, page_state_format, page_state_version,
+           tab_state.opener_app_id(), tab_state.theme_color(),
+           tab_state.launch_type_at_creation(), tab_state.user_agent(),
+           tab_state.last_navigation_committed_timestamp_millis(),
+diff --git a/chrome/browser/android/tab_favicon.cc b/chrome/browser/android/tab_favicon.cc
+index 9101ba04df968b8d5223363eeb0bfdb5bf7d532f..5ea2cd1d0b0dd34dcc1103412d51500719dd3896 100644
+--- a/chrome/browser/android/tab_favicon.cc
++++ b/chrome/browser/android/tab_favicon.cc
+@@ -12,7 +12,6 @@
+ #include "content/public/browser/web_contents.h"
+ #include "skia/ext/image_operations.h"
+ #include "skia/ext/skia_utils_base.h"
+-#include "third_party/blink/public/common/features_generated.h"
+ #include "ui/android/view_android.h"
+ #include "ui/display/display.h"
+ #include "ui/display/screen.h"
+@@ -24,6 +23,7 @@
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+ #include "chrome/android/chrome_jni_headers/TabFavicon_jni.h"
++#include "chrome/android/chrome_jni_headers/TabFaviconRenderer_jni.h"
+ 
+ namespace {
+ 
+@@ -244,11 +244,12 @@ void TabFavicon::OnFaviconUpdated(favicon::FaviconDriver* favicon_driver,
+   }
+ }
+ 
+-static int64_t JNI_TabFavicon_Init(TabAndroid* tab_android,
+-                                   int navigation_transition_favicon_size) {
++static int64_t JNI_TabFaviconRenderer_Init(TabAndroid* tab_android,
++                                         int navigation_transition_favicon_size) {
+   CHECK(tab_android);
+   return reinterpret_cast<intptr_t>(
+       new TabFavicon(tab_android, navigation_transition_favicon_size));
+ }
+ 
+ DEFINE_JNI(TabFavicon)
++DEFINE_JNI(TabFaviconRenderer)
+diff --git a/chrome/browser/android/tab_storage_packager_android.cc b/chrome/browser/android/tab_storage_packager_android.cc
+index c234c42115a18438e7a36840f39e0e31d7583f91..39ed79b2be7fe58b2932886eaf1bc90674209fa4 100644
+--- a/chrome/browser/android/tab_storage_packager_android.cc
++++ b/chrome/browser/android/tab_storage_packager_android.cc
+@@ -50,7 +50,8 @@ struct TabStorageMetadata {
+   bool tab_has_sensitive_content = false;
+   std::optional<std::string> opener_app_id;
+   bool has_pending_load_params = false;
+-  std::optional<std::string> web_contents_state_bytes;
++  std::optional<std::string> page_state_bytes;
++  int32_t page_state_format = 0;
+   int32_t saved_state_version = WebContentsState::kInvalidBufferVersion;
+ };
+ 
+@@ -63,7 +64,8 @@ static void JNI_TabStoragePackager_OnTabStorageMetadataFetched(
+     bool tab_has_sensitive_content,
+     std::optional<std::string> opener_app_id,
+     bool has_pending_load_params,
+-    const base::android::JavaRef<jobject>& web_contents_state_buffer,
++    const base::android::JavaRef<jobject>& page_state_buffer,
++    int32_t page_state_format,
+     int32_t saved_state_version) {
+   auto* metadata = reinterpret_cast<TabStorageMetadata*>(metadata_ptr);
+   metadata->timestamp_millis = timestamp_millis;
+@@ -73,14 +75,15 @@ static void JNI_TabStoragePackager_OnTabStorageMetadataFetched(
+   metadata->tab_has_sensitive_content = tab_has_sensitive_content;
+   metadata->opener_app_id = std::move(opener_app_id);
+   metadata->has_pending_load_params = has_pending_load_params;
+-  if (web_contents_state_buffer &&
++  if (page_state_buffer &&
+       saved_state_version != WebContentsState::kInvalidBufferVersion) {
+     base::span<const uint8_t> buffer_span =
+-        base::android::JavaByteBufferToSpan(env, web_contents_state_buffer);
++        base::android::JavaByteBufferToSpan(env, page_state_buffer);
+     if (!buffer_span.empty()) {
+-      metadata->web_contents_state_bytes =
++      metadata->page_state_bytes =
+           std::string(reinterpret_cast<const char*>(buffer_span.data()),
+                       buffer_span.size());
++      metadata->page_state_format = page_state_format;
+       metadata->saved_state_version = saved_state_version;
+     }
+   }
+@@ -210,13 +213,18 @@ std::unique_ptr<StoragePackage> TabStoragePackagerAndroid::Package(
+       env, tab_android, reinterpret_cast<intptr_t>(&metadata));
+ 
+   std::unique_ptr<base::Pickle> pickle;
+-  if (metadata.has_pending_load_params) {
+-    if (metadata.web_contents_state_bytes.has_value() &&
+-        !metadata.web_contents_state_bytes->empty() &&
++  if (metadata.page_state_format != 0 &&
++      metadata.page_state_bytes.has_value()) {
++    tab_state.set_page_state_bytes(std::move(*metadata.page_state_bytes));
++    tab_state.set_page_state_format(metadata.page_state_format);
++    tab_state.set_page_state_version(metadata.saved_state_version);
++  } else if (metadata.has_pending_load_params) {
++    if (metadata.page_state_bytes.has_value() &&
++        !metadata.page_state_bytes->empty() &&
+         metadata.saved_state_version !=
+             WebContentsState::kInvalidBufferVersion) {
+       tab_state.set_web_contents_state_bytes(
+-          std::move(*metadata.web_contents_state_bytes));
++          std::move(*metadata.page_state_bytes));
+       tab_state.set_web_contents_state_version(metadata.saved_state_version);
+     } else {
+       tab_state.clear_web_contents_state_bytes();
+diff --git a/chrome/browser/android/tabbed_startup_window_policy_delegate_bridge.cc b/chrome/browser/android/tabbed_startup_window_policy_delegate_bridge.cc
+index 8cde00b95b7657044c94fa09262b08bcb8aeee68..a7c07927f190da28d3a4657079f3715ed764311c 100644
+--- a/chrome/browser/android/tabbed_startup_window_policy_delegate_bridge.cc
++++ b/chrome/browser/android/tabbed_startup_window_policy_delegate_bridge.cc
+@@ -16,7 +16,7 @@
+ #include "url/gurl.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/android/chrome_jni_headers/TabbedStartupWindowPolicyDelegate_jni.h"
++#include "chrome/android/startup_window_policy_jni/TabbedStartupWindowPolicyDelegate_jni.h"
+ 
+ namespace chrome::android {
+ 
+diff --git a/chrome/browser/android/usage_stats/usage_stats_bridge.cc b/chrome/browser/android/usage_stats/usage_stats_bridge.cc
+index b512a747376482a0c71272cdb53e94d655ad76b4..2c1570c3a9f3a07307dcc7ebfda09a341b44a891 100644
+--- a/chrome/browser/android/usage_stats/usage_stats_bridge.cc
++++ b/chrome/browser/android/usage_stats/usage_stats_bridge.cc
+@@ -9,17 +9,23 @@
+ #include "base/android/callback_android.h"
+ #include "base/android/jni_array.h"
+ #include "base/android/jni_string.h"
++#include "base/check.h"
++#include "base/files/file_path.h"
+ #include "base/time/time.h"
+ #include "chrome/browser/android/usage_stats/usage_stats_database.h"
+ #include "chrome/browser/android/usage_stats/website_event.pb.h"
+-#include "chrome/browser/history/history_service_factory.h"
+-#include "chrome/browser/profiles/profile.h"
+-#include "chrome/common/pref_names.h"
++#include "chrome/common/usage_stats_pref_names.h"
+ #include "components/history/core/browser/history_service.h"
+ #include "components/pref_registry/pref_registry_syncable.h"
+ 
+-// Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/android/chrome_jni_headers/UsageStatsBridge_jni.h"
++#ifdef VIUM_LOCAL_USAGE_STATS
++#include "chrome/browser/history/android/vium_profile_history.h"
++#include "chrome/browser/profiles/android/vium_profile_database.h"
++#else
++#include "chrome/browser/history/history_service_factory.h"
++#include "chrome/browser/profiles/profile.h"
++#endif
++#include "chrome/android/usage_stats_jni/UsageStatsBridge_jni.h"
+ 
+ using base::android::AppendJavaStringArrayToStringVector;
+ using base::android::JavaArrayOfByteArrayToStringVector;
+@@ -41,26 +47,34 @@ bool isSuccess(UsageStatsDatabase::Error error) {
+ 
+ static int64_t JNI_UsageStatsBridge_Init(JNIEnv* env,
+                                          const JavaRef<jobject>& j_this,
+-                                         Profile* profile) {
++                                         const JavaRef<jobject>& j_profile,
++                                         const std::string& profile_directory) {
++#ifdef VIUM_LOCAL_USAGE_STATS
++  const base::FilePath directory(profile_directory);
++  CHECK(directory.IsAbsolute());
++  auto* history_service = vium::GetLocalHistoryService(directory);
++  auto usage_stats_database = std::make_unique<UsageStatsDatabase>(
++      vium::GetLocalProfileDatabase(directory), directory);
++#else
++  Profile* profile = Profile::FromJavaObject(j_profile);
++  auto* history_service = HistoryServiceFactory::GetForProfile(
++      profile, ServiceAccessType::IMPLICIT_ACCESS);
+   std::unique_ptr<UsageStatsDatabase> usage_stats_database =
+       std::make_unique<UsageStatsDatabase>(profile);
++#endif
+ 
+   UsageStatsBridge* native_usage_stats_bridge =
+-      new UsageStatsBridge(std::move(usage_stats_database), profile, j_this);
++      new UsageStatsBridge(std::move(usage_stats_database), history_service, j_this);
+ 
+   return reinterpret_cast<intptr_t>(native_usage_stats_bridge);
+ }
+ 
+ UsageStatsBridge::UsageStatsBridge(
+     std::unique_ptr<UsageStatsDatabase> usage_stats_database,
+-    Profile* profile,
++    history::HistoryService* history_service,
+     const JavaRef<jobject>& j_this)
+     : usage_stats_database_(std::move(usage_stats_database)),
+-      profile_(profile),
+       j_this_(ScopedJavaGlobalRef<jobject>(j_this)) {
+-  history::HistoryService* history_service =
+-      HistoryServiceFactory::GetForProfile(profile_,
+-                                           ServiceAccessType::IMPLICIT_ACCESS);
+   if (history_service)
+     scoped_history_service_observer_.Observe(history_service);
+ }
+diff --git a/chrome/browser/android/usage_stats/usage_stats_bridge.h b/chrome/browser/android/usage_stats/usage_stats_bridge.h
+index c6c5b333370de8a3e1e138e27e4bd5d92ae8f201..9220a1e0df8cc677f1ee4191779fcecc6c1059a5 100644
+--- a/chrome/browser/android/usage_stats/usage_stats_bridge.h
++++ b/chrome/browser/android/usage_stats/usage_stats_bridge.h
+@@ -10,7 +10,6 @@
+ #include <vector>
+ 
+ #include "base/android/scoped_java_ref.h"
+-#include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
+ #include "base/scoped_observation.h"
+ #include "chrome/browser/android/usage_stats/usage_stats_database.h"
+@@ -38,7 +37,7 @@ class UsageStatsBridge : public history::HistoryServiceObserver {
+  public:
+   explicit UsageStatsBridge(
+       std::unique_ptr<UsageStatsDatabase> usage_stats_database,
+-      Profile* profile,
++      history::HistoryService* history_service,
+       const JavaRef<jobject>& j_this);
+ 
+   UsageStatsBridge(const UsageStatsBridge&) = delete;
+@@ -113,8 +112,6 @@ class UsageStatsBridge : public history::HistoryServiceObserver {
+ 
+   std::unique_ptr<UsageStatsDatabase> usage_stats_database_;
+ 
+-  raw_ptr<Profile> profile_;
+-
+   base::android::ScopedJavaGlobalRef<jobject> j_this_;
+ 
+   base::ScopedObservation<history::HistoryService,
+diff --git a/chrome/browser/android/usage_stats/usage_stats_database.cc b/chrome/browser/android/usage_stats/usage_stats_database.cc
+index 976b6e480b31892317f1e2d1ad97c95f0519547e..92dd4f5adb7948449a8eefb2439961c2b2aef5a1 100644
+--- a/chrome/browser/android/usage_stats/usage_stats_database.cc
++++ b/chrome/browser/android/usage_stats/usage_stats_database.cc
+@@ -9,14 +9,17 @@
+ 
+ #include "base/functional/bind.h"
+ #include "base/functional/callback.h"
++#include "base/files/file_path.h"
+ #include "base/strings/safe_sprintf.h"
+ #include "base/strings/strcat.h"
+ #include "base/task/sequenced_task_runner.h"
+ #include "base/task/thread_pool.h"
+ #include "chrome/browser/android/usage_stats/website_event.pb.h"
+-#include "chrome/browser/profiles/profile.h"
+ #include "components/leveldb_proto/public/proto_database_provider.h"
++#ifndef VIUM_LOCAL_USAGE_STATS
++#include "chrome/browser/profiles/profile.h"
+ #include "content/public/browser/storage_partition.h"
++#endif
+ 
+ namespace usage_stats {
+ 
+@@ -34,28 +37,36 @@ const int kUnixTimeDigits = 11;
+ // zero-filled (example: 1548353315 => 01548353315).
+ const char kUnixTimeFormat[] = "%011d";
+ 
+-UsageStatsDatabase::UsageStatsDatabase(Profile* profile)
+-    : website_event_db_initialized_(false),
+-      suspension_db_initialized_(false),
+-      token_mapping_db_initialized_(false) {
++#ifndef VIUM_LOCAL_USAGE_STATS
++UsageStatsDatabase::UsageStatsDatabase(Profile* profile) {
+   ProtoDatabaseProvider* db_provider =
+       profile->GetDefaultStoragePartition()->GetProtoDatabaseProvider();
++  OpenDatabases(*db_provider, profile->GetPath());
++}
++#endif
++
++UsageStatsDatabase::UsageStatsDatabase(ProtoDatabaseProvider& provider,
++                                       const base::FilePath& profile_directory) {
++  OpenDatabases(provider, profile_directory);
++}
+ 
+-  base::FilePath usage_stats_dir = profile->GetPath().Append(kNamespace);
++void UsageStatsDatabase::OpenDatabases(ProtoDatabaseProvider& provider,
++                                      const base::FilePath& profile_directory) {
++  base::FilePath usage_stats_dir = profile_directory.Append(kNamespace);
+ 
+   scoped_refptr<base::SequencedTaskRunner> db_task_runner =
+       base::ThreadPool::CreateSequencedTaskRunner(
+           {base::MayBlock(), base::TaskPriority::BEST_EFFORT});
+ 
+-  website_event_db_ = db_provider->GetDB<WebsiteEvent>(
++  website_event_db_ = provider.GetDB<WebsiteEvent>(
+       leveldb_proto::ProtoDbType::USAGE_STATS_WEBSITE_EVENT,
+       usage_stats_dir.Append(kEventsDbName), db_task_runner);
+ 
+-  suspension_db_ = db_provider->GetDB<Suspension>(
++  suspension_db_ = provider.GetDB<Suspension>(
+       leveldb_proto::ProtoDbType::USAGE_STATS_SUSPENSION,
+       usage_stats_dir.Append(kSuspensionsDbName), db_task_runner);
+ 
+-  token_mapping_db_ = db_provider->GetDB<TokenMapping>(
++  token_mapping_db_ = provider.GetDB<TokenMapping>(
+       leveldb_proto::ProtoDbType::USAGE_STATS_TOKEN_MAPPING,
+       usage_stats_dir.Append(kTokensDbName), db_task_runner);
+ 
+@@ -69,10 +80,7 @@ UsageStatsDatabase::UsageStatsDatabase(
+     std::unique_ptr<ProtoDatabase<TokenMapping>> token_mapping_db)
+     : website_event_db_(std::move(website_event_db)),
+       suspension_db_(std::move(suspension_db)),
+-      token_mapping_db_(std::move(token_mapping_db)),
+-      website_event_db_initialized_(false),
+-      suspension_db_initialized_(false),
+-      token_mapping_db_initialized_(false) {
++      token_mapping_db_(std::move(token_mapping_db)) {
+   InitializeDBs();
+ }
+ 
+diff --git a/chrome/browser/android/usage_stats/usage_stats_database.h b/chrome/browser/android/usage_stats/usage_stats_database.h
+index 2ae57e830798893f0629b176c4e95e6c1a4d8fc5..cd54c2f7763989f7277941cd8c215923713fa83d 100644
+--- a/chrome/browser/android/usage_stats/usage_stats_database.h
++++ b/chrome/browser/android/usage_stats/usage_stats_database.h
+@@ -19,6 +19,14 @@
+ 
+ class Profile;
+ 
++namespace base {
++class FilePath;
++}
++
++namespace leveldb_proto {
++class ProtoDatabaseProvider;
++}
++
+ namespace usage_stats {
+ 
+ class WebsiteEvent;
+@@ -50,6 +58,8 @@ class UsageStatsDatabase {
+ 
+   // Initializes the database with user |profile|.
+   explicit UsageStatsDatabase(Profile* profile);
++  UsageStatsDatabase(leveldb_proto::ProtoDatabaseProvider& provider,
++                     const base::FilePath& profile_directory);
+ 
+   UsageStatsDatabase(const UsageStatsDatabase&) = delete;
+   UsageStatsDatabase& operator=(const UsageStatsDatabase&) = delete;
+@@ -101,6 +111,9 @@ class UsageStatsDatabase {
+       std::unique_ptr<ProtoDatabase<TokenMapping>> token_mapping_db);
+ 
+  private:
++  void OpenDatabases(leveldb_proto::ProtoDatabaseProvider& provider,
++                     const base::FilePath& profile_directory);
++
+   void InitializeDBs();
+ 
+   void OnWebsiteEventInitDone(bool retry,
+@@ -146,9 +159,9 @@ class UsageStatsDatabase {
+   std::unique_ptr<ProtoDatabase<TokenMapping>> token_mapping_db_;
+ 
+   // Track initialization state of proto databases.
+-  bool website_event_db_initialized_;
+-  bool suspension_db_initialized_;
+-  bool token_mapping_db_initialized_;
++  bool website_event_db_initialized_ = false;
++  bool suspension_db_initialized_ = false;
++  bool token_mapping_db_initialized_ = false;
+ 
+   // Store callbacks for delayed execution once database is initialized.
+   base::queue<base::OnceClosure> website_event_db_callbacks_;
+diff --git a/chrome/browser/android/warmup_manager.cc b/chrome/browser/android/warmup_manager.cc
+index 4bca9ecfd6827df2340b85cd90d1a78c9044e1e1..11c001a0f3459fae9dc5d07cfa1abca289ae1969 100644
+--- a/chrome/browser/android/warmup_manager.cc
++++ b/chrome/browser/android/warmup_manager.cc
+@@ -14,11 +14,11 @@
+ #include "url/gurl.h"
+ 
+ // Must come after all headers that specialize FromJniType() / ToJniType().
+-#include "chrome/android/chrome_jni_headers/WarmupManager_jni.h"
++#include "chrome/android/chrome_jni_headers/WarmupNetwork_jni.h"
+ 
+ using base::android::JavaRef;
+ 
+-static void JNI_WarmupManager_StartPreconnectPredictorInitialization(
++static void JNI_WarmupNetwork_StartPreconnectPredictorInitialization(
+     JNIEnv* env,
+     Profile* profile) {
+   auto* loading_predictor =
+@@ -28,7 +28,7 @@ static void JNI_WarmupManager_StartPreconnectPredictorInitialization(
+   loading_predictor->StartInitialization();
+ }
+ 
+-static void JNI_WarmupManager_PreconnectUrlAndSubresources(
++static void JNI_WarmupNetwork_PreconnectUrlAndSubresources(
+     JNIEnv* env,
+     Profile* profile,
+     const std::string& url_str) {
+@@ -44,7 +44,7 @@ static void JNI_WarmupManager_PreconnectUrlAndSubresources(
+   }
+ }
+ 
+-static void JNI_WarmupManager_StartPrefetchFromCct(
++static void JNI_WarmupNetwork_StartPrefetchFromCct(
+     JNIEnv* env,
+     content::WebContents* web_contents,
+     const GURL& url,
+@@ -54,4 +54,4 @@ static void JNI_WarmupManager_StartPrefetchFromCct(
+       ->StartPrefetchFromCCT(url, juse_prefetch_proxy, trusted_source_origin);
+ }
+ 
+-DEFINE_JNI(WarmupManager)
++DEFINE_JNI(WarmupNetwork)

@@ -1,0 +1,705 @@
+diff --git a/components/browsing_data/content/android/BUILD.gn b/components/browsing_data/content/android/BUILD.gn
+index e7585f06730d5c9dc7fb31d8295e69453a59a0c6..9cae66cb8cd3628644b9f81a68ddd6fbd6d4eb58 100644
+--- a/components/browsing_data/content/android/BUILD.gn
++++ b/components/browsing_data/content/android/BUILD.gn
+@@ -3,6 +3,7 @@
+ # found in the LICENSE file.
+ 
+ import("//build/config/android/rules.gni")
++import("//build/config/android/vium.gni")
+ import("//third_party/jni_zero/jni_zero.gni")
+ 
+ static_library("android") {
+@@ -21,7 +22,6 @@ static_library("android") {
+ }
+ 
+ android_library("java") {
+-  srcjar_deps = [ ":jni_headers" ]
+   sources = [
+     "java/src/org/chromium/components/browsing_data/content/BrowsingDataInfo.java",
+     "java/src/org/chromium/components/browsing_data/content/BrowsingDataModel.java",
+@@ -29,6 +29,7 @@ android_library("java") {
+ 
+   deps = [
+     "//base:base_java",
++    "//base:service_loader_java",
+     "//build/android:build_java",
+     "//content/public/android:content_full_java",
+     "//third_party/androidx:androidx_annotation_annotation_java",
+@@ -36,6 +37,10 @@ android_library("java") {
+     "//url:gurl_java",
+   ]
+ 
++  if (!vium_webview_apk) {
++    srcjar_deps = [ ":jni_headers" ]
++    sources += [ "java/src/org/chromium/components/browsing_data/content/ChromiumBrowsingDataModel.java" ]
++  }
+   resources_package = "org.chromium.components.browsing_data.content"
+ }
+ 
+diff --git a/components/browsing_data/content/android/java/src/org/chromium/components/browsing_data/content/BrowsingDataInfo.java b/components/browsing_data/content/android/java/src/org/chromium/components/browsing_data/content/BrowsingDataInfo.java
+index ec971d1e62ac98638bbb0f550ccd833f366bf955..6ef7bd96797bae9eef6904644e3d43dbac3b4ec1 100644
+--- a/components/browsing_data/content/android/java/src/org/chromium/components/browsing_data/content/BrowsingDataInfo.java
++++ b/components/browsing_data/content/android/java/src/org/chromium/components/browsing_data/content/BrowsingDataInfo.java
+@@ -18,14 +18,25 @@ public class BrowsingDataInfo implements Serializable {
+     private final int mCookieCount;
+     private final long mStorageSize;
+     private final boolean mImportantDomain;
++    private final boolean mHasUnmeasuredData;
+ 
+     @VisibleForTesting
+     public BrowsingDataInfo(
+             Origin origin, int cookieCount, long storageSize, boolean importantDomain) {
++        this(origin, cookieCount, storageSize, importantDomain, false);
++    }
++
++    public BrowsingDataInfo(Origin origin, int cookieCount, long storageSize,
++            boolean importantDomain, boolean hasUnmeasuredData) {
+         mOrigin = origin;
+         mCookieCount = cookieCount;
+         mStorageSize = storageSize;
+         mImportantDomain = importantDomain;
++        mHasUnmeasuredData = hasUnmeasuredData;
++    }
++
++    public boolean hasUnmeasuredData() {
++        return mHasUnmeasuredData;
+     }
+ 
+     public Origin getOrigin() {
+diff --git a/components/browsing_data/content/android/java/src/org/chromium/components/browsing_data/content/BrowsingDataModel.java b/components/browsing_data/content/android/java/src/org/chromium/components/browsing_data/content/BrowsingDataModel.java
+index 57c190a8e137e49e056ae28d43acd0ba03890170..e438b7c259e6b9afa80dc5d72d5e1e93fce71364 100644
+--- a/components/browsing_data/content/android/java/src/org/chromium/components/browsing_data/content/BrowsingDataModel.java
++++ b/components/browsing_data/content/android/java/src/org/chromium/components/browsing_data/content/BrowsingDataModel.java
+@@ -11,6 +11,7 @@ import org.jni_zero.JniTypeToken;
+ import org.jni_zero.JniUniquePtr;
+ import org.jni_zero.NativeMethods;
+ 
++import org.chromium.base.ServiceLoaderUtil;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
+ import org.chromium.content_public.browser.BrowserContextHandle;
+@@ -18,13 +19,39 @@ import org.chromium.url.Origin;
+ 
+ import java.util.HashMap;
+ import java.util.Map;
++import java.util.Objects;
++import java.util.function.BiPredicate;
+ 
+ @NullMarked
+ public class BrowsingDataModel {
+     @JniType("::BrowsingDataModelAndroid")
+     interface NativeBrowsingDataModelAndroid extends JniTypeToken {}
+ 
++    public interface NativeBindings {
++        Natives get();
++    }
++
++    private static final @Nullable NativeBindings sNativeBindings =
++            ServiceLoaderUtil.maybeCreate(NativeBindings.class);
++
+     private @Nullable JniUniquePtr<NativeBrowsingDataModelAndroid> mNativeBrowsingDataModel;
++    private @Nullable Map<Origin, BrowsingDataInfo> mLocalData;
++    private @Nullable BiPredicate<String, Runnable> mLocalDeletion;
++
++    public static BrowsingDataModel createLocal(Map<Origin, BrowsingDataInfo> data,
++            BiPredicate<String, Runnable> removeData) {
++        return new BrowsingDataModel(data, removeData);
++    }
++
++    private BrowsingDataModel(Map<Origin, BrowsingDataInfo> data,
++            BiPredicate<String, Runnable> removeData) {
++        mLocalData = new HashMap<>(data);
++        mLocalDeletion = removeData;
++    }
++
++    private static Natives getNativeBindings() {
++        return Objects.requireNonNull(sNativeBindings).get();
++    }
+ 
+     private BrowsingDataModel(
+             JniUniquePtr<NativeBrowsingDataModelAndroid> nativeBrowsingDataModel) {
+@@ -44,9 +71,10 @@ public class BrowsingDataModel {
+      */
+     public Map<Origin, BrowsingDataInfo> getBrowsingDataInfo(
+             BrowserContextHandle browserContext, boolean fetchImportant) {
++        if (mLocalData != null) return new HashMap<>(mLocalData);
+         assert mNativeBrowsingDataModel != null;
+         Map<Origin, BrowsingDataInfo> map = new HashMap<>();
+-        return BrowsingDataModelJni.get()
++        return getNativeBindings()
+                 .getBrowsingDataInfo(mNativeBrowsingDataModel, browserContext, map, fetchImportant);
+     }
+ 
+@@ -57,11 +85,26 @@ public class BrowsingDataModel {
+      * @param completed Completion callback to be called when removal is completed.
+      */
+     public void removeBrowsingData(String host, Runnable completed) {
++        if (mLocalDeletion != null) {
++            if (!mLocalDeletion.test(host, completed)) {
++                throw new IllegalStateException("Could not delete site data");
++            }
++            return;
++        }
+         assert mNativeBrowsingDataModel != null;
+-        BrowsingDataModelJni.get().removeBrowsingData(mNativeBrowsingDataModel, host, completed);
++        getNativeBindings().removeBrowsingData(mNativeBrowsingDataModel, host, completed);
++    }
++
++    public boolean tryRemoveLocalBrowsingData(String host, Runnable completed) {
++        return mLocalDeletion != null && mLocalDeletion.test(host, completed);
+     }
+ 
+     public void releaseModel() {
++        if (mLocalData != null) {
++            mLocalData = null;
++            mLocalDeletion = null;
++            return;
++        }
+         assert mNativeBrowsingDataModel != null;
+         mNativeBrowsingDataModel.destroy();
+         mNativeBrowsingDataModel = null;
+@@ -78,7 +121,7 @@ public class BrowsingDataModel {
+     }
+ 
+     @NativeMethods
+-    interface Natives {
++    public interface Natives {
+         Map<Origin, BrowsingDataInfo> getBrowsingDataInfo(
+                 JniPtr<NativeBrowsingDataModelAndroid> self,
+                 BrowserContextHandle browserContext,
+diff --git a/components/browsing_data/core/BUILD.gn b/components/browsing_data/core/BUILD.gn
+index b47729f093237d55e189751f60a4230298e31ecf..522ddaf89c3a71eed63e04de8a1c9617ddc3894b 100644
+--- a/components/browsing_data/core/BUILD.gn
++++ b/components/browsing_data/core/BUILD.gn
+@@ -2,10 +2,81 @@
+ # Use of this source code is governed by a BSD-style license that can be
+ # found in the LICENSE file.
+ 
++import("//build/config/android/vium.gni")
++
+ if (is_android) {
+   import("//build/config/android/rules.gni")
+ }
+ 
++source_set("time_period") {
++  sources = [
++    "time_period.cc",
++    "time_period.h",
++  ]
++  public_deps = [ "//base" ]
++}
++
++source_set("history_counter_text") {
++  sources = [
++    "history_counter_text.cc",
++    "history_counter_text.h",
++  ]
++  deps = [
++    "//base",
++    "//components/strings",
++    "//ui/base",
++  ]
++}
++
++source_set("autofill_counter_text") {
++  sources = [
++    "autofill_counter_text.cc",
++    "autofill_counter_text.h",
++  ]
++  deps = [
++    "//base",
++    "//components/strings",
++    "//ui/base",
++  ]
++}
++
++source_set("password_counter_data") {
++  sources = [
++    "password_counter_data.cc",
++    "password_counter_data.h",
++  ]
++  public_deps = [
++    "//base",
++    "//components/password_manager/core/browser/password_store:password_store_interface",
++  ]
++  deps = [ "//net" ]
++}
++
++source_set("password_counter_text") {
++  sources = [
++    "password_counter_text.cc",
++    "password_counter_text.h",
++  ]
++  deps = [
++    "//base",
++    "//components/strings",
++    "//ui/base",
++  ]
++}
++
++source_set("autofill_counter_data") {
++  sources = [
++    "autofill_counter_data.cc",
++    "autofill_counter_data.h",
++  ]
++  public_deps = [ "//base" ]
++  if (is_android && vium_webview_apk) {
++    deps = [ "//components/autofill/core/browser:local_personal_data_manager" ]
++  } else {
++    deps = [ "//components/autofill/core/browser" ]
++  }
++}
++
+ static_library("core") {
+   sources = [
+     "browsing_data_policies_utils.cc",
+@@ -32,7 +103,13 @@ static_library("core") {
+     "pref_names.h",
+   ]
+ 
++  public_deps = [ ":time_period" ]
+   deps = [
++    ":autofill_counter_data",
++    ":autofill_counter_text",
++    ":history_counter_text",
++    ":password_counter_data",
++    ":password_counter_text",
+     "//base",
+     "//components/autofill/core/browser",
+     "//components/bookmarks/browser",
+@@ -57,7 +134,10 @@ if (is_android) {
+   java_cpp_enum("browsing_data_utils_javagen") {
+     # External code should depend on ":java" instead.
+     visibility = [ ":*" ]
+-    sources = [ "browsing_data_utils.h" ]
++    sources = [
++      "browsing_data_utils.h",
++      "time_period.h",
++    ]
+   }
+ 
+   java_cpp_enum("cookie_or_cache_deletion_choice_javagen") {
+@@ -66,10 +146,16 @@ if (is_android) {
+     sources = [ "cookie_or_cache_deletion_choice.h" ]
+   }
+ 
++  java_cpp_strings("prefs_srcjar") {
++    sources = [ "pref_names.h" ]
++    class_name = "org.chromium.chrome.browser.browsing_data.BrowsingDataPref"
++  }
++
+   android_library("java") {
+     srcjar_deps = [
+       ":browsing_data_utils_javagen",
+       ":cookie_or_cache_deletion_choice_javagen",
++      ":prefs_srcjar",
+     ]
+     deps = [ "//third_party/androidx:androidx_annotation_annotation_java" ]
+   }
+diff --git a/components/browsing_data/core/browsing_data_utils.cc b/components/browsing_data/core/browsing_data_utils.cc
+index abef3a8b98b9695939bd8bdaee610ea70291f23b..997999c904d0d9a302026289d5ca7b79dfc88ddd 100644
+--- a/components/browsing_data/core/browsing_data_utils.cc
++++ b/components/browsing_data/core/browsing_data_utils.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "components/browsing_data/core/browsing_data_utils.h"
++#include "components/browsing_data/core/autofill_counter_text.h"
+ 
+ #include <optional>
+ #include <string>
+@@ -20,40 +21,14 @@
+ #include "components/browsing_data/core/counters/history_counter.h"
+ #include "components/browsing_data/core/counters/passwords_counter.h"
+ #include "components/browsing_data/core/features.h"
++#include "components/browsing_data/core/history_counter_text.h"
++#include "components/browsing_data/core/password_counter_text.h"
+ #include "components/browsing_data/core/pref_names.h"
+ #include "components/prefs/pref_service.h"
+ #include "components/strings/grit/components_strings.h"
+ #include "ui/base/l10n/l10n_util.h"
+ 
+ namespace {
+-// Creates a string like "for a.com, b.com, and 4 more" for the password
+-// counter.
+-std::u16string CreatePasswordDomainExamples(
+-    int password_count,
+-    const std::vector<std::string> domain_examples) {
+-  DCHECK_GE(password_count,
+-            base::checked_cast<browsing_data::BrowsingDataCounter::ResultInt>(
+-                domain_examples.size()));
+-  DCHECK_EQ(domain_examples.empty(), password_count == 0);
+-  std::vector<std::u16string> replacements;
+-
+-  replacements.emplace_back(base::UTF8ToUTF16(domain_examples[0]));
+-  if (domain_examples.size() > 1) {
+-    replacements.emplace_back(base::UTF8ToUTF16(domain_examples[1]));
+-  }
+-  if (password_count > 2 && domain_examples.size() > 1) {
+-    replacements.emplace_back(l10n_util::GetPluralStringFUTF16(
+-        IDS_DEL_PASSWORDS_COUNTER_AND_X_MORE, password_count - 2));
+-  }
+-  std::u16string domains_list = base::ReplaceStringPlaceholders(
+-      l10n_util::GetPluralStringFUTF16(IDS_DEL_PASSWORDS_DOMAINS_DISPLAY,
+-                                       (domain_examples.size() > 1)
+-                                           ? password_count
+-                                           : domain_examples.size()),
+-      replacements, nullptr);
+-  return domains_list;
+-}
+-
+ // Constructs the text to be displayed by the history counter from the given
+ // `history_result`. The string is based on the unique domains within the
+ // deletion range and if there are synced entries within the deletion range.
+@@ -67,42 +42,9 @@ std::u16string CreateHistoryCounterString(
+     return l10n_util::GetStringUTF16(IDS_CLEAR_BROWSING_DATA_CALCULATING);
+   }
+ 
+-  browsing_data::BrowsingDataCounter::ResultInt unique_domains_count =
+-      history_result->Value();
+-
+-  if (unique_domains_count == 0) {
+-    if (history_result->has_synced_visits()) {
+-      return l10n_util::GetStringUTF16(IDS_DEL_NO_BROWSING_HISTORY_SYNC_TEXT);
+-    }
+-    return l10n_util::GetStringUTF16(IDS_DEL_NO_BROWSING_HISTORY_TEXT);
+-  }
+-  std::u16string last_visited_domain =
+-      base::UTF8ToUTF16(history_result->last_visited_domain());
+-  CHECK(!last_visited_domain.empty());
+-
+-  unique_domains_count--;
+-  if (unique_domains_count > 0) {
+-    std::u16string domain_count_string;
+-    if (history_result->has_synced_visits()) {
+-      domain_count_string = l10n_util::GetPluralStringFUTF16(
+-          IDS_DEL_BROWSING_HISTORY_DOMAIN_COUNT_SYNC_TEXT,
+-          unique_domains_count);
+-    } else {
+-      domain_count_string = l10n_util::GetPluralStringFUTF16(
+-          IDS_DEL_BROWSING_HISTORY_DOMAIN_COUNT_TEXT, unique_domains_count);
+-    }
+-    return l10n_util::GetStringFUTF16(
+-        IDS_DEL_BROWSING_HISTORY_COUNTER_MULTIPLE_DOMAINS_TEXT,
+-        last_visited_domain, domain_count_string);
+-  }
+-
+-  if (history_result->has_synced_visits()) {
+-    return l10n_util::GetStringFUTF16(
+-        IDS_DEL_BROWSING_HISTORY_COUNTER_SINGLE_DOMAIN_SYNC_TEXT,
+-        last_visited_domain);
+-  }
+-  return l10n_util::GetStringFUTF16(
+-      IDS_DEL_BROWSING_HISTORY_COUNTER_SINGLE_DOMAIN_TEXT, last_visited_domain);
++  return browsing_data::FormatHistoryCounterText(
++      history_result->Value(), history_result->last_visited_domain(),
++      history_result->has_synced_visits());
+ }
+ }  // namespace
+ 
+@@ -111,40 +53,6 @@ namespace browsing_data {
+ const char kDeleteBrowsingDataDialogHistogram[] =
+     "Privacy.DeleteBrowsingData.Dialog";
+ 
+-base::Time CalculateBeginDeleteTime(TimePeriod time_period) {
+-  base::TimeDelta diff;
+-  base::Time delete_begin_time = base::Time::Now();
+-  switch (time_period) {
+-    case TimePeriod::LAST_15_MINUTES:
+-      diff = base::Minutes(15);
+-      break;
+-    case TimePeriod::LAST_HOUR:
+-      diff = base::Hours(1);
+-      break;
+-    case TimePeriod::LAST_DAY:
+-      diff = base::Hours(24);
+-      break;
+-    case TimePeriod::LAST_WEEK:
+-      diff = base::Hours(7 * 24);
+-      break;
+-    case TimePeriod::FOUR_WEEKS:
+-      diff = base::Hours(4 * 7 * 24);
+-      break;
+-    case TimePeriod::ALL_TIME:
+-    case TimePeriod::OLDER_THAN_30_DAYS:
+-      delete_begin_time = base::Time();
+-      break;
+-  }
+-  return delete_begin_time - diff;
+-}
+-
+-base::Time CalculateEndDeleteTime(TimePeriod time_period) {
+-  if (time_period == TimePeriod::OLDER_THAN_30_DAYS) {
+-    return base::Time::Now() - base::Days(30);
+-  }
+-  return base::Time::Max();
+-}
+-
+ void RecordDeletionForPeriod(TimePeriod period) {
+   switch (period) {
+     case TimePeriod::LAST_15_MINUTES:
+@@ -225,45 +133,10 @@ std::u16string GetCounterTextFromResult(
+     const PasswordsCounter::PasswordsResult* password_result =
+         static_cast<const PasswordsCounter::PasswordsResult*>(result);
+ 
+-    std::vector<std::u16string> parts;
+-    BrowsingDataCounter::ResultInt profile_passwords = password_result->Value();
+-
+-    if (profile_passwords) {
+-      parts.emplace_back(base::ReplaceStringPlaceholders(
+-          l10n_util::GetPluralStringFUTF16(
+-              password_result->is_sync_enabled()
+-                  ? IDS_DEL_PASSWORDS_COUNTER_SYNCED
+-                  : IDS_DEL_PASSWORDS_COUNTER,
+-              profile_passwords),
+-          CreatePasswordDomainExamples(profile_passwords,
+-                                       password_result->domain_examples()),
+-          nullptr));
+-    }
+-
+-    if (password_result->account_passwords()) {
+-      parts.emplace_back(base::ReplaceStringPlaceholders(
+-          l10n_util::GetPluralStringFUTF16(
+-              IDS_DEL_ACCOUNT_PASSWORDS_COUNTER,
+-              password_result->account_passwords()),
+-          CreatePasswordDomainExamples(
+-              password_result->account_passwords(),
+-              password_result->account_domain_examples()),
+-          nullptr));
+-    }
+-
+-    switch (parts.size()) {
+-      case 0:
+-        return l10n_util::GetStringUTF16(
+-            IDS_DEL_PASSWORDS_AND_SIGNIN_DATA_COUNTER_NONE);
+-      case 1:
+-        return parts[0];
+-      case 2:
+-        return l10n_util::GetStringFUTF16(
+-            IDS_DEL_PASSWORDS_AND_SIGNIN_DATA_COUNTER_COMBINATION, parts[0],
+-            parts[1]);
+-      default:
+-        NOTREACHED();
+-    }
++    return FormatPasswordCounterText(
++        password_result->Value(), password_result->domain_examples(),
++        password_result->is_sync_enabled(), password_result->account_passwords(),
++        password_result->account_domain_examples());
+   }
+ 
+   if (pref_name == prefs::kDeleteDownloadHistory) {
+@@ -308,57 +181,9 @@ std::u16string GetCounterTextFromResult(
+     AutofillCounter::ResultInt num_suppressions =
+         autofill_result->num_suppressions();
+ 
+-    std::vector<std::u16string> displayed_strings;
+-
+-    if (num_payment_methods) {
+-      displayed_strings.push_back(l10n_util::GetPluralStringFUTF16(
+-          IDS_DEL_AUTOFILL_COUNTER_PAYMENT_METHODS, num_payment_methods));
+-    }
+-    if (num_addresses) {
+-      displayed_strings.push_back(l10n_util::GetPluralStringFUTF16(
+-          IDS_DEL_AUTOFILL_COUNTER_ADDRESSES, num_addresses));
+-    }
+-
+-    // Autocomplete suggestions, Autofill AI entities and entity suppressions
+-    // are not enumerated with a count. They are either shown as "Other data"
+-    // on their own, or appended as "and more" to the enumeration of payment
+-    // methods and addresses.
+-    if (num_suggestions + num_entities + num_suppressions > 0) {
+-      displayed_strings.push_back(l10n_util::GetStringUTF16(
+-          displayed_strings.empty() ? IDS_DEL_AUTOFILL_COUNTER_OTHER_DATA
+-                                    : IDS_DEL_AUTOFILL_COUNTER_AND_MORE));
+-    }
+-
+-    // TODO(crbug.com/371539581): Exclude payment methods from this part,
+-    // because it can be attributed as "synced", while payment methods are
+-    // always local.
+-    std::u16string payment_methods_addresses_autocomplete_entries_part;
+-    switch (displayed_strings.size()) {
+-      case 0:
+-        payment_methods_addresses_autocomplete_entries_part =
+-            l10n_util::GetStringUTF16(IDS_DEL_AUTOFILL_COUNTER_EMPTY);
+-        break;
+-      case 1:
+-        payment_methods_addresses_autocomplete_entries_part =
+-            displayed_strings[0];
+-        break;
+-      case 2:
+-        payment_methods_addresses_autocomplete_entries_part =
+-            l10n_util::GetStringFUTF16(IDS_DEL_AUTOFILL_COUNTER_TWO_TYPES,
+-                                       displayed_strings[0],
+-                                       displayed_strings[1]);
+-        break;
+-      case 3:
+-        payment_methods_addresses_autocomplete_entries_part =
+-            l10n_util::GetStringFUTF16(
+-                IDS_DEL_AUTOFILL_COUNTER_THREE_TYPES, displayed_strings[0],
+-                displayed_strings[1], displayed_strings[2]);
+-        break;
+-      default:
+-        NOTREACHED();
+-    }
+-
+-    return payment_methods_addresses_autocomplete_entries_part;
++    return FormatAutofillCounterText(num_payment_methods, num_addresses,
++                                     num_suggestions, num_entities,
++                                     num_suppressions);
+   }
+ 
+   NOTREACHED();
+diff --git a/components/browsing_data/core/browsing_data_utils.h b/components/browsing_data/core/browsing_data_utils.h
+index 9b8c798e94223f5a602dad62884387d70f0781b2..d3dba10db38a85795f6a022ec443073c2619f441 100644
+--- a/components/browsing_data/core/browsing_data_utils.h
++++ b/components/browsing_data/core/browsing_data_utils.h
+@@ -12,6 +12,7 @@
+ #include "base/time/time.h"
+ #include "build/build_config.h"
+ #include "components/browsing_data/core/counters/browsing_data_counter.h"
++#include "components/browsing_data/core/time_period.h"
+ #include "net/cookies/cookie_constants.h"
+ 
+ namespace browsing_data {
+@@ -45,27 +46,6 @@ enum class BrowsingDataType {
+ };
+ // LINT.ThenChange(/chrome/browser/resources/settings/clear_browsing_data_dialog/clear_browsing_data_browser_proxy.ts:BrowsingDataType)
+ 
+-// Time period ranges available when doing browsing data removals.
+-// These values are persisted to logs. Entries should not be renumbered and
+-// numeric values should never be reused. Keep in sync with respective enums in
+-// tools/metrics/histograms/metadata/settings/enums.xml and
+-// c/b/r/s/clear_browsing_data_dialog/clear_browsing_data_browser_proxy.ts
+-//
+-// A Java counterpart will be generated for this enum.
+-// GENERATED_JAVA_ENUM_PACKAGE: org.chromium.chrome.browser.browsing_data
+-// LINT.IfChange(TimePeriod)
+-enum class TimePeriod {
+-  LAST_HOUR = 0,
+-  LAST_DAY = 1,
+-  LAST_WEEK = 2,
+-  FOUR_WEEKS = 3,
+-  ALL_TIME = 4,
+-  OLDER_THAN_30_DAYS = 5,
+-  LAST_15_MINUTES = 6,
+-  TIME_PERIOD_LAST = LAST_15_MINUTES
+-};
+-// LINT.ThenChange(/chrome/browser/resources/settings/clear_browsing_data_dialog/clear_browsing_data_browser_proxy.ts:TimePeriod)
+-
+ // These values are persisted to logs. Entries should not be renumbered and
+ // numeric values should never be reused.
+ //
+@@ -133,12 +113,6 @@ enum class DeleteBrowsingDataDialogAction {
+ };
+ // LINT.ThenChange(//tools/metrics/histograms/metadata/privacy/enums.xml:DeleteBrowsingDataDialogAction)
+ 
+-// Calculate the begin time for the deletion range specified by |time_period|.
+-base::Time CalculateBeginDeleteTime(TimePeriod time_period);
+-
+-// Calculate the end time for the deletion range specified by |time_period|.
+-base::Time CalculateEndDeleteTime(TimePeriod time_period);
+-
+ // Records the UMA action of UI-triggered data deletion for |time_period|.
+ void RecordDeletionForPeriod(TimePeriod time_period);
+ 
+diff --git a/components/browsing_data/core/counters/autofill_counter.cc b/components/browsing_data/core/counters/autofill_counter.cc
+index 2407cecd3c5c1a855e0cfc60a267521be02594f8..3dfa262dcb085afc723e0e7e20cbffaee0ad8f8c 100644
+--- a/components/browsing_data/core/counters/autofill_counter.cc
++++ b/components/browsing_data/core/counters/autofill_counter.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "components/browsing_data/core/counters/autofill_counter.h"
++#include "components/browsing_data/core/autofill_counter_data.h"
+ 
+ #include <algorithm>
+ #include <cstdint>
+@@ -82,22 +83,10 @@ void AutofillCounter::Count() {
+                              ? GetPeriodEnd()
+                              : period_end_for_testing_;
+ 
+-  // Credit cards.
+-  num_credit_cards_ = std::ranges::count_if(
+-      personal_data_manager_->payments_data_manager().GetLocalCreditCards(),
+-      [start, end](const autofill::CreditCard* card) {
+-        return (card->usage_history().modification_date() >= start &&
+-                card->usage_history().modification_date() < end);
+-      });
+-
+-  // Addresses.
+-  num_addresses_ = std::ranges::count_if(
+-      personal_data_manager_->address_data_manager().GetProfilesByRecordType(
+-          autofill::AutofillProfile::RecordType::kLocalOrSyncable),
+-      [start, end](const autofill::AutofillProfile* address) {
+-        return (address->usage_history().modification_date() >= start &&
+-                address->usage_history().modification_date() < end);
+-      });
++  const AutofillProfileCounts counts =
++      CountAutofillProfileData(*personal_data_manager_, start, end);
++  num_credit_cards_ = counts.credit_cards;
++  num_addresses_ = counts.addresses;
+ 
+   // AutofillAI entities.
+   if (entity_data_manager_) {
+diff --git a/components/browsing_data/core/counters/passwords_counter.cc b/components/browsing_data/core/counters/passwords_counter.cc
+index 5900e85fdeb213f36bb256a78338355889885ba1..afaf7ca814e4e039ce523692b530446f7b82d7e3 100644
+--- a/components/browsing_data/core/counters/passwords_counter.cc
++++ b/components/browsing_data/core/counters/passwords_counter.cc
+@@ -13,6 +13,7 @@
+ #include "base/scoped_observation.h"
+ #include "base/time/time.h"
+ #include "build/build_config.h"
++#include "components/browsing_data/core/password_counter_data.h"
+ #include "components/browsing_data/core/pref_names.h"
+ #include "components/password_manager/core/browser/features/password_features.h"
+ #include "components/password_manager/core/browser/password_manager_client.h"
+@@ -22,7 +23,6 @@
+ #include "components/sync/base/user_selectable_type.h"
+ #include "components/sync/service/sync_service.h"
+ #include "components/sync/service/sync_user_settings.h"
+-#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
+ #include "url/gurl.h"
+ 
+ namespace browsing_data {
+@@ -150,37 +150,9 @@ void PasswordStoreFetcher::OnGetPasswordStoreResultsOrErrorFrom(
+   std::vector<password_manager::StoredCredential> results =
+       std::move(*results_or_error);
+ 
+-  std::erase_if(
+-      results, [this](const password_manager::StoredCredential& form) {
+-        return (form.date_created < start_ || form.date_created >= end_);
+-      });
+-  num_passwords_ = results.size();
+-  std::sort(results.begin(), results.end(),
+-            [](const password_manager::StoredCredential& a,
+-               const password_manager::StoredCredential& b) {
+-              return a.times_used_in_html_form > b.times_used_in_html_form;
+-            });
+-
+-  std::vector<std::string> sorted_domains;
+-  for (const auto& result : results) {
+-    std::string domain = net::registry_controlled_domains::GetDomainAndRegistry(
+-        result.url,
+-        net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
+-    if (domain.empty())
+-      domain = result.url.GetHost();
+-    sorted_domains.emplace_back(domain);
+-  }
+-  // Only consecutive duplicates are removed below. Since we're only listing two
+-  // example domains, this guarantees that the two examples given will not be
+-  // the same, but there may still be duplicate domains stored in the
+-  // sorted_domains vector.
+-  sorted_domains.erase(
+-      std::unique(sorted_domains.begin(), sorted_domains.end()),
+-      sorted_domains.end());
+-  if (sorted_domains.size() > 0)
+-    domain_examples_.emplace_back(sorted_domains[0]);
+-  if (sorted_domains.size() > 1)
+-    domain_examples_.emplace_back(sorted_domains[1]);
++  auto data = CountPasswordData(std::move(results), start_, end_);
++  num_passwords_ = data.count;
++  domain_examples_ = std::move(data.domain_examples);
+ 
+   std::move(fetch_complete_).Run();
+ }
