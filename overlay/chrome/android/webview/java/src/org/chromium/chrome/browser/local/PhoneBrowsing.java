@@ -49,6 +49,7 @@ public final class PhoneBrowsing extends ActivityTabTabObserver
     private final MenuButton mMenu;
     private final LinearLayout mButtons;
     private final View.OnClickListener mShowMenu;
+    private final View.OnLongClickListener mHoldMenu;
     private final SharedPreferences mPrefs;
     private boolean mReturning;
 
@@ -105,6 +106,12 @@ public final class PhoneBrowsing extends ActivityTabTabObserver
         super(activity.getActivityTabProvider());
         mActivity = activity;
         mShowMenu = v -> QuickActions.show(activity);
+        mHoldMenu = v -> {
+            var action = PhoneGestures.Slot.HOLD.get(prefs);
+            if (action != null && action.available(activity.getActivityTab())) action.run(activity);
+            else QuickActions.showFullMenu(activity);
+            return true;
+        };
         mToolbar = toolbar;
         mPrefs = prefs;
         mButtons = toolbar.findViewById(R.id.toolbar_buttons);
@@ -152,7 +159,11 @@ public final class PhoneBrowsing extends ActivityTabTabObserver
         });
         activity.getLifecycleDispatcher().register(this);
         prefs.registerOnSharedPreferenceChangeListener(this);
-        TabModelUtils.runOnTabStateInitialized(activity.getTabModelSelector(), selector -> update());
+        TabModelUtils.runOnTabStateInitialized(activity.getTabModelSelector(), selector -> {
+            if (mActivity.isDestroyed()) return;
+            update();
+            PhoneGestures.install(activity);
+        });
     }
 
     private boolean enabled() {
@@ -179,6 +190,8 @@ public final class PhoneBrowsing extends ActivityTabTabObserver
         mKeep.setVisibility(canKeep(tab) ? View.VISIBLE : View.GONE);
         boolean quick = enabled() && tab != null && !tab.isDestroyed() && !tab.isOffTheRecord();
         mMenu.setMenuClickListener(quick ? mShowMenu : null);
+        mMenu.getImageButton().setOnLongClickListener(quick ? mHoldMenu : null);
+        mMenu.getImageButton().setLongClickable(quick);
         updatePinned();
     }
 
@@ -286,6 +299,7 @@ public final class PhoneBrowsing extends ActivityTabTabObserver
     public void onDestroy() {
         mPrefs.unregisterOnSharedPreferenceChangeListener(this);
         mMenu.setMenuClickListener(null);
+        mMenu.getImageButton().setOnLongClickListener(null);
         destroy();
     }
 }

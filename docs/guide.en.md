@@ -23,6 +23,24 @@ On phones, the toolbar starts at the bottom. Chromium may temporarily move it to
 
 Tap **Full menu** for all the original Chromium commands. **Classic layout** restores the original new tab page, address bar suggestions and menu. Your shortcut order and pinned action stay on this device and return when you switch back.
 
+## One-handed gestures and link previews
+
+In a regular tab, tap **⋮ → Gestures** to see your assignments. Hold **History** and drag it to **Swipe left**. Swiping left on the address bar now opens your history. To change it, drag **Downloads** onto the same spot. Tap an assigned action to restore the default.
+
+| Gesture | Default action |
+| --- | --- |
+| Swipe left or right on the address bar | Switch to the adjacent tab |
+| Swipe toward the screen center | Show all tabs. Swipe up from the bottom bar or down from the top bar |
+| Hold **⋮** | Open the full Chromium menu |
+
+Custom swipes take effect when you lift your finger. Slide back to where you started to cancel. If an action is unavailable on the current page, the gesture keeps its default behavior. Page scrolling and Android’s edge gestures stay unchanged.
+
+Hold a link to see actions at the bottom of the screen. Drag them to rearrange them independently of your home page shortcuts. Tap **Full menu** for the other commands available for that link.
+
+Choose **Preview page** to load the destination. Tap the handle to expand or shrink the preview. Drag the handle down or tap Close to return to the article. The new tab button at the top right reloads the current preview URL in a new tab. Form entries and scroll position stay in the preview.
+
+Previews use your regular cookies and site settings, so sites may recognize your existing sign-in. Incognito tabs and Classic layout keep their original gestures and menus.
+
 ## Recommendations and translation
 
 - To **revisit a page**, turn on **Settings → Local recommendations**. New tabs suggest pages from your bookmarks and history on this device. You can hide individual suggestions. Recommendations are off by default.

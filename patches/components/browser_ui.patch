@@ -2532,3 +2532,27 @@ index d231606854131de46be58e31c5c6045f5bcacf19..95656ab8dfbbfdd56f4c6adbf27cef44
      }
  
      public int getCompositedVisibilityForTesting() {
+diff --git a/components/browser_ui/widget/android/java/src/org/chromium/components/browser_ui/widget/gesture/SwipeGestureListener.java b/components/browser_ui/widget/android/java/src/org/chromium/components/browser_ui/widget/gesture/SwipeGestureListener.java
+index c7f0ae79bc4df8e7bdf9efa71d5e7372792c010e..dde119d86d117c1df0efce5802df0898646b26e6 100644
+--- a/components/browser_ui/widget/android/java/src/org/chromium/components/browser_ui/widget/gesture/SwipeGestureListener.java
++++ b/components/browser_ui/widget/android/java/src/org/chromium/components/browser_ui/widget/gesture/SwipeGestureListener.java
+@@ -87,6 +87,10 @@ public class SwipeGestureListener extends SimpleOnGestureListener {
+         /** @param end The last motion event canceling the swipe. */
+         default void onSwipeFinished() {}
+ 
++        default void onSwipeFinished(MotionEvent event) {
++            onSwipeFinished();
++        }
++
+         /**
+          * @param direction The {@link ScrollDirection} representing the swipe direction.
+          * @param current The first down motion event triggering the swipe.
+@@ -167,7 +171,7 @@ public class SwipeGestureListener extends SimpleOnGestureListener {
+             final int action = event.getAction();
+             if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)
+                     && mDirection != ScrollDirection.UNKNOWN) {
+-                mHandler.onSwipeFinished();
++                mHandler.onSwipeFinished(event);
+                 mDirection = ScrollDirection.UNKNOWN;
+                 consumed = true;
+             }

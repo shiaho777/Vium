@@ -1,9 +1,12 @@
 package org.chromium.chrome.browser.contextmenu;
 
+import android.app.Dialog;
+
 import org.chromium.base.metrics.RecordHistogram;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.engine.PageLinkContextMenu;
+import org.chromium.chrome.browser.settings.LocalBrowserFeatures;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabHidingType;
 import org.chromium.chrome.browser.tab.TabNavigation;
@@ -20,6 +23,8 @@ import org.chromium.url.GURL;
 @NullMarked
 public final class LinkContextMenu implements TabObserver {
     private final ContextMenuCoordinator mMenu;
+    private @Nullable Dialog mShortcuts;
+    private boolean mFullMenu;
 
     private LinkContextMenu(ContextMenuCoordinator menu) {
         mMenu = menu;
@@ -61,7 +66,11 @@ public final class LinkContextMenu implements TabObserver {
         var menu = new ContextMenuCoordinator(activity, 0, null, populator.hasCustomItems());
         var observer = new LinkContextMenu(menu);
         tab.addObserver(observer);
-        menu.displayLinkMenu(
+        Runnable close = () -> {
+            tab.removeObserver(observer);
+            release(populator, params, factory);
+        };
+        Runnable original = () -> menu.displayLinkMenu(
                 window,
                 link.view(),
                 tab.getProfile(),
@@ -77,10 +86,30 @@ public final class LinkContextMenu implements TabObserver {
                             "ContextMenu.Shown." + ContextMenuUtils.getContextMenuTypeForHistogram(params),
                             true);
                 },
-                () -> {
-                    tab.removeObserver(observer);
-                    release(populator, params, factory);
+                close);
+        var features = LocalBrowserFeatures.get();
+        var shortcuts = features == null ? null : features.createLinkMenu(
+                activity, tab, target, items, id -> {
+                    if (!isCurrent(tab, link)) return;
+                    if (id == 0) observer.mFullMenu = true;
+                    else populator.onItemSelected(id);
                 });
+        if (shortcuts == null) {
+            original.run();
+            return;
+        }
+        observer.mShortcuts = shortcuts;
+        shortcuts.setOnDismissListener(dialog -> {
+            observer.mShortcuts = null;
+            if (observer.mFullMenu && isCurrent(tab, link)) original.run();
+            else close.run();
+        });
+        shortcuts.show();
+    }
+
+    private void dismiss() {
+        if (mShortcuts != null) mShortcuts.dismiss();
+        else mMenu.dismiss();
     }
 
     private static boolean isCurrent(Tab tab, PageLinkContextMenu link) {
@@ -101,31 +130,31 @@ public final class LinkContextMenu implements TabObserver {
 
     @Override
     public void onHidden(Tab tab, @TabHidingType int type) {
-        mMenu.dismiss();
+        dismiss();
     }
 
     @Override
     public void onClosingStateChanged(Tab tab, boolean closing) {
-        if (closing) mMenu.dismiss();
+        if (closing) dismiss();
     }
 
     @Override
     public void onDestroyed(Tab tab) {
-        mMenu.dismiss();
+        dismiss();
     }
 
     @Override
     public void onContentChanged(Tab tab) {
-        mMenu.dismiss();
+        dismiss();
     }
 
     @Override
     public void onPrimaryNavigationStarted(Tab tab, TabNavigation navigation) {
-        mMenu.dismiss();
+        dismiss();
     }
 
     @Override
     public void onActivityAttachmentChanged(Tab tab, @Nullable WindowAndroid window) {
-        mMenu.dismiss();
+        dismiss();
     }
 }

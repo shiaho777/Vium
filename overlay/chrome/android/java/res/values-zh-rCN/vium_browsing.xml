@@ -17,4 +17,13 @@
     <string name="vium_unpin">从工具栏移除</string>
     <string name="vium_move_earlier">向前移动</string>
     <string name="vium_full_menu">完整菜单</string>
+    <string name="vium_gestures">手势</string>
+    <string name="vium_swipe_left">左滑</string>
+    <string name="vium_swipe_right">右滑</string>
+    <string name="vium_swipe_inward">向内滑</string>
+    <string name="vium_hold_menu">长按 ⋮</string>
+    <string name="vium_gesture_default">默认</string>
+    <string name="vium_gesture_hint">拖到对应的工具栏手势上，点已分配的功能可恢复默认</string>
+    <string name="vium_link_hint">长按拖动，调整链接操作顺序</string>
+    <string name="vium_preview_failed">无法预览此网页</string>
 </resources>

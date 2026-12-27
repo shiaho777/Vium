@@ -17,4 +17,13 @@
     <string name="vium_unpin">Unpin from toolbar</string>
     <string name="vium_move_earlier">Move earlier</string>
     <string name="vium_full_menu">Full menu</string>
+    <string name="vium_gestures">Gestures</string>
+    <string name="vium_swipe_left">Swipe left</string>
+    <string name="vium_swipe_right">Swipe right</string>
+    <string name="vium_swipe_inward">Swipe inward</string>
+    <string name="vium_hold_menu">Hold ⋮</string>
+    <string name="vium_gesture_default">Default</string>
+    <string name="vium_gesture_hint">Drag an action to a toolbar gesture. Tap an assignment to reset it.</string>
+    <string name="vium_link_hint">Hold and drag to reorder link actions</string>
+    <string name="vium_preview_failed">Could not preview this page</string>
 </resources>

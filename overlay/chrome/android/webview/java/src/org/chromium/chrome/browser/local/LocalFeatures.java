@@ -1,6 +1,7 @@
 package org.chromium.chrome.browser.local;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.net.Uri;
@@ -34,8 +35,11 @@ import org.chromium.chrome.R;
 import org.chromium.chrome.browser.ChromeTabbedActivity;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.settings.LocalBrowserFeatures;
+import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.components.browser_ui.settings.ChromeBasePreference;
 import org.chromium.components.browser_ui.settings.ChromeSwitchPreference;
+import org.chromium.ui.modelutil.MVCListAdapter.ModelList;
+import org.chromium.url.GURL;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -44,6 +48,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 @ServiceImpl(LocalBrowserFeatures.class)
 public final class LocalFeatures implements LocalBrowserFeatures {
@@ -85,6 +90,14 @@ public final class LocalFeatures implements LocalBrowserFeatures {
             return true;
         });
         fragment.getPreferenceScreen().addPreference(feed);
+    }
+
+    @Override
+    public Dialog createLinkMenu(Activity activity, Tab tab, GURL target,
+            List<ModelList> items, IntConsumer select) {
+        if (!(activity instanceof ChromeTabbedActivity browser) || !PhoneBrowsing.enabled(activity)
+                || tab.isOffTheRecord() || browser.getActivityTab() != tab) return null;
+        return QuickActions.linkMenu(browser, tab, target, items, select);
     }
 
     @Override

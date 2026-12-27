@@ -30,12 +30,20 @@ import org.chromium.chrome.browser.toolbar.ToolbarPositionController;
 import org.chromium.chrome.browser.translate.TranslateUtils;
 import org.chromium.components.browser_ui.styles.SemanticColorUtils;
 import org.chromium.components.embedder_support.util.UrlUtilities;
+import org.chromium.components.url_formatter.SchemeDisplay;
+import org.chromium.components.url_formatter.UrlFormatter;
+import org.chromium.ui.listmenu.ListMenuItemProperties;
+import org.chromium.ui.modelutil.MVCListAdapter.ModelList;
+import org.chromium.url.GURL;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.IntConsumer;
 
 final class QuickActions extends LinearLayout implements SharedPreferences.OnSharedPreferenceChangeListener {
-    private enum Action {
+    enum Action {
         BOOKMARKS(R.id.all_bookmarks_menu_id, R.string.menu_bookmarks, R.drawable.ic_star_filled_24dp),
         HISTORY(R.id.open_history_menu_id, R.string.menu_history, R.drawable.ic_history_24dp),
         DOWNLOADS(R.id.downloads_menu_id, R.string.menu_downloads, R.drawable.ic_download_done_24dp),
@@ -47,7 +55,15 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
         READING_LIST(R.id.show_reading_list_menu_id, R.string.menu_reading_list, R.drawable.ic_reading_list_folder_24dp),
         RECENT(R.id.recent_tabs_menu_id, R.string.menu_recent_tabs, R.drawable.ic_recent_tabs_bulk_20dp),
         INCOGNITO(R.id.new_incognito_tab_menu_id, R.string.menu_new_incognito_tab, R.drawable.ic_incognito),
-        SETTINGS(R.id.preferences_id, R.string.menu_settings, R.drawable.settings_cog);
+        SETTINGS(R.id.preferences_id, R.string.menu_settings, R.drawable.settings_cog),
+        PREVIEW(R.id.contextmenu_open_in_ephemeral_tab, R.drawable.ic_visibility_black),
+        OPEN_LINK(R.id.contextmenu_open_in_new_tab, R.drawable.ic_open_in_new),
+        COPY_LINK(R.id.contextmenu_copy_link_address, R.drawable.ic_link_24dp),
+        SHARE_LINK(R.id.contextmenu_share_link, R.drawable.ic_share_white_24dp),
+        GROUP_LINK(R.id.contextmenu_open_in_new_tab_in_group, R.drawable.ic_tab_group_24dp),
+        READ_LATER(R.id.contextmenu_read_later, R.drawable.ic_reading_list_folder_24dp),
+        SAVE_LINK(R.id.contextmenu_save_link_as, R.drawable.ic_file_download_white_24dp),
+        COPY_TEXT(R.id.contextmenu_copy_link_text, R.drawable.ic_content_copy);
 
         final int command;
         final int title;
@@ -57,6 +73,10 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
             this.command = command;
             this.title = title;
             this.icon = icon;
+        }
+
+        Action(int command, int icon) {
+            this(command, 0, icon);
         }
 
         boolean available(Tab tab) {
@@ -89,9 +109,19 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
     }
 
     private static final List<String> DEFAULTS = new ArrayList<>();
+    private static final List<String> LINK_DEFAULTS = new ArrayList<>();
+    private static final String LINK_PREF = "quick_link_actions";
     static {
-        for (Action action : Action.values()) DEFAULTS.add(action.name());
+        for (Action action : Action.values()) {
+            (action.title == 0 ? LINK_DEFAULTS : DEFAULTS).add(action.name());
+        }
     }
+
+    static Action action(String key) {
+        return DEFAULTS.contains(key) ? Action.valueOf(key) : null;
+    }
+
+    private record Link(Tab source, GURL url, Map<Integer, CharSequence> labels, IntConsumer select) {}
 
     private final ChromeTabbedActivity mActivity;
     private final SharedPreferences mPrefs;
@@ -100,6 +130,9 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
     private final int mSecondary;
     private QuickOrder mOrder;
     private TextView mPinSlot;
+    private Link mLink;
+    private boolean mEditingGestures;
+    private LinearLayout mGestureSlots;
 
     static void attachHome(LinearLayout parent) {
         if (!(ContextUtils.activityFromContext(parent.getContext()) instanceof ChromeTabbedActivity activity)
@@ -120,19 +153,45 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
             showFullMenu(activity);
             return;
         }
-        var sheet = new BottomSheetDialog(activity);
-        var scroll = new NestedScrollView(sheet.getContext());
-        scroll.addView(new QuickActions(activity, sheet));
-        sheet.setContentView(scroll);
-        sheet.getBehavior().setSkipCollapsed(true);
-        sheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        var sheet = createSheet(activity, null);
         DestroyObserver destroy = sheet::dismiss;
         activity.getLifecycleDispatcher().register(destroy);
         sheet.setOnDismissListener(dialog -> activity.getLifecycleDispatcher().unregister(destroy));
         sheet.show();
     }
 
-    private static void showFullMenu(ChromeTabbedActivity activity) {
+    static BottomSheetDialog linkMenu(ChromeTabbedActivity activity, Tab tab, GURL url,
+            List<ModelList> items, IntConsumer select) {
+        var labels = new HashMap<Integer, CharSequence>();
+        for (var group : items) {
+            for (var item : group) {
+                var model = item.model;
+                if (!model.containsKey(ListMenuItemProperties.MENU_ITEM_ID)
+                        || !model.get(ListMenuItemProperties.ENABLED)) continue;
+                labels.put(model.get(ListMenuItemProperties.MENU_ITEM_ID),
+                        model.get(ListMenuItemProperties.TITLE));
+            }
+        }
+        if (!labels.containsKey(Action.OPEN_LINK.command)) return null;
+        if (LinkPreview.allowed(url)) {
+            labels.put(Action.PREVIEW.command, activity.getString(R.string.contextmenu_open_in_ephemeral_tab));
+        }
+        return createSheet(activity, new Link(tab, url, labels, select));
+    }
+
+    private static BottomSheetDialog createSheet(ChromeTabbedActivity activity, Link link) {
+        var sheet = new BottomSheetDialog(activity);
+        var scroll = new NestedScrollView(sheet.getContext());
+        var content = new QuickActions(activity, sheet);
+        content.mLink = link;
+        scroll.addView(content);
+        sheet.setContentView(scroll);
+        sheet.getBehavior().setSkipCollapsed(true);
+        sheet.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        return sheet;
+    }
+
+    static void showFullMenu(ChromeTabbedActivity activity) {
         activity.getMenuOrKeyboardActionController().onMenuOrKeyboardAction(R.id.show_menu, false);
     }
 
@@ -191,7 +250,8 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
-        if (QuickOrder.PREF.equals(key) || PhoneBrowsing.CLASSIC.equals(key)) post(this::refresh);
+        if ((mLink == null ? QuickOrder.PREF : LINK_PREF).equals(key)
+                || PhoneBrowsing.CLASSIC.equals(key)) post(this::refresh);
     }
 
     private int dp(int value) {
@@ -232,15 +292,24 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
         var tab = mActivity.getActivityTab();
         if (tab == null || tab.isDestroyed() || tab.isOffTheRecord()) return;
         setVisibility(VISIBLE);
-        mOrder = read(mPrefs);
-        if (mSheet != null) addView(label(mActivity.getString(R.string.vium_drag_hint), 13, mSecondary));
+        if (mLink != null) {
+            mOrder = QuickOrder.read(LINK_DEFAULTS, mPrefs.getString(LINK_PREF, ""));
+            var origin = label(UrlFormatter.formatUrlForSecurityDisplay(mLink.url(), SchemeDisplay.SHOW),
+                    15, SemanticColorUtils.getDefaultTextColor(mActivity));
+            origin.setTextDirection(TEXT_DIRECTION_LTR);
+            addView(origin);
+            addView(label(mActivity.getString(R.string.vium_link_hint), 13, mSecondary));
+        } else {
+            mOrder = read(mPrefs);
+            if (mSheet != null) addView(label(mActivity.getString(R.string.vium_drag_hint), 13, mSecondary));
+        }
         int count = 0;
         LinearLayout row = null;
         String previous = null;
         for (String key : mOrder.keys()) {
             var action = Action.valueOf(key);
             if (mSheet == null && action.pageOnly()) continue;
-            if (!action.available(tab)) continue;
+            if (mLink != null ? !mLink.labels().containsKey(action.command) : !action.available(tab)) continue;
             if (count % 4 == 0) {
                 row = new LinearLayout(mActivity);
                 if (count == 0) surface(row, SemanticColorUtils.getColorSurfaceContainerHigh(mActivity));
@@ -251,10 +320,11 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
             if (++count == 4 && mSheet == null) break;
         }
         if (row != null && count % 4 != 0) row.setWeightSum(4);
-        addPinSlot();
+        if (mLink == null) addPinSlot();
         if (mSheet == null) {
             addRecentTabs();
         } else {
+            if (mLink == null) addGestureSlots();
             addFullMenu();
         }
     }
@@ -263,7 +333,8 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
         String key = action.name();
         boolean pinned = key.equals(mOrder.pinned());
         int color = pinned ? mAccent : SemanticColorUtils.getDefaultTextColor(mActivity);
-        var view = label(mActivity.getString(action.title(tab)), 12, color);
+        var view = label(mLink == null ? mActivity.getString(action.title(tab))
+                : mLink.labels().get(action.command), 12, color);
         view.setMinHeight(dp(76));
         view.setMaxLines(2);
         view.setEllipsize(TextUtils.TruncateAt.END);
@@ -273,14 +344,24 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
         icon.setBounds(0, 0, dp(24), dp(24));
         view.setCompoundDrawables(null, icon, null, null);
         view.setOnClickListener(v -> {
+            if (mLink != null) {
+                if (action == Action.PREVIEW) {
+                    LinkPreview.show(mActivity, mSheet, mLink.source(), mLink.url());
+                } else {
+                    mLink.select().accept(action.command);
+                    mSheet.dismiss();
+                }
+                return;
+            }
             if (mSheet != null) mSheet.dismiss();
             action.run(mActivity);
         });
         view.setOnLongClickListener(v -> {
-            mPinSlot.setVisibility(VISIBLE);
+            if (mLink == null) mPinSlot.setVisibility(VISIBLE);
+            if (mGestureSlots != null) mGestureSlots.setVisibility(VISIBLE);
             var data = new ClipData("", new String[]{"application/vnd.vium.action"}, new ClipData.Item(key));
             boolean started = v.startDragAndDrop(data, new DragShadowBuilder(v), action, 0);
-            if (!started && mSheet == null) mPinSlot.setVisibility(GONE);
+            if (!started) endDrag();
             return started;
         });
         view.setOnDragListener((v, event) -> drag(v, event, key));
@@ -288,10 +369,22 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
             ViewCompat.addAccessibilityAction(view, mActivity.getString(R.string.vium_move_earlier),
                     (v, args) -> save(mOrder.move(key, previous)));
         }
+        if (mLink != null) return view;
         ViewCompat.addAccessibilityAction(view, mActivity.getString(
                 pinned ? R.string.vium_unpin : R.string.vium_pin),
                 (v, args) -> save(mOrder.pin(pinned ? "" : key)));
+        if (mSheet != null) {
+            for (var slot : PhoneGestures.Slot.values()) {
+                ViewCompat.addAccessibilityAction(view, mActivity.getString(slot.title),
+                        (v, args) -> assign(slot, action));
+            }
+        }
         return view;
+    }
+
+    private void endDrag() {
+        if (mSheet == null) mPinSlot.setVisibility(GONE);
+        if (mGestureSlots != null && !mEditingGestures) mGestureSlots.setVisibility(GONE);
     }
 
     private boolean drag(View view, DragEvent event, String target) {
@@ -302,9 +395,7 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
             case DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
                 if (target == null) surface(view, SemanticColorUtils.getColorSurfaceContainerHigh(mActivity));
                 else view.setBackground(null);
-                if (mSheet == null && event.getAction() == DragEvent.ACTION_DRAG_ENDED) {
-                    mPinSlot.setVisibility(GONE);
-                }
+                if (event.getAction() == DragEvent.ACTION_DRAG_ENDED) endDrag();
             }
             case DragEvent.ACTION_DROP -> {
                 String key = action.name();
@@ -315,7 +406,9 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
     }
 
     private boolean save(QuickOrder order) {
-        if (!order.equals(mOrder)) mPrefs.edit().putString(QuickOrder.PREF, order.save()).apply();
+        if (!order.equals(mOrder)) {
+            mPrefs.edit().putString(mLink == null ? QuickOrder.PREF : LINK_PREF, order.save()).apply();
+        }
         return true;
     }
 
@@ -333,13 +426,60 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
     }
 
     private void addFullMenu() {
+        var row = new LinearLayout(mActivity);
+        if (mLink == null) {
+            var gestures = label(mActivity.getString(R.string.vium_gestures), 15, mAccent);
+            gestures.setMinHeight(dp(52));
+            gestures.setOnClickListener(v -> {
+                mEditingGestures = !mEditingGestures;
+                mGestureSlots.setVisibility(mEditingGestures ? VISIBLE : GONE);
+            });
+            row.addView(gestures, new LayoutParams(0, -2, 1));
+        }
         var all = label(mActivity.getString(R.string.vium_full_menu), 15, mAccent);
         all.setMinHeight(dp(52));
         all.setOnClickListener(v -> {
+            if (mLink != null) {
+                mLink.select().accept(0);
+                mSheet.dismiss();
+                return;
+            }
             mSheet.dismiss();
             mActivity.getWindow().getDecorView().post(() -> showFullMenu(mActivity));
         });
-        addView(all, new LayoutParams(-1, -2));
+        row.addView(all, new LayoutParams(0, -2, 1));
+        addView(row, new LayoutParams(-1, -2));
+    }
+
+    private boolean assign(PhoneGestures.Slot slot, Action action) {
+        mPrefs.edit().putString(slot.key, action == null ? null : action.name()).apply();
+        mEditingGestures = true;
+        post(this::refresh);
+        return true;
+    }
+
+    private void addGestureSlots() {
+        mGestureSlots = new LinearLayout(mActivity);
+        mGestureSlots.setOrientation(VERTICAL);
+        mGestureSlots.setVisibility(mEditingGestures ? VISIBLE : GONE);
+        mGestureSlots.addView(label(mActivity.getString(R.string.vium_gesture_hint), 12, mSecondary));
+        var row = new LinearLayout(mActivity);
+        for (var slot : PhoneGestures.Slot.values()) {
+            var action = slot.get(mPrefs);
+            int title = action == null ? R.string.vium_gesture_default : action.title;
+            var view = label(mActivity.getString(slot.title) + "\n" + mActivity.getString(title),
+                    12, action == null ? mSecondary : mAccent);
+            view.setMinHeight(dp(54));
+            if (action != null) view.setOnClickListener(v -> assign(slot, null));
+            view.setOnDragListener((v, event) -> {
+                if (!(event.getLocalState() instanceof Action dropped) || dropped.title == 0) return false;
+                if (event.getAction() == DragEvent.ACTION_DROP) return assign(slot, dropped);
+                return drag(v, event, slot.key);
+            });
+            row.addView(view, new LayoutParams(0, -1, 1));
+        }
+        mGestureSlots.addView(row, new LayoutParams(-1, -2));
+        addView(mGestureSlots, new LayoutParams(-1, -2));
     }
 
     private void addRecentTabs() {
