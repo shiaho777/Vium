@@ -154,6 +154,7 @@ final class WebViewPageSessionCheck {
             results.putString("webview_superseded_pending_post", "passed");
             checkPageViewportAndThumbnail(server);
             results.putString("webview_page_viewport_and_thumbnail", "passed");
+            results.putString("webview_preview_tab_handoff", "passed");
             results.putString("webview_vertical_scroll_events", "passed");
             checkFindInPage(server);
             results.putString("webview_find_in_page", "passed");
@@ -457,6 +458,7 @@ final class WebViewPageSessionCheck {
                                     dragDeltas.isEmpty() && dragEnds.isEmpty(),
                                     "A script scroll changed the browser controls"));
             checkVerticalScrollEvents(session, view, dragDeltas, dragEnds);
+            checkPreviewHandoff(activity, session, view, observer);
             main(
                     () -> {
                         session.setVisibility(PageVisibility.HIDDEN);
@@ -468,6 +470,48 @@ final class WebViewPageSessionCheck {
             main(session::close);
             main(activity::finish);
         }
+    }
+
+    private void checkPreviewHandoff(
+            FileChooserTestActivity activity, WebViewPageSession session, WebView view,
+            PageLoadObserver preview) throws Exception {
+        evaluate(session, """
+                history.pushState({ step: 2 }, '', '#draft');
+                window.draft = document.body.appendChild(document.createElement('input'));
+                window.draft.value = 'unsent';
+                window.scrollTo(0, 420);
+                """);
+        await(() -> view.getScrollY() > 0 && session.canGoBack()
+                        && view.getUrl().endsWith("#draft"),
+                "Preview did not reach its draft");
+        waitForVisualState(view);
+        int scroll = main(view::getScrollY);
+        String url = main(view::getUrl);
+        var tab = new LoadEvents();
+        main(() -> {
+            require(session.getPreviewTabFactory(tab) == null, "A different owner took the preview");
+            var factory = session.getPreviewTabFactory(preview);
+            var adopted = factory.create(activity, activity::attach, tab);
+            require(view.getParent() == null, "The preview still owns the view");
+            adopted.setWindowContext(activity);
+            adopted.prepareNewPage(false, true).attach();
+            require(adopted == session && adopted.getSurface() == view, "Preview was replaced");
+            require(session.getPreviewTabFactory(preview) == null, "Preview was handed off twice");
+            require(tab.finished.size() == 1 && tab.finished.get(0).url().equals(url),
+                    "The tab did not adopt the current URL");
+        });
+        await(view::isAttachedToWindow, "The tab did not attach the preview");
+        waitForVisualState(view);
+        require(main(view::getScrollY) == scroll, "The tab lost the preview scroll position");
+        require("true".equals(evaluate(session,
+                        "window.draft?.value === 'unsent' && history.state?.step === 2")),
+                "The tab lost JavaScript, form or history state");
+        main(() -> {
+            require(tab.sequence.isEmpty(), "Promotion triggered another page load");
+            session.goBack();
+        });
+        await(() -> !view.getUrl().endsWith("#draft") && session.canGoForward(),
+                "Preview history did not survive promotion");
     }
 
     private void checkVerticalScrollEvents(

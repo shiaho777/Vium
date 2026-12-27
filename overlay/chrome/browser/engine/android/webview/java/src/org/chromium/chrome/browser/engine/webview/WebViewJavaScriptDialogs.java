@@ -9,6 +9,8 @@ import org.chromium.chrome.browser.engine.PageJavaScriptDialogRequest;
 import org.chromium.chrome.browser.engine.PageJavaScriptDialogRequest.Type;
 import org.chromium.chrome.browser.engine.PageLoadObserver;
 
+import java.util.function.Supplier;
+
 @NullMarked
 final class WebViewJavaScriptDialogs {
     private record Pending(
@@ -20,11 +22,11 @@ final class WebViewJavaScriptDialogs {
     private record Alert(
             @Nullable String documentUrl, @Nullable String requestingUrl, String message) {}
 
-    private final PageLoadObserver mObserver;
+    private final Supplier<PageLoadObserver> mObserver;
     private @Nullable Pending mPending;
     private @Nullable Alert mDeferredAlert;
 
-    WebViewJavaScriptDialogs(PageLoadObserver observer) {
+    WebViewJavaScriptDialogs(Supplier<PageLoadObserver> observer) {
         mObserver = observer;
     }
 
@@ -47,7 +49,7 @@ final class WebViewJavaScriptDialogs {
                         initialValue,
                         value -> onResult(token, value));
         mPending = new Pending(token, request, result, onCancel);
-        mObserver.onPageJavaScriptDialogRequested(request);
+        mObserver.get().onPageJavaScriptDialogRequested(request);
     }
 
     void deferAlert(
@@ -92,7 +94,7 @@ final class WebViewJavaScriptDialogs {
         mPending = null;
         disconnect(pending);
         if (pending.result() != null) reply(pending.result(), pending.request().kind(), null);
-        mObserver.onPageJavaScriptDialogCanceled(pending.request());
+        mObserver.get().onPageJavaScriptDialogCanceled(pending.request());
     }
 
     void abandon() {
@@ -100,7 +102,7 @@ final class WebViewJavaScriptDialogs {
         Pending pending = mPending;
         if (pending == null) return;
         mPending = null;
-        mObserver.onPageJavaScriptDialogCanceled(pending.request());
+        mObserver.get().onPageJavaScriptDialogCanceled(pending.request());
     }
 
     private void onResult(Object token, @Nullable String value) {

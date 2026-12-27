@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 @NullMarked
 final class WebViewPermissionRequests {
@@ -35,13 +36,13 @@ final class WebViewPermissionRequests {
     private final IdentityHashMap<Object, Pending> mPending = new IdentityHashMap<>();
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final WebViewSitePermissions mSettings;
-    private final PageLoadObserver mObserver;
+    private final Supplier<PageLoadObserver> mObserver;
     private final Function<WebView, @Nullable String> mTopLevelOrigin;
     private BooleanSupplier mProtectedMediaIdentifierPolicy = () -> true;
 
     WebViewPermissionRequests(
             WebViewSitePermissions settings,
-            PageLoadObserver observer,
+            Supplier<PageLoadObserver> observer,
             Function<WebView, @Nullable String> topLevelOrigin) {
         mSettings = settings;
         mObserver = observer;
@@ -129,7 +130,7 @@ final class WebViewPermissionRequests {
                             else mHandler.post(() -> respond(key, token, decision));
                         });
         mPending.put(key, new Pending(token, view, request, reply));
-        mObserver.onPagePermissionRequested(request);
+        mObserver.get().onPagePermissionRequested(request);
     }
 
     private void respond(Object key, Object token, Decision decision) {
@@ -198,7 +199,7 @@ final class WebViewPermissionRequests {
         Pending pending = mPending.remove(key);
         if (pending == null) return;
         if (denyRenderer) pending.reply().accept(false);
-        mObserver.onPagePermissionRequestCanceled(pending.request());
+        mObserver.get().onPagePermissionRequestCanceled(pending.request());
     }
 
     void cancelAll() {

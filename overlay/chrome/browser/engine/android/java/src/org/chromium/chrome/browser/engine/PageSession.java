@@ -56,6 +56,10 @@ public interface PageSession extends AutoCloseable {
 
     PreparedPage prepareNewPage(boolean initiallyHidden, boolean initializeRenderer);
 
+    default @Nullable PageSessionFactory getPreviewTabFactory(PageLoadObserver preview) {
+        return null;
+    }
+
     @Nullable PreparedPage prepareRestoredPage(
             SavedPageState state, boolean initiallyHidden, boolean noRenderer);
 

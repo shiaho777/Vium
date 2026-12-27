@@ -16,6 +16,7 @@ import org.chromium.chrome.browser.engine.PageLoadObserver;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Supplier;
 
 @NullMarked
 final class WebViewFileChooser {
@@ -23,10 +24,10 @@ final class WebViewFileChooser {
             Object token, PageFileChooserRequest request, ValueCallback<Uri[]> callback) {}
 
     private final Handler mHandler = new Handler(Looper.getMainLooper());
-    private final PageLoadObserver mObserver;
+    private final Supplier<PageLoadObserver> mObserver;
     private @Nullable Pending mPending;
 
-    WebViewFileChooser(PageLoadObserver observer) {
+    WebViewFileChooser(Supplier<PageLoadObserver> observer) {
         mObserver = observer;
     }
 
@@ -61,7 +62,7 @@ final class WebViewFileChooser {
                             else mHandler.post(() -> complete(token, files));
                         });
         mPending = new Pending(token, request, callback);
-        mObserver.onPageFileChooserRequested(request);
+        mObserver.get().onPageFileChooserRequested(request);
     }
 
     void cancel() {
@@ -69,7 +70,7 @@ final class WebViewFileChooser {
         if (pending == null) return;
         mPending = null;
         pending.callback().onReceiveValue(null);
-        mObserver.onPageFileChooserCanceled(pending.request());
+        mObserver.get().onPageFileChooserCanceled(pending.request());
     }
 
     private void complete(Object token, @Nullable List<Uri> files) {

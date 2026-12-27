@@ -37,7 +37,9 @@ Custom swipes take effect when you lift your finger. Slide back to where you sta
 
 Hold a link to see actions at the bottom of the screen. Drag them to rearrange them independently of your home page shortcuts. Tap **Full menu** for the other commands available for that link.
 
-Choose **Preview page** to load the destination. Tap the handle to expand or shrink the preview. Drag the handle down or tap Close to return to the article. The new tab button at the top right reloads the current preview URL in a new tab. Form entries and scroll position stay in the preview.
+Choose **Preview page** to open the link. Tap the handle to expand or shrink the preview. Drag the handle down or tap Close to return to the article.
+
+To keep reading or finish a form, tap **Open in new tab** at the top right of the preview. The same page moves into the tab without reloading. Your scroll position, unsent form entries, and back and forward history go with it. Closing the preview discards the session. Vium doesn’t save a separate copy of your draft.
 
 Previews use your regular cookies and site settings, so sites may recognize your existing sign-in. Incognito tabs and Classic layout keep their original gestures and menus.
 

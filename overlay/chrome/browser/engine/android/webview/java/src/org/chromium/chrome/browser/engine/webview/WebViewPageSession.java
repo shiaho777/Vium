@@ -108,14 +108,16 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
 
 @NullMarked
 public final class WebViewPageSession implements PageSession {
     private static final String OPAQUE_DOCUMENT_PREFIX = "data:text/html;vium-navigation=";
     private final @Nullable String mProfileName;
-    private final Consumer<@Nullable View> mSurfaceChanged;
-    private final PageLoadObserver mLoadObserver;
+    private Consumer<@Nullable View> mSurfaceChanged;
+    private PageLoadObserver mLoadObserver;
+    private boolean mAttachingPreview;
     private @Nullable FullscreenPage mFullscreenPage;
     private boolean mFullscreenExitRequested;
     private final WebViewFileChooser mFileChooser;
@@ -327,14 +329,15 @@ public final class WebViewPageSession implements PageSession {
         mProfileName = profileName;
         mSurfaceChanged = surfaceChanged;
         mLoadObserver = loadObserver;
-        mPageThemeColor = new WebViewThemeColor(loadObserver);
-        mFileChooser = new WebViewFileChooser(loadObserver);
-        mJavaScriptDialogs = new WebViewJavaScriptDialogs(loadObserver);
+        Supplier<PageLoadObserver> observer = () -> mLoadObserver;
+        mPageThemeColor = new WebViewThemeColor(observer);
+        mFileChooser = new WebViewFileChooser(observer);
+        mJavaScriptDialogs = new WebViewJavaScriptDialogs(observer);
         mSitePermissions = sitePermissions;
         mPrivateProfile = privateProfile;
         mPermissionRequests =
                 new WebViewPermissionRequests(
-                        mSitePermissions, mLoadObserver, this::getPermissionRequestOrigin);
+                        mSitePermissions, observer, this::getPermissionRequestOrigin);
         mCredentialInteraction = new WebViewCredentialInteraction(() -> mCredentialDelegate,
                 this::canUseCredentials, this::getLastCommittedPageUrl);
         mAutofillInteraction = new WebViewAutofillInteraction(() -> mAutofillDelegate,
@@ -665,7 +668,63 @@ public final class WebViewPageSession implements PageSession {
     }
 
     @Override
+    public @Nullable PageSessionFactory getPreviewTabFactory(PageLoadObserver preview) {
+        var view = mView;
+        if (view == null || mClosed || mPrivateProfile != null || mHasAssignedHost
+                || mAttachingPreview || mLoadObserver != preview) return null;
+        return (Context context, Consumer<@Nullable View> surfaceChanged, PageLoadObserver observer) -> {
+            if (Looper.myLooper() != Looper.getMainLooper() || mClosed || mView != view
+                    || mHasAssignedHost || mAttachingPreview || mLoadObserver != preview) {
+                throw new IllegalStateException("Preview is no longer available");
+            }
+            mAttachingPreview = true;
+            mSurfaceChanged.accept(null);
+            mSurfaceChanged = surfaceChanged;
+            mLoadObserver = observer;
+            mWindowContext = context;
+            mExternalNavigationInterceptor = request -> false;
+            return this;
+        };
+    }
+
+    private void attachPreview(WebView view, boolean initiallyHidden) {
+        if (!mAttachingPreview || view != mView || mClosed) {
+            throw new IllegalStateException("Preview is no longer available");
+        }
+        mAttachingPreview = false;
+        setVisibility(initiallyHidden ? PageVisibility.HIDDEN : PageVisibility.VISIBLE);
+        mSurfaceChanged.accept(view);
+        var url = getLastCommittedPageUrl();
+        if (url != null && isWebUrl(url)) {
+            mLoadObserver.onPrimaryNavigationFinished(
+                    new PrimaryPageNavigation(url, false, true, mThemeDocumentError, false, false, false));
+            var favicon = view.getFavicon();
+            if (favicon != null && !mThemeDocumentError) notifyFaviconChanged(url, favicon);
+        }
+        mLoadObserver.onPageThemeColorChanged(mPageThemeColor.getColor());
+        mLoadObserver.onPageSecurityStateChanged();
+        var loading = mLoadingUrl;
+        if (loading != null) {
+            mLoadObserver.onLoadStarted(true);
+            mLoadObserver.onPageLoadStarted(visibleUrl(loading));
+            mLoadObserver.onPageLoadProgressChanged(getLoadProgress());
+        }
+    }
+
+    @Override
     public PreparedPage prepareNewPage(boolean initiallyHidden, boolean initializeRenderer) {
+        var view = mView;
+        if (mAttachingPreview && view != null) {
+            return new PreparedPage() {
+                @Override
+                public void setViewportSize(int width, int height) {}
+
+                @Override
+                public void attach() {
+                    attachPreview(view, initiallyHidden);
+                }
+            };
+        }
         return new WebViewPreparedPage(createView(), initiallyHidden, null, Collections.emptyMap());
     }
 

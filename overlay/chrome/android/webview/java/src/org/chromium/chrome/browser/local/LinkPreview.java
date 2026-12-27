@@ -8,6 +8,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
@@ -28,9 +29,10 @@ import org.chromium.components.content_settings.ContentSettingsType;
 import org.chromium.components.embedder_support.util.UrlUtilities;
 import org.chromium.components.url_formatter.SchemeDisplay;
 import org.chromium.components.url_formatter.UrlFormatter;
-import org.chromium.content_public.browser.LoadUrlParams;
 import org.chromium.ui.base.PageTransition;
 import org.chromium.url.GURL;
+
+import java.util.concurrent.CompletableFuture;
 
 final class LinkPreview extends LinearLayout implements PageLoadObserver {
     private final ChromeTabbedActivity mActivity;
@@ -104,6 +106,7 @@ final class LinkPreview extends LinearLayout implements PageLoadObserver {
         }
         var profile = mSource.getProfile();
         var session = factories.apply(profile).create(mActivity, view -> {
+            if (mPage.getChildCount() > 0) mPage.getChildAt(0).setNestedScrollingEnabled(false);
             mPage.removeAllViews();
             if (view != null) {
                 view.setNestedScrollingEnabled(true);
@@ -119,6 +122,7 @@ final class LinkPreview extends LinearLayout implements PageLoadObserver {
         session.setThirdPartyCookiePolicy(address -> !ChromeSiteSettingsDelegate
                 .getThirdPartyCookieStatus(profile, new GURL(address)).blocked());
         session.setExternalNavigationInterceptor(request -> !allowed(new GURL(request.url())));
+        session.startInteractionTracking();
         var request = new NavigationRequest(url.getSpec(), PageTransition.LINK, 0, null, null, true);
         if (!session.canNavigate(request)) {
             onPageLoadFailed(url.getSpec());
@@ -137,12 +141,26 @@ final class LinkPreview extends LinearLayout implements PageLoadObserver {
     }
 
     private void openTab() {
-        if (mTarget == null || mActivity.getActivityTab() != mSource
+        var session = mSession;
+        if (session == null || !mOpen.isEnabled() || mTarget == null
+                || mActivity.getActivityTab() != mSource
                 || mSource.isClosing() || mSource.isDestroyed() || mSource.isOffTheRecord()) return;
-        var params = new LoadUrlParams(mTarget.getSpec(), PageTransition.LINK);
-        mSheet.dismiss();
-        mActivity.getTabModelSelector().openNewTab(
-                params, TabLaunchType.FROM_LONGPRESS_FOREGROUND, mSource, false);
+        var model = mActivity.getCurrentTabModel();
+        if (model.getProfile() != mSource.getProfile() || model.indexOf(mSource) < 0) return;
+        var factory = session.getPreviewTabFactory(this);
+        mOpen.setEnabled(false);
+        var membership = new CompletableFuture<Boolean>();
+        var tab = factory == null ? null : model.getTabCreator().createTabWithPageSession(
+                mSource, TabLaunchType.FROM_LONGPRESS_FOREGROUND, factory, membership);
+        if (tab == null) {
+            membership.complete(false);
+            mOpen.setEnabled(mTarget != null);
+            Toast.makeText(mActivity, R.string.vium_preview_tab_failed, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        mSession = null;
+        membership.complete(true);
+        if (mSheet.isShowing()) mSheet.dismiss();
     }
 
     @Override

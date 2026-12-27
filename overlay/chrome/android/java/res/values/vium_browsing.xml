@@ -26,4 +26,5 @@
     <string name="vium_gesture_hint">Drag an action to a toolbar gesture. Tap an assignment to reset it.</string>
     <string name="vium_link_hint">Hold and drag to reorder link actions</string>
     <string name="vium_preview_failed">Could not preview this page</string>
+    <string name="vium_preview_tab_failed">Couldn’t open a new tab. Try again.</string>
 </resources>

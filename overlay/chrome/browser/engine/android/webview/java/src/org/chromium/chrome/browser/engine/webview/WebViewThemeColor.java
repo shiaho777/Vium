@@ -12,6 +12,8 @@ import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.engine.PageLoadObserver;
 
+import java.util.function.Supplier;
+
 @NullMarked
 final class WebViewThemeColor {
     private static final long REFRESH_INTERVAL_MS = 700;
@@ -48,14 +50,14 @@ final class WebViewThemeColor {
 
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final Runnable mRead = this::readColor;
-    private final PageLoadObserver mObserver;
+    private final Supplier<PageLoadObserver> mObserver;
     private @Nullable WebView mView;
     private @Nullable String mObservedUrl;
     private @Nullable String mScript;
     private int mLastColor = Color.TRANSPARENT;
     private long mRevision;
 
-    WebViewThemeColor(PageLoadObserver observer) {
+    WebViewThemeColor(Supplier<PageLoadObserver> observer) {
         mObserver = observer;
     }
 
@@ -119,6 +121,6 @@ final class WebViewThemeColor {
     private void publish(int color) {
         if (color == mLastColor) return;
         mLastColor = color;
-        mObserver.onPageThemeColorChanged(color);
+        mObserver.get().onPageThemeColorChanged(color);
     }
 }

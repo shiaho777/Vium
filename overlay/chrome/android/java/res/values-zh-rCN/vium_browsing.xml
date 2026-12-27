@@ -26,4 +26,5 @@
     <string name="vium_gesture_hint">拖到对应的工具栏手势上，点已分配的功能可恢复默认</string>
     <string name="vium_link_hint">长按拖动，调整链接操作顺序</string>
     <string name="vium_preview_failed">无法预览此网页</string>
+    <string name="vium_preview_tab_failed">无法新建标签页，请重试</string>
 </resources>
