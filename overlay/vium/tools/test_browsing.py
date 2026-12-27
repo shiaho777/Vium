@@ -19,11 +19,17 @@ def main():
             ANNOTATIONS / "NullMarked.java", ANNOTATIONS / "Nullable.java",
             API / "SavedPageState.java", API / "SavedPageStateCodec.java",
             API / "NavigationRequest.java", WEBVIEW / "WebViewPageStateCodec.java",
+            ROOT / "chrome/android/webview/java/src/org/chromium/chrome/browser/local/QuickOrder.java",
+            TESTS / "QuickOrderTest.java",
             TESTS / "Bundle.java", TESTS / "ReadingStateTest.java",
         ], check=True)
         subprocess.run([
             "java", "-ea", "-classpath", tmp,
             "org.chromium.chrome.browser.engine.webview.ReadingStateTest",
+        ], check=True)
+        subprocess.run([
+            "java", "-ea", "-classpath", tmp,
+            "org.chromium.chrome.browser.local.QuickOrderTest",
         ], check=True)
 
 

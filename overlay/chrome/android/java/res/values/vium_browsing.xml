@@ -8,4 +8,13 @@
     <string name="vium_keep_form">This page has edits. Finish editing before leaving it.</string>
     <string name="vium_kept">Page kept in a new tab</string>
     <string name="vium_show_kept">View</string>
+    <string name="vium_continue">Continue browsing</string>
+    <string name="vium_switch_tab">Switch to tab</string>
+    <string name="vium_drag_hint">Hold and drag to reorder. The first four available actions appear on your home page.</string>
+    <string name="vium_drop_toolbar">Drag an action here to pin it to the toolbar</string>
+    <string name="vium_pinned">Pinned to toolbar · %1$s · Tap to remove</string>
+    <string name="vium_pin">Pin to toolbar</string>
+    <string name="vium_unpin">Unpin from toolbar</string>
+    <string name="vium_move_earlier">Move earlier</string>
+    <string name="vium_full_menu">Full menu</string>
 </resources>

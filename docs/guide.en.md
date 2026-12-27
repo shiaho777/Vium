@@ -14,6 +14,15 @@ On phones, the toolbar starts at the bottom. Chromium may temporarily move it to
 
 **Keep** is available for fully loaded, eligible web pages reached from another web page with a known GET navigation. It stays hidden in private tabs, on sensitive pages and during some redirects. If Vium detects form edits or cannot capture the navigation history, it leaves the current page open. A kept tab may need a connection to load again.
 
+## Put frequent actions within reach
+
+- Open a new tab. Hold a **home page shortcut** and drag it onto another to move it. **Continue browsing** shows up to two recently used web pages in this window. Tap one to return to its tab.
+- Tap **⋮** to open the bottom menu and drag actions into your preferred order. The first four actions that work on a new tab appear on the home page. For example, move **Settings** to the first position to put it first on the home page too. Page actions such as Find and Translate appear when available.
+- To **pin an action to the toolbar**, drag it to the pin area in the menu. The same area appears when you hold a home page shortcut. Drop another action there to replace it, or tap the pinned name in the menu to remove it. The button hides when space is tight or the current page does not support the action. Hold the button to reopen the menu.
+- In the **address bar**, type part of a title or address and tap a **Switch to tab** result to return to that page. Pressing Enter still searches or opens the address you typed. Private tabs and pages marked as sensitive are excluded from regular tab suggestions and **Continue browsing**.
+
+Tap **Full menu** for all the original Chromium commands. **Classic layout** restores the original new tab page, address bar suggestions and menu. Your shortcut order and pinned action stay on this device and return when you switch back.
+
 ## Recommendations and translation
 
 - To **revisit a page**, turn on **Settings → Local recommendations**. New tabs suggest pages from your bookmarks and history on this device. You can hide individual suggestions. Recommendations are off by default.

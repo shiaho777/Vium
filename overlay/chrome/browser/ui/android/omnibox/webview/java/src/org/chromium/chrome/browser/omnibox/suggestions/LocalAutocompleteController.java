@@ -36,6 +36,7 @@ import org.chromium.ui.base.PageTransition;
 import org.chromium.url.GURL;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -70,6 +71,7 @@ public final class LocalAutocompleteController extends AutocompleteController
 
     private final Profile mProfile;
     private final Supplier<List<Tab>> mOpenTabs;
+    private final Supplier<@Nullable String> mSwitchTabLabel;
     private final Predicate<GURL> mPrefetch;
     private final JniUniquePtr<NativeRequests> mNativeRequests;
     private final Map<GURL, AutocompleteMatch> mMatches = new LinkedHashMap<>();
@@ -81,10 +83,12 @@ public final class LocalAutocompleteController extends AutocompleteController
     private String mBookmarkQuery = "";
 
     public LocalAutocompleteController(
-            Profile profile, Supplier<List<Tab>> openTabs, Predicate<GURL> prefetch) {
+            Profile profile, Supplier<List<Tab>> openTabs,
+            Supplier<@Nullable String> switchTabLabel, Predicate<GURL> prefetch) {
         super(0);
         mProfile = profile;
         mOpenTabs = openTabs;
+        mSwitchTabLabel = switchTabLabel;
         mPrefetch = prefetch;
         try (StrictModeContext ignored = StrictModeContext.allowDiskWrites()) {
             mNativeRequests =
@@ -131,6 +135,7 @@ public final class LocalAutocompleteController extends AutocompleteController
             return;
         }
         String query = input.getUserText().strip();
+        addOpenTabs(input, query);
         mBookmarkQuery = query;
         requestBookmarkMatches();
         queryHistory(query);
@@ -155,6 +160,7 @@ public final class LocalAutocompleteController extends AutocompleteController
                             null));
         }
         int page = input.getPageClassification();
+        addOpenTabs(input, "");
         mWaitingForClipboard = !mProfile.isOffTheRecord()
                 && page != PageClassification.OTHER_ON_CCT
                 && page != PageClassification.SEARCH_RESULT_PAGE_ON_CCT;
@@ -243,7 +249,7 @@ public final class LocalAutocompleteController extends AutocompleteController
         if (PageClassificationUtils.isHubOrTabSearch(input.getPageClassification())
                 || starterPackId == StarterPackId.TABS) {
             beginQuery();
-            publishTabMatches(text);
+            onSuggestionsReceived(AutocompleteResult.fromCache(tabMatches(text, null, null), null), true);
             return true;
         }
         if (starterPackId == StarterPackId.BOOKMARKS) {
@@ -261,12 +267,29 @@ public final class LocalAutocompleteController extends AutocompleteController
         return false;
     }
 
-    private void publishTabMatches(String text) {
+    private void addOpenTabs(AutocompleteInput input, String text) {
+        int page = input.getPageClassification();
+        if (mProfile.isOffTheRecord() || page == PageClassification.OTHER_ON_CCT
+                || page == PageClassification.SEARCH_RESULT_PAGE_ON_CCT
+                || input.getSiteSearchData() != null) return;
+        String label = mSwitchTabLabel.get();
+        if (label == null) return;
+        for (var match : tabMatches(text, input.getPageUrl(), label)) {
+            mMatches.put(match.getUrl(), match);
+        }
+    }
+
+    private List<AutocompleteMatch> tabMatches(
+            String text, @Nullable GURL current, @Nullable String label) {
         var terms = text.toLowerCase(Locale.ROOT).split("\\s+");
         var suggestions = new ArrayList<AutocompleteMatch>();
+        var seen = new HashSet<>(mMatches.keySet());
+        if (current != null) seen.add(current);
         for (Tab tab : mOpenTabs.get()) {
             GURL url = tab.getUrl();
             if (!url.isValid()) continue;
+            if (label != null && (!isWebUrl(url) || tab.isOffTheRecord()
+                    || tab.getTabHasSensitiveContent() || seen.contains(url))) continue;
             String title = tab.getTitle();
             String searchableText = (title + " " + url.getSpec()).toLowerCase(Locale.ROOT);
             boolean matches = true;
@@ -277,20 +300,27 @@ public final class LocalAutocompleteController extends AutocompleteController
                 }
             }
             if (!matches) continue;
+            seen.add(url);
+            String display = title.isEmpty() ? url.getSpec() : title;
+            String description = title.isEmpty() ? "" : url.getSpec();
+            if (label != null) {
+                display = url.getSpec();
+                description = title.isEmpty() ? label : label + " · " + title;
+            }
             suggestions.add(
                     createMatch(
                             OmniboxSuggestionType.OPEN_TAB,
                             PageTransition.TYPED,
-                            title.isEmpty() ? url.getSpec() : title,
-                            title.isEmpty() ? "" : url.getSpec(),
+                            display,
+                            description,
                             url,
                             false,
                             false,
                             null,
                             tab.getId()));
-            if (suggestions.size() == MAX_MATCHES) break;
+            if (suggestions.size() == (label == null ? MAX_MATCHES : 2)) break;
         }
-        onSuggestionsReceived(AutocompleteResult.fromCache(suggestions, null), true);
+        return suggestions;
     }
 
     private void cancelPendingQueries() {

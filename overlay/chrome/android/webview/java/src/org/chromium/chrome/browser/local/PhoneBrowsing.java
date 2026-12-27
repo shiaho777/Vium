@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -26,6 +27,7 @@ import org.chromium.chrome.browser.tabmodel.TabGroupMergeNotificationType;
 import org.chromium.chrome.browser.tabmodel.TabModelUtils;
 import org.chromium.chrome.browser.toolbar.ToolbarPositionController;
 import org.chromium.chrome.browser.toolbar.ToolbarPositionController.ToolbarPositionAndSource;
+import org.chromium.chrome.browser.toolbar.menu_button.MenuButton;
 import org.chromium.chrome.browser.toolbar.settings.AddressBarPreference;
 import org.chromium.chrome.browser.toolbar.top.ToolbarPhone;
 import org.chromium.chrome.browser.ui.messages.snackbar.Snackbar;
@@ -35,19 +37,28 @@ import org.chromium.url.GURL;
 
 import java.util.List;
 
-final class PhoneBrowsing extends ActivityTabTabObserver
+public final class PhoneBrowsing extends ActivityTabTabObserver
         implements DestroyObserver, SnackbarController, SharedPreferences.OnSharedPreferenceChangeListener {
-    private static final String CLASSIC = "vium_classic_layout";
+    static final String CLASSIC = "vium_classic_layout";
     private static final String CLASSIC_TOP = "classic_top";
     private static final String PHONE_TOP = "phone_top";
     private final ChromeTabbedActivity mActivity;
     private final ToolbarPhone mToolbar;
     private final TextView mKeep;
+    private final ImageButton mPinned;
+    private final MenuButton mMenu;
+    private final LinearLayout mButtons;
+    private final View.OnClickListener mShowMenu;
     private final SharedPreferences mPrefs;
     private boolean mReturning;
 
-    private static SharedPreferences prefs(Context context) {
+    static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences("vium_phone", Context.MODE_PRIVATE);
+    }
+
+    public static boolean enabled(Context context) {
+        return ToolbarPositionController.isToolbarPositionCustomizationEnabled(context, false)
+                && !prefs(context).getBoolean(CLASSIC, false);
     }
 
     private static void selectLayout(SharedPreferences prefs, boolean classic) {
@@ -93,9 +104,10 @@ final class PhoneBrowsing extends ActivityTabTabObserver
     private PhoneBrowsing(ChromeTabbedActivity activity, ToolbarPhone toolbar, SharedPreferences prefs) {
         super(activity.getActivityTabProvider());
         mActivity = activity;
+        mShowMenu = v -> QuickActions.show(activity);
         mToolbar = toolbar;
         mPrefs = prefs;
-        LinearLayout buttons = toolbar.findViewById(R.id.toolbar_buttons);
+        mButtons = toolbar.findViewById(R.id.toolbar_buttons);
         ImageView home = toolbar.findViewById(R.id.home_button);
         mKeep = new TextView(toolbar.getContext()) {
             @Override
@@ -119,8 +131,25 @@ final class PhoneBrowsing extends ActivityTabTabObserver
         if (activity.getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless,
                 ripple, true)) mKeep.setBackgroundResource(ripple.resourceId);
         mKeep.setOnClickListener(v -> keepAndReturn());
-        buttons.addView(mKeep, 0, new LinearLayout.LayoutParams(
+        mButtons.addView(mKeep, 0, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT));
+        mMenu = mButtons.findViewById(R.id.menu_button_wrapper);
+        mPinned = new ImageButton(toolbar.getContext()) {
+            @Override
+            protected void onDraw(android.graphics.Canvas canvas) {
+                var tint = ImageViewCompat.getImageTintList(home);
+                if (tint != getImageTintList()) setImageTintList(tint);
+                super.onDraw(canvas);
+            }
+        };
+        mPinned.setVisibility(View.GONE);
+        if (ripple.resourceId != 0) mPinned.setBackgroundResource(ripple.resourceId);
+        mPinned.setPadding(0, 0, 0, 0);
+        mButtons.addView(mPinned, 1, new LinearLayout.LayoutParams(12 * dp, -1));
+        mButtons.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight,
+                oldBottom) -> {
+            if (left != oldLeft || right != oldRight) updatePinned();
+        });
         activity.getLifecycleDispatcher().register(this);
         prefs.registerOnSharedPreferenceChangeListener(this);
         TabModelUtils.runOnTabStateInitialized(activity.getTabModelSelector(), selector -> update());
@@ -148,6 +177,22 @@ final class PhoneBrowsing extends ActivityTabTabObserver
         boolean active = enabled() && tab != null && !tab.isDestroyed() && !tab.isNativePage();
         mToolbar.setShowNavigationBackButton(active && tab.canGoBack());
         mKeep.setVisibility(canKeep(tab) ? View.VISIBLE : View.GONE);
+        boolean quick = enabled() && tab != null && !tab.isDestroyed() && !tab.isOffTheRecord();
+        mMenu.setMenuClickListener(quick ? mShowMenu : null);
+        updatePinned();
+    }
+
+    private void updatePinned() {
+        int available = mToolbar.getMeasuredWidth() - mPinned.getLayoutParams().width;
+        for (int i = 0; i < mButtons.getChildCount(); i++) {
+            View button = mButtons.getChildAt(i);
+            if (button != mPinned && button.getVisibility() != View.GONE) {
+                available -= button.getMeasuredWidth();
+            }
+        }
+        float density = mToolbar.getResources().getDisplayMetrics().density;
+        QuickActions.bindButton(mActivity, mPinned, enabled()
+                && mActivity.getActivityTabProvider().get() != null && available >= (48 + 120) * density);
     }
 
     private void keepAndReturn() {
@@ -211,7 +256,7 @@ final class PhoneBrowsing extends ActivityTabTabObserver
 
     @Override
     public void onLoadStarted(Tab tab, boolean different) {
-        mKeep.setVisibility(View.GONE);
+        update();
     }
 
     @Override
@@ -234,11 +279,13 @@ final class PhoneBrowsing extends ActivityTabTabObserver
     @Override
     public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
         if (CLASSIC.equals(key)) onObservingDifferentTab(mActivity.getActivityTabProvider().get());
+        if (QuickOrder.PREF.equals(key)) update();
     }
 
     @Override
     public void onDestroy() {
         mPrefs.unregisterOnSharedPreferenceChangeListener(this);
+        mMenu.setMenuClickListener(null);
         destroy();
     }
 }

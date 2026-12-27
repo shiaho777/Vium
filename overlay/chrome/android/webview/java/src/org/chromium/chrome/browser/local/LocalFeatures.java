@@ -89,6 +89,7 @@ public final class LocalFeatures implements LocalBrowserFeatures {
 
     @Override
     public void attachFeed(LinearLayout parent, Profile profile, Consumer<String> open) {
+        QuickActions.attachHome(parent);
         new LocalFeed(parent, profile, open);
     }
 

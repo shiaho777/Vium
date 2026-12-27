@@ -1,10 +1,13 @@
 package org.chromium.chrome.browser.omnibox;
 
+import org.chromium.base.ContextUtils;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.build.annotations.ServiceImpl;
+import org.chromium.chrome.R;
 import org.chromium.chrome.browser.app.tabwindow.TabWindowManagerSingleton;
 import org.chromium.chrome.browser.init.WarmupNetwork;
+import org.chromium.chrome.browser.local.PhoneBrowsing;
 import org.chromium.chrome.browser.omnibox.suggestions.AutocompleteController;
 import org.chromium.chrome.browser.omnibox.suggestions.LocalAutocompleteController;
 import org.chromium.chrome.browser.profiles.Profile;
@@ -30,6 +33,11 @@ public final class ViumAutocompleteFactory implements AutocompleteController.Loc
                         new LocalAutocompleteController(
                                 key,
                                 () -> getOpenTabs(key),
+                                () -> {
+                                    var context = ContextUtils.getApplicationContext();
+                                    return PhoneBrowsing.enabled(context)
+                                            ? context.getString(R.string.vium_switch_tab) : null;
+                                },
                                 url -> WarmupNetwork.prefetch(key, url.getSpec())));
     }
 

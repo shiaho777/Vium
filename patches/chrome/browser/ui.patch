@@ -6044,6 +6044,42 @@ index a7f40c43afae9881e721f2378067d5edc7be5afe..854181d12918e08d2cdb08170e7dc4d9
          assertEquals(
                  CompletionState.FINISHED_DONT_ANIMATE,
                  mModel.get(LoadProgressProperties.COMPLETION_STATE));
+diff --git a/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/menu_button/MenuButton.java b/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/menu_button/MenuButton.java
+index c517cddb490c1fb8559c648b77caeaba1fb94df2..70c4436f6846939d5caa3b66c7439a4e7cb5dded 100644
+--- a/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/menu_button/MenuButton.java
++++ b/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/menu_button/MenuButton.java
+@@ -55,6 +55,7 @@ public class MenuButton extends FrameLayout implements TintObserver {
+     private @BrandedColorScheme int mBrandedColorScheme;
+ 
+     private @Nullable AppMenuButtonHelper mAppMenuButtonHelper;
++    private @Nullable OnClickListener mMenuClickListener;
+ 
+     private boolean mHighlightingMenu;
+     private @Nullable PulseDrawable mHighlightDrawable;
+@@ -84,8 +85,21 @@ public class MenuButton extends FrameLayout implements TintObserver {
+ 
+     public void setAppMenuButtonHelper(AppMenuButtonHelper appMenuButtonHelper) {
+         mAppMenuButtonHelper = appMenuButtonHelper;
+-        mMenuImageButton.setOnTouchListener(mAppMenuButtonHelper);
+-        mMenuImageButton.setAccessibilityDelegate(mAppMenuButtonHelper.getAccessibilityDelegate());
++        updateMenuListeners();
++    }
++
++    public void setMenuClickListener(@Nullable OnClickListener listener) {
++        if (mMenuClickListener == listener) return;
++        mMenuClickListener = listener;
++        mMenuImageButton.setOnClickListener(listener);
++        updateMenuListeners();
++    }
++
++    private void updateMenuListeners() {
++        var helper = mMenuClickListener == null ? mAppMenuButtonHelper : null;
++        mMenuImageButton.setOnTouchListener(helper);
++        mMenuImageButton.setAccessibilityDelegate(
++                helper == null ? null : helper.getAccessibilityDelegate());
+     }
+ 
+     public ImageButton getImageButton() {
 diff --git a/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/signin_button/SigninButtonMediator.java b/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/signin_button/SigninButtonMediator.java
 index 41b5137fff35d57f247d9d79c11ee532b3511f40..69b3dfc7d9b843353cc9cf5597eadee9cb4b5554 100644
 --- a/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/signin_button/SigninButtonMediator.java
