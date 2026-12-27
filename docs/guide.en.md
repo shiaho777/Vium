@@ -4,6 +4,16 @@
 
 You can browse without an account. Open a new tab and enter a URL or search query in the address bar. Tap the numbered button on the toolbar to switch between open tabs. To open a link in a new tab, press and hold the link and choose that option in the menu.
 
+## One-handed browsing
+
+On phones, the toolbar starts at the bottom. Chromium may temporarily move it to the top on a new tab, while editing an address or while finding text. Turn on **Settings → Classic layout** to restore the original toolbar. Turn it off to switch back. Each layout remembers its address bar position and keeps your open tabs.
+
+1. Open an article from a search result and tap **Keep** halfway through. Vium keeps the article in a background tab and takes the original tab back one step. For an ordinary return, use the back arrow or Android’s back gesture.
+2. Open another article. Swipe the address bar sideways or tap a tab group icon to compare pages. Tap **View** in the confirmation to jump straight to the tab you kept. Swipe up on the bottom address bar or tap the tab count to see all tabs.
+3. When you return, Vium tries to restore the page and reading position. Content changes, redirects and WebView limitations can affect the result. Scrolling manually cancels any pending position adjustment.
+
+**Keep** is available for fully loaded, eligible web pages reached from another web page with a known GET navigation. It stays hidden in private tabs, on sensitive pages and during some redirects. If Vium detects form edits or cannot capture the navigation history, it leaves the current page open. A kept tab may need a connection to load again.
+
 ## Recommendations and translation
 
 - To **revisit a page**, turn on **Settings → Local recommendations**. New tabs suggest pages from your bookmarks and history on this device. You can hide individual suggestions. Recommendations are off by default.

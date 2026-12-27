@@ -24,6 +24,7 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
     private static final int LEGACY_VERSION = 1;
     private static final int BROWSER_PAGES_VERSION = 2;
     private static final int OPAQUE_NAVIGATION_VERSION = 3;
+    private static final int READING_POSITION_VERSION = 4;
     static final String BROWSER_PAGE_ENTRY_PREFIX = "data:text/html;vium-page=";
     private static final int MAGIC = 0x5649554d;
     private static final int MAX_BYTES = 16 * 1024 * 1024;
@@ -44,6 +45,7 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
         final @Nullable String title;
         final @Nullable NavigationRequest pending;
         final Map<String, BrowserPageEntry> browserPages;
+        final int scrollY;
         private @Nullable String mFallbackUrl;
 
         private PageState(
@@ -54,8 +56,10 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
                 @Nullable String title,
                 Map<String, byte[]> history,
                 @Nullable NavigationRequest pending,
-                Map<String, BrowserPageEntry> browserPages) {
+                Map<String, BrowserPageEntry> browserPages,
+                int scrollY) {
             mEncoded = encoded;
+            this.scrollY = scrollY;
             this.provider = provider;
             this.profile = profile;
             this.url = url;
@@ -78,7 +82,7 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
         }
 
         @Nullable PageState withPending(NavigationRequest request, @Nullable String title) {
-            return encode(provider, profile, url, title, mHistory, request, browserPages);
+            return encode(provider, profile, url, title, mHistory, request, browserPages, 0);
         }
 
         @Override
@@ -93,6 +97,7 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
 
         @Override
         public int version() {
+            if (scrollY > 0) return READING_POSITION_VERSION;
             if (pending != null && pending.hasOpaqueInitiator) return OPAQUE_NAVIGATION_VERSION;
             return browserPages.isEmpty() ? LEGACY_VERSION : BROWSER_PAGES_VERSION;
         }
@@ -128,7 +133,8 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
                             title,
                             mHistory,
                             pending,
-                            browserPages);
+                            browserPages,
+                            scrollY);
             copy.mFallbackUrl = mFallbackUrl;
             return copy;
         }
@@ -142,6 +148,18 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
             Bundle history,
             @Nullable NavigationRequest pending,
             Map<String, BrowserPageEntry> browserPages) {
+        return capture(provider, profile, url, title, history, pending, browserPages, 0);
+    }
+
+    static @Nullable PageState capture(
+            String provider,
+            @Nullable String profile,
+            @Nullable String url,
+            @Nullable String title,
+            Bundle history,
+            @Nullable NavigationRequest pending,
+            Map<String, BrowserPageEntry> browserPages,
+            int scrollY) {
         Map<String, byte[]> entries = new LinkedHashMap<>();
         if (history.size() <= MAX_BUNDLE_ENTRIES) {
             int bytesLeft = MAX_BYTES;
@@ -163,7 +181,8 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
                         title,
                         entries,
                         pending,
-                        entries.isEmpty() ? Collections.emptyMap() : browserPages);
+                        entries.isEmpty() ? Collections.emptyMap() : browserPages,
+                        pending == null && url != null && !entries.isEmpty() ? Math.max(0, scrollY) : 0);
         if (state == null && !entries.isEmpty()) {
             state =
                     encode(
@@ -173,9 +192,15 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
                             title,
                             Collections.emptyMap(),
                             pending,
-                            Collections.emptyMap());
+                            Collections.emptyMap(),
+                            0);
         }
         return state;
+    }
+
+    public static boolean canKeep(@Nullable SavedPageState state, String url) {
+        return state instanceof PageState page && page.pending == null
+                && page.hasHistory() && url.equals(page.url);
     }
 
     @Override
@@ -190,7 +215,8 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
         if (format != WEBVIEW_FORMAT
                 || (version != LEGACY_VERSION
                         && version != BROWSER_PAGES_VERSION
-                        && version != OPAQUE_NAVIGATION_VERSION)
+                        && version != OPAQUE_NAVIGATION_VERSION
+                        && version != READING_POSITION_VERSION)
                 || buffer.remaining() > MAX_BYTES) {
             return null;
         }
@@ -266,11 +292,16 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
                     browserPages.put(historyUrl, new BrowserPageEntry(pageUrl, pageTitle, values));
                 }
             }
+            int scrollY = 0;
+            if (version == READING_POSITION_VERSION) {
+                scrollY = in.getInt();
+                if (scrollY <= 0 || url == null || pending != null || history.isEmpty()) return null;
+            }
             if (in.hasRemaining() || (history.isEmpty() && url == null && pending == null)) {
                 return null;
             }
             return new PageState(
-                    bytes, provider, profile, url, title, history, pending, browserPages);
+                    bytes, provider, profile, url, title, history, pending, browserPages, scrollY);
         } catch (BufferUnderflowException | IllegalArgumentException failure) {
             return null;
         }
@@ -283,7 +314,8 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
             @Nullable String title,
             Map<String, byte[]> history,
             @Nullable NavigationRequest pending,
-            Map<String, BrowserPageEntry> browserPages) {
+            Map<String, BrowserPageEntry> browserPages,
+            int scrollY) {
         if (history.isEmpty() && url == null && pending == null) return null;
         try {
             var buffer = new ByteArrayOutputStream();
@@ -307,7 +339,7 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
                 writeBytes(out, pending.copyPostData());
                 out.writeBoolean(pending.removeExtraHeadersOnCrossOriginRedirect);
             }
-            if (!browserPages.isEmpty() || (pending != null && pending.hasOpaqueInitiator)) {
+            if (scrollY > 0 || !browserPages.isEmpty() || (pending != null && pending.hasOpaqueInitiator)) {
                 out.writeInt(browserPages.size());
                 for (var entry : browserPages.entrySet()) {
                     writeString(out, entry.getKey());
@@ -321,6 +353,7 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
                     }
                 }
             }
+            if (scrollY > 0) out.writeInt(scrollY);
             if (buffer.size() > MAX_BYTES) return null;
             return new PageState(
                     buffer.toByteArray(),
@@ -330,7 +363,8 @@ public final class WebViewPageStateCodec implements SavedPageStateCodec {
                     title,
                     history,
                     pending,
-                    browserPages);
+                    browserPages,
+                    scrollY);
         } catch (IOException failure) {
             return null;
         }

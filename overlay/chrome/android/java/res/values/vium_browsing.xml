@@ -1,0 +1,11 @@
+<resources>
+    <string name="vium_classic_layout">Classic layout</string>
+    <string name="vium_classic_on">Use the original Chromium toolbar and navigation</string>
+    <string name="vium_classic_off">Bottom toolbar and Keep &amp; back. Swipe the address bar sideways to switch tabs or up to see all tabs.</string>
+    <string name="vium_keep">Keep</string>
+    <string name="vium_keep_back">Keep this page in a tab and go back</string>
+    <string name="vium_keep_failed">Could not keep this page. You are still on the original page.</string>
+    <string name="vium_keep_form">This page has edits. Finish editing before leaving it.</string>
+    <string name="vium_kept">Page kept in a new tab</string>
+    <string name="vium_show_kept">View</string>
+</resources>

@@ -461,7 +461,7 @@ index ae305dddda0ae59f34ef64814fdaa63360798f59..d07d1b2fd91912e65034a1e8291f4cea
      public OmahaServiceStartDelayer getOmahaServiceStartDelayerForTesting() {
          return mOmahaServiceStartDelayer;
 diff --git a/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java b/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
-index 8cdf7f5e92c0653246409da9ae3aa8770789a6b3..eda0f66accfc366173a18fb9b7b926edfa78d64a 100644
+index 8cdf7f5e92c0653246409da9ae3aa8770789a6b3..c89cdb6511538e10f88d557b80db166053efc9b3 100644
 --- a/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
 +++ b/chrome/android/java/src/org/chromium/chrome/browser/ChromeTabbedActivity.java
 @@ -144,11 +144,15 @@ import org.chromium.chrome.browser.device_lock.DeviceLockActivityLauncherImpl;
@@ -538,7 +538,7 @@ index 8cdf7f5e92c0653246409da9ae3aa8770789a6b3..eda0f66accfc366173a18fb9b7b926ed
                  .runSyncOrOnAvailable(
                          (profileProvider) -> {
 +                            var profile = profileProvider.getOriginalProfile();
-+                            if (profile.isLocalProfile() && !getTabModelSelector().isIncognitoSelected()) {
++                            if (profile.isLocalProfile()) {
 +                                var features = org.chromium.chrome.browser.settings.LocalBrowserFeatures.get();
 +                                if (features != null) features.onBrowserResume(this, profile);
 +                            }

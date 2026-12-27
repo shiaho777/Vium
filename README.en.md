@@ -6,7 +6,7 @@ Vium is an open-source Android browser in early development. Our goal is a power
 
 When you’re using one hand, you might want the controls you use most within reach of your thumb. When you’re researching a topic, you might want a dozen tabs arranged by task so you can pick up where you left off. We want you to decide how the interface, controls and tabs work together.
 
-**This first build lays the foundation.** You can open pages, switch tabs and restore a browsing session. The customization ideas above are directions we’re exploring next.
+**Vium is still an early build.** On a phone, use the bottom toolbar to switch pages. Tap **Keep** to set an article aside and return to the list, then open another one to compare. You can switch back to the classic layout in Settings. [Try one-handed browsing](docs/guide.en.md#one-handed-browsing)
 
 ## What works today
 
@@ -70,6 +70,12 @@ The APK is written to `out/vium/apks/Vium.apk` with the application ID `vium.bro
 
 <details>
 <summary>Test commands for developers</summary>
+
+From the patched Chromium source root, use JDK 17 or later to check reading positions, compatibility with older sessions and handling of damaged snapshots. This test uses an in-memory map in place of Android's Bundle.
+
+```sh
+python3 vium/tools/test_browsing.py
+```
 
 Use a JDK compatible with the Chromium build and set `JSON_JAR` to a local `org.json` JAR. The offline tests run two independent profiles against an in-memory Drive endpoint. They cover encrypted archives, two-way sync, deletions and conflicts without an account or emulator.
 

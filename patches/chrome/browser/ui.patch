@@ -6294,10 +6294,18 @@ index d1e3bbb0aaf9cfd5fa74e951974bcae5edb6a943..1f75ec06c6771a5ba656f3d3d75f7c65
          mOmniboxResourceProvider =
                  new OmniboxResourceProvider(mActivity, BrandedColorScheme.APP_DEFAULT);
 diff --git a/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/top/ToolbarPhone.java b/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/top/ToolbarPhone.java
-index 0ff82a394de7859b348e7d3ecc46bd0c20f26b58..f890f30d02c2a441faba8fd46305316a5b6305b1 100644
+index 0ff82a394de7859b348e7d3ecc46bd0c20f26b58..c8d5c4ea7ac48d013156645d58ca2e85a0c4adc5 100644
 --- a/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/top/ToolbarPhone.java
 +++ b/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/top/ToolbarPhone.java
-@@ -1648,6 +1648,23 @@ public class ToolbarPhone extends ToolbarLayout
+@@ -167,6 +167,7 @@ public class ToolbarPhone extends ToolbarLayout
+     // Non-null after inflation occurs.
+     private ImageView mHomeButton;
+     private View mToolbarBackButton;
++    private boolean mShowNavigationBackButton;
+     private @Nullable BackButtonCoordinator mBackButtonCoordinator;
+ 
+     @ViewDebug.ExportedProperty(category = "chrome")
+@@ -1648,6 +1649,23 @@ public class ToolbarPhone extends ToolbarLayout
      /** Draws all the browsing mode views at full alpha, but without a background. */
      @VisibleForTesting
      void drawWithoutBackground(Canvas canvas) {
@@ -6321,7 +6329,7 @@ index 0ff82a394de7859b348e7d3ecc46bd0c20f26b58..f890f30d02c2a441faba8fd46305316a
          if (!isNativeLibraryReady()) return;
  
          int rgbAlpha = 255;
-@@ -1666,12 +1683,14 @@ public class ToolbarPhone extends ToolbarLayout
+@@ -1666,12 +1684,14 @@ public class ToolbarPhone extends ToolbarLayout
          //  the location bar itself just defer to the default draw methods. Ideally, we can skip
          //  this custom logic altogether with the feature enabled. That said, it's unclear what
          //  additional work is needed to migrate the buttons below.
@@ -6338,6 +6346,33 @@ index 0ff82a394de7859b348e7d3ecc46bd0c20f26b58..f890f30d02c2a441faba8fd46305316a
              drawLocationBar(canvas, SystemClock.uptimeMillis());
          }
  
+@@ -2112,7 +2132,8 @@ public class ToolbarPhone extends ToolbarLayout
+         boolean showBackButtonOutside = shouldShowBackButtonOutside();
+         // Under the toolbar UI refactor, the home button moves to the bottom bar and
+         // is never shown in the top toolbar.
+-        boolean hideHomeButton = !mIsHomeButtonEnabled || mIsToolbarUiRefactorEnabled;
++        boolean hideHomeButton =
++                !mIsHomeButtonEnabled || mIsToolbarUiRefactorEnabled || showBackButtonOutside;
+         if (hideHomeButton) {
+             mHomeButton.setVisibility(View.GONE);
+         } else {
+@@ -2131,7 +2152,16 @@ public class ToolbarPhone extends ToolbarLayout
+         }
+     }
+ 
++    public void setShowNavigationBackButton(boolean show) {
++        if (mShowNavigationBackButton == show) return;
++        mShowNavigationBackButton = show;
++        updateButtonVisibility();
++    }
++
+     private boolean shouldShowBackButtonOutside() {
++        if (mShowNavigationBackButton && !mIsToolbarUiRefactorEnabled) {
++            return !isLocationBarShownInNtp() && !urlHasFocus();
++        }
+         return mIsToolbarUiRefactorEnabled
+                 && !ToolbarVariationUtils.shouldBackButtonBeInOmnibox()
+                 && !isLocationBarShownInNtp()
 diff --git a/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/top/TopToolbarCoordinator.java b/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/top/TopToolbarCoordinator.java
 index 3a1bc558f383956f3de6749488e4820ac81e4f74..88cbbf7b84f546feca499569421ed17b521a3440 100644
 --- a/chrome/browser/ui/android/toolbar/java/src/org/chromium/chrome/browser/toolbar/top/TopToolbarCoordinator.java

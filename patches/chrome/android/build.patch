@@ -1,5 +1,5 @@
 diff --git a/chrome/android/BUILD.gn b/chrome/android/BUILD.gn
-index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b11666c9b4703 100644
+index f15faeca5ed0fc0b174e59cca851b4f11931f7db..3d7ffaf98a28e828a1e038867bfd70bcb110eb8a 100644
 --- a/chrome/android/BUILD.gn
 +++ b/chrome/android/BUILD.gn
 @@ -3,6 +3,7 @@
@@ -190,7 +190,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
  
      srcjar_deps = [
        ":chrome_android_java_enums_srcjar",
-@@ -892,8 +911,246 @@ if (_is_default_toolchain) {
+@@ -892,8 +911,248 @@ if (_is_default_toolchain) {
        "//components/touch_to_search/core/browser:quick_action_category_enum_javagen",
      ]
  
@@ -200,6 +200,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
 +        "//chrome/browser/engine/android:app_runtime_java",
 +        "//chrome/browser/engine/android:offline_error_html_java",
 +        "//chrome/browser/engine/android:reader_assets_java",
++        "//chrome/browser/engine/android:webview_state_java",
 +        "//chrome/browser/enterprise/util:local_data_protection_java",
 +        "//chrome/browser/password_manager/android:local_password_data_java",
 +        "//chrome/browser/readaloud/android:local_playback_java",
@@ -242,6 +243,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
 +        "webview/java/src/org/chromium/chrome/browser/local/DriveStore.java",
 +        "webview/java/src/org/chromium/chrome/browser/local/LocalFeatures.java",
 +        "webview/java/src/org/chromium/chrome/browser/local/LocalFeed.java",
++        "webview/java/src/org/chromium/chrome/browser/local/PhoneBrowsing.java",
 +        "webview/java/src/org/chromium/chrome/browser/local/SyncEngine.java",
 +        "webview/java/src/org/chromium/chrome/browser/local/SyncState.java",
 +        "webview/java/src/org/chromium/chrome/browser/local/SyncJob.java",
@@ -437,7 +439,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
  
      # Include sources from feed_java_sources.gni.
      sources += feed_java_sources
-@@ -907,12 +1164,33 @@ if (_is_default_toolchain) {
+@@ -907,12 +1166,33 @@ if (_is_default_toolchain) {
      sources += internal_tab_management_java_sources
  
      srcjar_deps += [ ":chrome_jni_headers" ]
@@ -471,7 +473,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
      deps += share_java_deps
  
      # TODO(crbug.com/40172295): Instead of adding source files, add it as a
-@@ -941,9 +1219,14 @@ if (_is_default_toolchain) {
+@@ -941,9 +1221,14 @@ if (_is_default_toolchain) {
          "//components/thin_webview/internal:internal_java",
          "//printing:printing_java",
        ]
@@ -486,7 +488,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
        # TODO(b/565320394): Temporary until tab_ui Java sources are decoupled
        # from chrome_java.
        "//chrome/android/features/tab_ui:java",
-@@ -1003,7 +1286,6 @@ if (_is_default_toolchain) {
+@@ -1003,7 +1288,6 @@ if (_is_default_toolchain) {
        "//chrome/android/features/keyboard_accessory:internal_java",
        "//chrome/browser/actor/android:java",
        "//chrome/browser/android/content:java",
@@ -494,7 +496,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
        "//chrome/browser/commerce/merchant_viewer/android:java",
        "//chrome/browser/data_sharing:java",
        "//chrome/browser/download/internal/android:java",
-@@ -1047,6 +1329,10 @@ if (_is_default_toolchain) {
+@@ -1047,6 +1331,10 @@ if (_is_default_toolchain) {
        "//components/visited_url_ranking/internal:internal_java",
      ]
  
@@ -505,7 +507,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
      if (enable_extensions_core) {
        deps += [
          "//chrome/browser/ui/android/extensions/browser_window_helper/internal:java",
-@@ -1084,7 +1370,7 @@ if (_is_default_toolchain) {
+@@ -1084,7 +1372,7 @@ if (_is_default_toolchain) {
    java_cpp_enum("chrome_android_java_enums_srcjar") {
      sources = [
        "//chrome/browser/android/customtabs/detached_resource_request.h",
@@ -514,7 +516,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
        "//chrome/browser/android/policy/policy_auditor.cc",
        "//chrome/browser/android/tab_storage_packager_android.h",
        "//chrome/browser/android/webapk/webapk_installer.h",
-@@ -1101,6 +1387,21 @@ if (_is_default_toolchain) {
+@@ -1101,6 +1389,21 @@ if (_is_default_toolchain) {
      sources = [ "$proto_path/website_event.proto" ]
    }
  
@@ -536,7 +538,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
    java_cpp_template("resource_id_javagen") {
      sources = [ "java/ResourceId.template" ]
      inputs = [
-@@ -1140,7 +1441,6 @@ if (_is_default_toolchain) {
+@@ -1140,7 +1443,6 @@ if (_is_default_toolchain) {
        "junit:chrome_junit_tests_org.chromium.chrome.browser",
        "junit:chrome_junit_tests_org.chromium.chrome.browser.app",
        "junit:chrome_junit_tests_org.chromium.chrome.browser.autofill",
@@ -544,7 +546,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
        "junit:chrome_junit_tests_org.chromium.chrome.browser.bookmarks",
        "junit:chrome_junit_tests_org.chromium.chrome.browser.browserservices",
        "junit:chrome_junit_tests_org.chromium.chrome.browser.chrome_item_picker",
-@@ -1343,6 +1643,12 @@ if (_is_default_toolchain) {
+@@ -1343,6 +1645,12 @@ if (_is_default_toolchain) {
        "//components/translate/content/android:junit",
      ]
  
@@ -557,7 +559,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
      if (enable_extensions_core) {
        deps += [
          "//chrome/browser/extensions/api/messaging/android:junit",
-@@ -1517,7 +1823,6 @@ if (_is_default_toolchain) {
+@@ -1517,7 +1825,6 @@ if (_is_default_toolchain) {
        "javatests:chrome_test_java_org.chromium.chrome.browser.chrome_item_picker",
        "javatests:chrome_test_java_org.chromium.chrome.browser.collaboration",
        "javatests:chrome_test_java_org.chromium.chrome.browser.compositor",
@@ -565,7 +567,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
        "javatests:chrome_test_java_org.chromium.chrome.browser.customtabs",
        "javatests:chrome_test_java_org.chromium.chrome.browser.device_dialog",
        "javatests:chrome_test_java_org.chromium.chrome.browser.devtools",
-@@ -1611,6 +1916,10 @@ if (_is_default_toolchain) {
+@@ -1611,6 +1918,10 @@ if (_is_default_toolchain) {
        "//third_party/android_deps/local_modifications/preconditions/javatests",
      ]
  
@@ -576,7 +578,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
      data = [
        "//chrome/test/data/android/",
        "//chrome/test/data/autofill/",
-@@ -2029,10 +2338,12 @@ if (_is_default_toolchain) {
+@@ -2029,10 +2340,12 @@ if (_is_default_toolchain) {
      testonly = true
      sources = [
        "javatests/src/org/chromium/chrome/browser/gesturenav/ScreenshotCaptureTestHelper.java",
@@ -590,7 +592,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
    }
  
    # Test support code that needs access to the browser.
-@@ -2041,10 +2352,12 @@ if (_is_default_toolchain) {
+@@ -2041,10 +2354,12 @@ if (_is_default_toolchain) {
      srcjar_deps = [ ":test_support_jni_headers" ]
      sources = [
        "javatests/src/org/chromium/chrome/browser/gesturenav/ScreenshotCaptureTestHelper.java",
@@ -604,7 +606,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
      deps = [
        ":chrome_java",
        "$google_play_services_package:google_play_services_gcm_java",
-@@ -2077,9 +2390,11 @@ if (_is_default_toolchain) {
+@@ -2077,9 +2392,11 @@ if (_is_default_toolchain) {
      sources = [
        "../browser/android/ssl/mock_cert_verifier_rule_android.cc",
        "../browser/android/ssl/mock_cert_verifier_rule_android.h",
@@ -617,7 +619,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
      deps = [
        ":test_support_jni_headers",
        "//chrome/browser",
-@@ -2114,7 +2429,12 @@ if (_is_default_toolchain) {
+@@ -2114,7 +2431,12 @@ if (_is_default_toolchain) {
  
    chrome_public_apk_or_module_tmpl("chrome_public_apk") {
      target_type = "android_apk"
@@ -631,7 +633,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
      if (defined(android_app_secondary_abi)) {
        # Ensure 64-bit chrome does not depend on 32-bit things.
        assert_no_deps =
-@@ -2174,6 +2494,19 @@ if (_is_default_toolchain) {
+@@ -2174,6 +2496,19 @@ if (_is_default_toolchain) {
      ]
    }
  
@@ -651,7 +653,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
    # Target for classes which should be in the base module, even when //chrome
    # code is in a DFM.
    android_library("base_module_java") {
-@@ -2184,7 +2517,6 @@ if (_is_default_toolchain) {
+@@ -2184,7 +2519,6 @@ if (_is_default_toolchain) {
        "java/src/org/chromium/chrome/browser/app/bluetooth/BluetoothNotificationService.java",
        "java/src/org/chromium/chrome/browser/app/serial/SerialNotificationService.java",
        "java/src/org/chromium/chrome/browser/app/usb/UsbNotificationService.java",
@@ -659,7 +661,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
        "java/src/org/chromium/chrome/browser/base/ApplicationInitHook.java",
        "java/src/org/chromium/chrome/browser/base/ColdStartTracker.java",
        "java/src/org/chromium/chrome/browser/base/DexFixer.java",
-@@ -2209,7 +2541,6 @@ if (_is_default_toolchain) {
+@@ -2209,7 +2543,6 @@ if (_is_default_toolchain) {
        "java/src/org/chromium/chrome/browser/download/DownloadBroadcastManager.java",
        "java/src/org/chromium/chrome/browser/download/DownloadForegroundService.java",
        "java/src/org/chromium/chrome/browser/incognito/IncognitoNotificationService.java",
@@ -667,7 +669,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
        "java/src/org/chromium/chrome/browser/media/MediaCaptureNotificationService.java",
        "java/src/org/chromium/chrome/browser/media/ui/ChromeMediaNotificationControllerServices.java",
        "java/src/org/chromium/chrome/browser/notifications/NotificationIntentInterceptorService.java",
-@@ -2225,6 +2556,11 @@ if (_is_default_toolchain) {
+@@ -2225,6 +2558,11 @@ if (_is_default_toolchain) {
        "java/src/org/chromium/chrome/browser/services/gcm/InvalidationGcmUpstreamSender.java",
        "java/src/org/chromium/chrome/browser/tracing/TracingNotificationService.java",
      ]
@@ -679,7 +681,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
      deps = [
        ":chrome_base_module_resources",
        "$google_play_services_package:google_firebase_firebase_messaging_java",
-@@ -2264,9 +2600,6 @@ if (_is_default_toolchain) {
+@@ -2264,9 +2602,6 @@ if (_is_default_toolchain) {
        "//base/version_info/android:version_constants_java",
        "//components/viz/service:service_java",
        "//content/public/android:content_main_dex_java",
@@ -689,7 +691,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
  
        # Deps for DFMs.
        "//chrome/android/modules/stack_unwinder/provider:java",
-@@ -2277,7 +2610,6 @@ if (_is_default_toolchain) {
+@@ -2277,7 +2612,6 @@ if (_is_default_toolchain) {
        "//base:service_loader_java",
        "//chrome/android/modules/on_demand:provider_java",
        "//components/background_task_scheduler:background_task_scheduler_java",
@@ -697,7 +699,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
        "//third_party/androidx:androidx_annotation_annotation_experimental_java",
        "//third_party/androidx:androidx_browser_browser_java",
      ]
-@@ -2296,7 +2628,19 @@ if (_is_default_toolchain) {
+@@ -2296,7 +2630,19 @@ if (_is_default_toolchain) {
        deps += [ "//chrome/android/modules/dev_ui/provider:java" ]
      }
  
@@ -718,7 +720,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
  
      # If this throws an error, try depending on
      # //content/public/android:content_main_dex_java instead.
-@@ -2758,222 +3102,268 @@ if (_is_default_toolchain) {
+@@ -2758,222 +3104,268 @@ if (_is_default_toolchain) {
      }
    }
  
@@ -1141,7 +1143,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
        sources += [
          "java/src/org/chromium/chrome/browser/media/MediaCapturePickerManagerBridge.java",
          "java/src/org/chromium/chrome/browser/media/TabSharingUiBridge.java",
-@@ -2987,13 +3377,34 @@ if (_is_default_toolchain) {
+@@ -2987,13 +3379,34 @@ if (_is_default_toolchain) {
  
      deps = [ "//chrome/browser/ui/browser_window/public/android:jni" ]
      public_deps = [
@@ -1179,7 +1181,7 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
    }
  
    source_set("chrome_test_util") {
-@@ -3021,7 +3432,11 @@ if (_is_default_toolchain) {
+@@ -3021,7 +3434,11 @@ if (_is_default_toolchain) {
    # own jni target to this list.
    group("jni_headers") {
      public_deps = [
@@ -1192,14 +1194,16 @@ index f15faeca5ed0fc0b174e59cca851b4f11931f7db..6da8d4d40968872cd6d1adb9553b1166
        "//chrome/browser/android/browserservices/metrics:jni_headers($default_toolchain)",
        "//chrome/browser/android/browserservices/verification:jni_headers",
 diff --git a/chrome/android/chrome_java_resources.gni b/chrome/android/chrome_java_resources.gni
-index ebc9f6522ba7545d6c75e133c91fe24f0bed4082..b29f7a442577207dd194be688987af614786b7ce 100644
+index ebc9f6522ba7545d6c75e133c91fe24f0bed4082..6d6f7734ed2d29339db6d026f0c29089c9e80238 100644
 --- a/chrome/android/chrome_java_resources.gni
 +++ b/chrome/android/chrome_java_resources.gni
-@@ -642,6 +642,8 @@ chrome_java_resources = [
+@@ -642,6 +642,10 @@ chrome_java_resources = [
    "java/res/values/ids.xml",
    "java/res/values/strings.xml",
    "java/res/values/styles.xml",
++  "java/res/values/vium_browsing.xml",
 +  "java/res/values/vium_google_services.xml",
++  "java/res/values-zh-rCN/vium_browsing.xml",
 +  "java/res/values-zh-rCN/vium_google_services.xml",
    "java/res/values/values.xml",
    "java/res/xml/about_chrome_preferences.xml",

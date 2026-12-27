@@ -1,0 +1,11 @@
+<resources>
+    <string name="vium_classic_layout">经典布局</string>
+    <string name="vium_classic_on">使用 Chromium 原有工具栏和导航方式</string>
+    <string name="vium_classic_off">底栏和留页返回。左右滑动地址栏切换页面，上滑查看全部标签页。</string>
+    <string name="vium_keep">留页返回</string>
+    <string name="vium_keep_back">将本页留在新标签页并返回上一页</string>
+    <string name="vium_keep_failed">无法保留本页，已停留在原处</string>
+    <string name="vium_keep_form">此页有已编辑的表单，请先完成填写</string>
+    <string name="vium_kept">已留在新标签页</string>
+    <string name="vium_show_kept">查看</string>
+</resources>

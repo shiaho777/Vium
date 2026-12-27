@@ -31,6 +31,7 @@ import org.chromium.base.task.PostTask;
 import org.chromium.base.task.TaskTraits;
 import org.chromium.build.annotations.ServiceImpl;
 import org.chromium.chrome.R;
+import org.chromium.chrome.browser.ChromeTabbedActivity;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.settings.LocalBrowserFeatures;
 import org.chromium.components.browser_ui.settings.ChromeBasePreference;
@@ -48,12 +49,17 @@ import java.util.function.Consumer;
 public final class LocalFeatures implements LocalBrowserFeatures {
     @Override
     public void onBrowserResume(Activity activity, Profile profile) {
+        if (activity instanceof ChromeTabbedActivity browser) {
+            PhoneBrowsing.attach(browser);
+            if (browser.getTabModelSelector().isIncognitoSelected()) return;
+        }
         SyncJob.resume(activity, profile);
     }
 
     @Override
     public void addSettings(PreferenceFragmentCompat fragment, Profile profile) {
         Context context = fragment.requireContext();
+        PhoneBrowsing.addSetting(fragment);
         Controller controller = new Controller(fragment, profile);
         ChromeBasePreference backup = new ChromeBasePreference(context);
         backup.setKey("vium_backup");

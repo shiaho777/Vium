@@ -695,7 +695,7 @@ public final class WebViewPageSession implements PageSession {
             pending = urlRequest(pageState.url);
         }
         if (pending != null && !canNavigate(pending)) return null;
-        WebView view = createView();
+        SessionView view = createView();
         applyDesktopSiteForUrl(view, pending == null ? pageState.url : pending.url);
         applyAutoDarkening(view, pending == null ? pageState.url : pending.url);
         applyPageContentSettings(view, pending == null ? pageState.url : pending.url);
@@ -708,6 +708,12 @@ public final class WebViewPageSession implements PageSession {
                     return null;
                 }
                 browserPages = getBrowserPagesInHistory(history, pageState.browserPages);
+                if (pending == null && pageState.scrollY > 0 && pageState.url != null
+                        && isWebUrl(pageState.url) && history.getCurrentItem() != null
+                        && pageState.url.equals(history.getCurrentItem().getUrl())) {
+                    view.mReadingUrl = pageState.url;
+                    view.mReadingOffset = pageState.scrollY;
+                }
             } catch (RuntimeException failure) {
                 destroyPreparedView(view);
                 return null;
@@ -755,7 +761,7 @@ public final class WebViewPageSession implements PageSession {
     }
 
     @SuppressWarnings("SetJavaScriptEnabled")
-    private WebView createView() {
+    private SessionView createView() {
         if (mClosed) throw new IllegalStateException("Page session is closed");
         var view = new SessionView(new MutableContextWrapper(mWindowContext));
         try {
@@ -983,6 +989,9 @@ public final class WebViewPageSession implements PageSession {
         private boolean mTrackingTouch;
         private boolean mVerticalDrag;
         private boolean mReportedScroll;
+        private @Nullable String mReadingUrl;
+        private int mReadingOffset;
+        private long mReadingDeadline;
         private boolean mLinkTouch;
         private int mLinkTouchGeneration;
         private int mLinkTouchXDp;
@@ -992,6 +1001,26 @@ public final class WebViewPageSession implements PageSession {
             super(context);
             mDesktopSite = new WebViewDesktopSite(getSettings());
             mTouchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        }
+
+        private void restoreReadingPosition(String url) {
+            if (mReadingUrl == null || !mReadingUrl.equals(url) || mReadingDeadline != 0) return;
+            mReadingDeadline = SystemClock.uptimeMillis() + 3000;
+            postInvalidateOnAnimation();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            if (mReadingUrl != null && mReadingDeadline != 0 && this == mView) {
+                if (getScrollY() != 0 || !mReadingUrl.equals(getUrl())
+                        || SystemClock.uptimeMillis() > mReadingDeadline) {
+                    mReadingUrl = null;
+                } else if (getVerticalScrollPosition().maximum() >= mReadingOffset) {
+                    mReadingUrl = null;
+                    scrollTo(getScrollX(), mReadingOffset);
+                }
+            }
+            super.onDraw(canvas);
         }
 
         @Override
@@ -1087,6 +1116,7 @@ public final class WebViewPageSession implements PageSession {
         public boolean onTouchEvent(MotionEvent event) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN -> {
+                    mReadingUrl = null;
                     finishDrag();
                     mTrackingTouch =
                             this == mView
@@ -1142,6 +1172,7 @@ public final class WebViewPageSession implements PageSession {
 
         private void recordUserInteraction() {
             if (this != mView || mVisibility != PageVisibility.VISIBLE) return;
+            mReadingUrl = null;
             mCredentialInteraction.recordUserInteraction();
             mAutofillInteraction.recordUserInteraction();
             var interactions = mTabInteractions;
@@ -1559,6 +1590,9 @@ public final class WebViewPageSession implements PageSession {
         @Override
         public void onPageStarted(WebView view, String url, @Nullable Bitmap favicon) {
             if (view != mView || isOpaqueDocument(url) || url.equals(mStoppedLoadUrl)) return;
+            if (view instanceof SessionView session && !url.equals(session.mReadingUrl)) {
+                session.mReadingUrl = null;
+            }
             mCredentialInteraction.onNavigationStarted(url);
             mAutofillInteraction.onNavigationStarted(url);
             if (mTabInteractions != null) mTabInteractions.onNewPage();
@@ -1640,6 +1674,7 @@ public final class WebViewPageSession implements PageSession {
         @Override
         public void onPageCommitVisible(WebView view, String url) {
             if (view != mView || isOpaqueDocument(url)) return;
+            if (view instanceof SessionView session) session.restoreReadingPosition(url);
             mMainFrameRequest.updateAndGet(request ->
                     request != null && request.url().equals(url) ? null : request);
             resetExternalNavigationChain();
@@ -1657,6 +1692,7 @@ public final class WebViewPageSession implements PageSession {
             if (view != mView
                     || isOpaqueDocument(url)
                     || (mPendingUrl != null && !url.equals(mPendingUrl))) return;
+            if (view instanceof SessionView session) session.restoreReadingPosition(url);
             if (mUseLegacyNavigation
                     && mLegacyNavigation != null
                     && url.equals(mLegacyNavigation.url())
@@ -3168,7 +3204,11 @@ public final class WebViewPageSession implements PageSession {
                 pending,
                 history == null
                         ? Collections.emptyMap()
-                        : getBrowserPagesInHistory(history, mBrowserPages));
+                        : getBrowserPagesInHistory(history, mBrowserPages),
+                view != null && url != null && isWebUrl(url) && url.equals(view.getUrl())
+                                && mPendingUrl == null && mOfflineFailureUrl == null
+                        ? view.getScrollY()
+                        : 0);
     }
 
     @Override

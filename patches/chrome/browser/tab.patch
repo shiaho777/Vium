@@ -689,6 +689,22 @@ index dc71a44f3e7d015261cb670f8f84e09b8087e000..9c08d0177fce90639df665067406bdca
  
      public int parentId = Tab.INVALID_TAB_ID;
  
+diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateAttributes.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateAttributes.java
+index fda1e3cf711de8d4963a7fad4bef09ba8398a30a..c2441b419e70b6978db918d879c7d234b1dc86d8 100644
+--- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateAttributes.java
++++ b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateAttributes.java
+@@ -100,6 +100,11 @@ public class TabStateAttributes {
+         //                      URL updates when the URL matches the pending load?
+         mTabObserver =
+                 new TabObserver() {
++                    @Override
++                    public void onPageVerticalScrollEnded(Tab tab) {
++                        updateIsDirty(DirtinessState.UNTIDY);
++                    }
++
+                     @Override
+                     public void onHidden(Tab tab, int reason) {
+                         if (!mTab.isClosing() && mDirtinessState == DirtinessState.UNTIDY) {
 diff --git a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateExtractor.java b/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateExtractor.java
 index a5ae06d21644b0fc8c00d41d8603e190394c1dc0..65acd8d78f3685245305af6b7bc48683f52e7307 100644
 --- a/chrome/browser/tab/java/src/org/chromium/chrome/browser/tab/TabStateExtractor.java
