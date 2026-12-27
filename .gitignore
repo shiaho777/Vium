@@ -2,8 +2,12 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/README.en.md
+!/LICENSE
+!/NOTICE
 !/LICENSE.chromium
 !/CHROMIUM_REVISION
+!/docs/
 !/overlay/
 !/patches/
 !/tools/
