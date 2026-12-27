@@ -192,6 +192,13 @@ public final class PhoneBrowsing extends ActivityTabTabObserver
         mMenu.setMenuClickListener(quick ? mShowMenu : null);
         mMenu.getImageButton().setOnLongClickListener(quick ? mHoldMenu : null);
         mMenu.getImageButton().setLongClickable(quick);
+        View container = mActivity.findViewById(R.id.bottom_app_bar_container);
+        View bottomMenu = container == null ? null : container.findViewById(R.id.menu_button);
+        if (bottomMenu != null) {
+            bottomMenu.setOnClickListener(quick ? mShowMenu : v -> QuickActions.showFullMenu(mActivity));
+            bottomMenu.setOnLongClickListener(quick ? mHoldMenu : null);
+            bottomMenu.setLongClickable(quick);
+        }
         updatePinned();
     }
 
