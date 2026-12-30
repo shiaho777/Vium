@@ -1,0 +1,62 @@
+plugins {
+    id 'com.android.application' version '9.4.1'
+    id 'com.android.library' version '9.4.1' apply false
+    id "com.cefrium" version "0.24.0" apply false
+}
+def kind = providers.gradleProperty('engine').getOrElse('gecko')
+def sdkRelease = ['servo':'0.9.0','gecko':'162.0.20261218144139', 'webkit':'2.55.2.4','chromium':'0.24.0'][kind]
+if (sdkRelease == null) throw new GradleException("Unknown engine")
+if (kind == 'chromium') apply plugin: 'com.cefrium'
+android {
+    namespace 'vium.engine'
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    defaultConfig {
+        applicationId "vium.engine.${kind}"
+        minSdk kind == 'webkit' ? 31 : 30
+        targetSdk 37
+        versionCode providers.gradleProperty("buildNumber").getOrElse("1").toInteger()
+        versionName sdkRelease
+        ndk { abiFilters 'arm64-v8a' }
+        manifestPlaceholders = [engineTitle:"Vium · " + ['servo':'Servo','gecko':'GeckoView', 'webkit':'WPE WebKit', 'chromium':'Chromium'][kind]]
+        manifestPlaceholders.isolatedProfiles = ['gecko','chromium'].contains(kind) ? 'true' : 'false'
+        manifestPlaceholders.permissionProcess = kind == 'gecko' ? ':permissions' : "vium.engine.${kind}"
+    }
+    sourceSets {
+        main.java.srcDir "src/${kind}/java"
+        main.assets.srcDir "src/${kind}/assets"
+        if (kind == 'gecko') main.assets.srcDir "../../overlay/chrome/browser/engine/android/webview/assets"
+        if (kind == 'servo' || kind == 'webkit') main.manifest.srcFile "src/${kind}/AndroidManifest.xml"
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    packaging { jniLibs { useLegacyPackaging = true } }
+    buildTypes { release { minifyEnabled false } }
+}
+if (kind == 'servo') {
+    def nativeLibs = layout.buildDirectory.dir("servo-libs")
+    def rust = tasks.register("buildServo", Exec) {
+        inputs.dir("src/servo/rust")
+        outputs.dir(nativeLibs)
+        commandLine 'python3', file('src/servo/rust/android.py'), nativeLibs.get().asFile
+    }
+    android.sourceSets.main.jniLibs.srcDir(nativeLibs.get().asFile)
+    tasks.configureEach { if (name == 'preBuild') dependsOn(rust) }
+}
+dependencies {
+    if (kind == 'servo') {
+        implementation 'androidx.media3:media3-exoplayer:1.7.1'
+        implementation 'androidx.media3:media3-exoplayer-hls:1.7.1'
+        implementation 'androidx.media3:media3-exoplayer-dash:1.7.1'
+    }
+    if (kind == 'gecko') implementation "org.mozilla.geckoview:geckoview-arm64-v8a:${sdkRelease}"
+    if (kind == 'webkit') implementation project(':wpeview')
+    if (kind == 'chromium') {
+        implementation "com.cefrium:cefrium-sdk-core:${sdkRelease}"
+        implementation "com.cefrium:cefrium-native-codecs-arm64-v8a:${sdkRelease}"
+        implementation 'androidx.appcompat:appcompat:1.7.0'
+        implementation 'androidx.mediarouter:mediarouter:1.7.0'
+        implementation 'androidx.browser:browser:1.8.0'
+    }
+}

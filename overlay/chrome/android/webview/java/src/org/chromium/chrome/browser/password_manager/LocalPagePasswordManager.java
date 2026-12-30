@@ -121,6 +121,7 @@ public final class LocalPagePasswordManager implements PageCredentialDelegate, T
                     if (generation == mGeneration && messageSequence == mMessageSequence) {
                         mMessage = null;
                         mDispatcher = null;
+                        updateCredentialUi();
                     }
                 });
         if (!update) {
@@ -140,6 +141,7 @@ public final class LocalPagePasswordManager implements PageCredentialDelegate, T
                     });
         }
         mMessage = model.build();
+        updateCredentialUi();
         dispatcher.enqueueWindowScopedMessage(mMessage, false);
     }
 
@@ -166,6 +168,7 @@ public final class LocalPagePasswordManager implements PageCredentialDelegate, T
             var sheet = new TouchToFillPasswordManagerCoordinator();
             mFillRequest = request;
             mSheet = sheet;
+            updateCredentialUi();
             sheet.initialize(context, mTab.getProfile(), controller, this,
                     new BottomSheetFocusHelper(controller, window));
             sheet.showCredentials(new GURL(request.pageUrl()), origin, true, credentials,
@@ -214,11 +217,20 @@ public final class LocalPagePasswordManager implements PageCredentialDelegate, T
         dismissSheet();
     }
 
+    private void updateCredentialUi() {
+        if (!mTab.isDestroyed()) {
+            mTab.getPageSession().setCredentialUiVisible(mMessage != null || mSheet != null);
+        }
+    }
+
     private void dismissSheet() {
         var sheet = mSheet;
         mSheet = null;
         mFillRequest = null;
-        if (sheet != null) sheet.cleanUp();
+        if (sheet != null) {
+            sheet.cleanUp();
+            updateCredentialUi();
+        }
     }
 
     private void dismissMessage() {
@@ -229,6 +241,7 @@ public final class LocalPagePasswordManager implements PageCredentialDelegate, T
         mDispatcher = null;
         if (message != null && dispatcher != null) {
             dispatcher.dismissMessage(message, DismissReason.DISMISSED_BY_FEATURE);
+            updateCredentialUi();
         }
     }
 

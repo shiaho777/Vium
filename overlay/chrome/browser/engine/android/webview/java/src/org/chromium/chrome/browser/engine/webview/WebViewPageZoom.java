@@ -52,6 +52,10 @@ final class WebViewPageZoom {
 
     static void apply(WebView view, String host, double scale) {
         if (!Double.isFinite(scale) || scale <= 0) return;
-        view.evaluateJavascript(APPLY_SCALE + JSONObject.quote(host) + "," + scale + ")", null);
+        view.evaluateJavascript(script(host, scale), null);
+    }
+
+    static String script(String host, double scale) {
+        return APPLY_SCALE + JSONObject.quote(host) + "," + scale + ")";
     }
 }

@@ -1,0 +1,39 @@
+plugins {
+    id 'com.android.library'
+}
+
+def checkout = providers.environmentVariable('VIUM_WPE_SRC').getOrElse(rootProject.layout.buildDirectory.dir("wpe").get().asFile.absolutePath)
+def source = file("${checkout}/wpeview/src/main")
+if (!new File(source,"cpp/imported/lib/arm64-v8a").isDirectory())
+    throw new GradleException('Run python3 src/webkit/bootstrap.py before assembling WebKit')
+layout.buildDirectory.set(rootProject.layout.buildDirectory.dir('wpeview'))
+android {
+    namespace 'org.wpewebkit'
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    ndkVersion "28.2.13676358"
+    defaultConfig {
+        minSdk 31
+        ndk { abiFilters 'arm64-v8a' }
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', '-DUSE_CODE_TIDY=OFF', '-DUSE_CODE_WARNINGS_AS_ERRORS=OFF'
+            }
+        }
+    }
+    sourceSets { main.setRoot(source.absolutePath) }
+    buildFeatures { aidl = true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    externalNativeBuild {
+        cmake {
+            path new File(source,'cpp/CMakeLists.txt')
+            buildStagingDirectory rootProject.file('.cxx/wpeview')
+            version '3.22.1'
+        }
+    }
+    buildTypes { release { minifyEnabled false } }
+}
+
+dependencies { implementation 'androidx.annotation:annotation:1.11.0' }

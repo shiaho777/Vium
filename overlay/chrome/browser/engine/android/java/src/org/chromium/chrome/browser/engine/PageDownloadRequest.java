@@ -13,7 +13,15 @@ public record PageDownloadRequest(
         boolean confirmedGet,
         boolean mayHaveCredentials,
         boolean userGesture,
-        @Nullable RequestCookies cookies) {
+        @Nullable RequestCookies cookies,
+        java.io.@Nullable InputStream response) {
+    public PageDownloadRequest(String url, @Nullable String userAgent, @Nullable String contentDisposition,
+            @Nullable String mimeType, long contentLength, boolean confirmedGet, boolean mayHaveCredentials,
+            boolean userGesture, @Nullable RequestCookies cookies) {
+        this(url, userAgent, contentDisposition, mimeType, contentLength, confirmedGet, mayHaveCredentials,
+                userGesture, cookies, null);
+    }
+
     public static final class RequestCookies {
         private final String mHeader;
 

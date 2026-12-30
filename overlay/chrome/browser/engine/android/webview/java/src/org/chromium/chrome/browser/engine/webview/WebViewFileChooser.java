@@ -49,14 +49,21 @@ final class WebViewFileChooser {
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN
                         && params.getPermissionMode()
                                 == FileChooserParams.PERMISSION_MODE_READ_WRITE;
+        request(callback, mode, Arrays.asList(params.getAcceptTypes()), params.isCaptureEnabled(),
+                readWrite, params.getFilenameHint());
+    }
+
+    void request(ValueCallback<Uri[]> callback, Mode mode, List<String> accepted, boolean capture,
+            boolean readWrite, @Nullable String name) {
+        if (mPending != null) {
+            callback.onReceiveValue(null);
+            return;
+        }
         Object token = new Object();
         var request =
                 new PageFileChooserRequest(
                         mode,
-                        Arrays.asList(params.getAcceptTypes()),
-                        params.isCaptureEnabled(),
-                        readWrite,
-                        params.getFilenameHint(),
+                        accepted, capture, readWrite, name,
                         files -> {
                             if (Looper.myLooper() == mHandler.getLooper()) complete(token, files);
                             else mHandler.post(() -> complete(token, files));

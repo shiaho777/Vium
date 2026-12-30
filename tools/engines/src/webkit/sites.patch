@@ -1,0 +1,97 @@
+--- a/java/org/wpewebkit/wpeview/WebContext.java
++++ b/java/org/wpewebkit/wpeview/WebContext.java
+@@ -87,4 +87,9 @@
+     private final WebKitCookieManager webKitCookieManager;
+     private final WebKitWebsiteDataManager websiteDataManager;
++
++    public void listSiteData(Set<WebsiteDataType> types, java.util.function.Consumer<java.util.List<String>> callback) {
++        checkUsable();
++        websiteDataManager.listSites(WebsiteDataType.toWebKit(types), callback);
++    }
+     private final String defaultUserAgent;
+     private final android.content.Context appContext;
+--- a/java/org/wpewebkit/wpe/WebKitWebsiteDataManager.java
++++ b/java/org/wpewebkit/wpe/WebKitWebsiteDataManager.java
+@@ -98,5 +98,22 @@
+     }
+ 
++    public void listSites(EnumSet<WebsiteDataType> types, java.util.function.Consumer<java.util.List<String>> callback) {
++        var entries = new java.util.ArrayList<String>();
++        var holder = new CallbackHolder(success -> callback.accept(success ? entries : null));
++        holder.entries = entries;
++        if (mNativePtr == 0) holder.commitResult(false);
++        else nativeListSites(mNativePtr, flagsOf(types), holder);
++    }
++
++    private native void nativeListSites(long pointer, int types, CallbackHolder callback);
++
+     static final class CallbackHolder {
++        private java.util.List<String> entries;
++
++        @Keep
++        void addSite(String site) {
++            if (entries != null) entries.add(site);
++        }
++
+         private final Callback callback;
+ 
+--- a/cpp/capi/WebKitWebsiteDataManager.cpp
++++ b/cpp/capi/WebKitWebsiteDataManager.cpp
+@@ -36,6 +36,13 @@
+     JNIWebKitWebsiteDataManagerCallbackHolderCache()
+         : JNI::TypedClass<JNIWebKitWebsiteDataManagerCallbackHolder>(true)
++        , m_addSite(getMethod<void(jstring)>("addSite"))
+         , m_commitResult(getMethod<void(jboolean)>("commitResult"))
+     {
++    }
++
++    void addSite(JNIWebKitWebsiteDataManagerCallbackHolder callback, const char* name) const
++    {
++        auto value = JNI::String(name);
++        m_addSite.invoke(callback, static_cast<jstring>(value));
+     }
+ 
+@@ -47,4 +54,5 @@
+ 
+ private:
++    const JNI::Method<void(jstring)> m_addSite;
+     const JNI::Method<void(jboolean)> m_commitResult; // NOLINT(cppcoreguidelines-avoid-const-or-ref-data-members)
+ };
+@@ -65,4 +73,6 @@
+             JNI::NativeMethod<void(jlong)>(
+                 "nativeClearFavicons", JNIWebKitWebsiteDataManagerCache::nativeClearFavicons),
++            JNI::NativeMethod<void(jlong, jint, JNIWebKitWebsiteDataManagerCallbackHolder)>(
++                "nativeListSites", JNIWebKitWebsiteDataManagerCache::nativeListSites),
+             JNI::NativeMethod<void(jlong, jint, jstring, JNIWebKitWebsiteDataManagerCallbackHolder)>(
+                 "nativeRemoveForSite", JNIWebKitWebsiteDataManagerCache::nativeRemoveForSite));
+@@ -103,4 +113,5 @@
+         WebKitWebsiteDataTypes types;
+         std::string site;
++        bool listing = false;
+     };
+ 
+@@ -133,4 +144,9 @@
+             auto* data = static_cast<WebKitWebsiteData*>(item->data);
+             const char* name = webkit_website_data_get_name(data);
++            if (removal->listing) {
++                if (name && *name)
++                    getJNIWebKitWebsiteDataManagerCallbackHolderCache().addSite(removal->holder.get(), name);
++                continue;
++            }
+             if (name && removal->site == name)
+                 siteData = g_list_prepend(siteData, data);
+@@ -149,4 +165,14 @@
+     }
+ 
++    static void nativeListSites(JNIEnv* env, jobject, jlong nativePtr, jint flags,
++        JNIWebKitWebsiteDataManagerCallbackHolder callback)
++    {
++        auto types = static_cast<WebKitWebsiteDataTypes>(flags);
++        auto* query = new SiteRemoval {JNI::GlobalRef<JNIWebKitWebsiteDataManagerCallbackHolder>(env, callback),
++            types, "", true};
++        webkit_website_data_manager_fetch(
++            JNI::from_jlong<WebKitWebsiteDataManager>(nativePtr), types, nullptr, onFetchForSiteReady, query);
++    }
++
+     static void nativeRemoveForSite(JNIEnv* env, jobject, jlong nativePtr, jint typesToRemove, jstring site,
+         JNIWebKitWebsiteDataManagerCallbackHolder callbackHolder)

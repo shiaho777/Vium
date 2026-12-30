@@ -251,10 +251,10 @@ final class PlatformDocumentTranslator {
             Job job = new Job(key, path, result);
             mJob = job;
             if (supported && from != null && to != null) {
-                job.mFallback = () -> job.prepareModel(from, to, downloadActivity);
+                job.prepareModel(from, to, downloadActivity, !path.isEmpty());
+            } else {
+                job.start();
             }
-            if (path.isEmpty()) job.fail(UNSUPPORTED_LANGUAGE);
-            else job.start();
         });
     }
 
@@ -316,7 +316,8 @@ final class PlatformDocumentTranslator {
             mResult = result;
         }
 
-        private void prepareModel(String from, String to, Supplier<@Nullable Activity> activity) {
+        private void prepareModel(String from, String to, Supplier<@Nullable Activity> activity,
+                boolean trySystem) {
             if (mClosed) return;
             int request = ++mRequestId;
             timeout(request);
@@ -326,7 +327,8 @@ final class PlatformDocumentTranslator {
                             if (mClosed || request != mRequestId) return;
                             mRequestId++;
                             if (!task.isSuccessful()) {
-                                fail(INITIALIZATION_ERROR);
+                                if (trySystem) start();
+                                else fail(INITIALIZATION_ERROR);
                                 return;
                             }
                             var missing = new ArrayList<String>();
@@ -337,6 +339,11 @@ final class PlatformDocumentTranslator {
                             }
                             if (missing.isEmpty()) {
                                 startModel(from, to, false);
+                                return;
+                            }
+                            if (trySystem) {
+                                mFallback = () -> prepareModel(from, to, activity, false);
+                                start();
                                 return;
                             }
                             Activity host = activity.get();
@@ -362,7 +369,8 @@ final class PlatformDocumentTranslator {
                                     .show();
                         });
             } catch (RuntimeException | LinkageError e) {
-                fail(INITIALIZATION_ERROR);
+                if (trySystem) start();
+                else fail(INITIALIZATION_ERROR);
             }
         }
 
@@ -645,8 +653,9 @@ final class PlatformDocumentTranslator {
                     """.formatted(mKey, values.toString()), response -> {
                 if (mClosed) return;
                 try {
-                    int applied = response == null ? -1 : Integer.parseInt(response);
-                    if (applied < 0) {
+                    double count = response == null ? -1 : Double.parseDouble(response);
+                    int applied = (int) count;
+                    if (applied != count || applied < 0 || applied > values.length()) {
                         fail(TRANSLATION_ERROR);
                         return;
                     }
@@ -663,7 +672,7 @@ final class PlatformDocumentTranslator {
         private void timeout(int request) {
             PostTask.postDelayedTask(TaskTraits.UI_DEFAULT, () -> {
                 if (!mClosed && mRequestId == request) fail(TRANSLATION_TIMEOUT);
-            }, 30000);
+            }, mFallback == null ? 30000 : 8000);
         }
 
         private void finish() {

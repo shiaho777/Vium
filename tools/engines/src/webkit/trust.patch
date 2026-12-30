@@ -1,0 +1,36 @@
+--- a/cpp/Service/EntryPoint.cpp
++++ b/cpp/Service/EntryPoint.cpp
+@@ -28,4 +28,5 @@
+ #include <cstdlib>
+ #include <dlfcn.h>
++#include <gio/gio.h>
+ #include <string>
+ #include <unistd.h>
+@@ -65,6 +66,18 @@
+         processName[static_cast<int>(processType)], fileDesc, entrypoint);
+ 
+-    if (processType == ProcessType::NetworkProcess)
++    if (processType == ProcessType::NetworkProcess) {
++        if (auto* roots = std::getenv("SSL_CERT_FILE")) {
++            GError* error = nullptr;
++            if (auto* database = g_tls_file_database_new(roots, &error)) {
++                g_tls_backend_set_default_database(g_tls_backend_get_default(), database);
++                g_object_unref(database);
++                Logging::logDebug("Installed Android trust store");
++            } else {
++                Logging::logError("Cannot load Android trust store: %s", error ? error->message : "");
++                g_clear_error(&error);
++            }
++        }
+         LocalNetwork::watchConnections();
++    }
+ 
+     static constexpr size_t NUMBER_BUFFER_SIZE = 32;
+--- a/cpp/CMakeLists.txt
++++ b/cpp/CMakeLists.txt
+@@ -160,4 +160,5 @@
+ target_link_libraries(
+     WPEAndroidService
++    gobject-2.0
+     gio-2.0
+     glib-2.0

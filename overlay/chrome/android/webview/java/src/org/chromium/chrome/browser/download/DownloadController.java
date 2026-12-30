@@ -38,7 +38,7 @@ import java.io.File;
 public final class DownloadController implements PageDownloadHandler {
     @Override
     public void handlePageDownload(Tab tab, PageDownloadRequest request) {
-        if (!request.canReplay()) {
+        if (request.response() == null && !request.canReplay()) {
             if (!tab.isDestroyed() && tab.isUserInteractable()) showFailure(tab.getContext());
             return;
         }
@@ -88,7 +88,7 @@ public final class DownloadController implements PageDownloadHandler {
                     tab, context, window, session, pageUrl, navigationStart, downloadUrl, fileName,
                     userAgent, download.userAgent() == null ? userAgent : download.userAgent(),
                     download.mimeType(), download.contentLength(), download.userGesture(),
-                    download.cookies(), otrProfileId).chooseLocation());
+                    download.cookies(), otrProfileId, download.response()).chooseLocation());
         });
     }
 
@@ -107,7 +107,7 @@ public final class DownloadController implements PageDownloadHandler {
             long totalBytes,
             boolean userGesture,
             PageDownloadRequest.@Nullable RequestCookies cookies,
-            @Nullable String otrProfileId) implements DownloadLocationDialogController {
+            @Nullable String otrProfileId, java.io.@Nullable InputStream response) implements DownloadLocationDialogController {
         boolean isCurrent() {
             return !tab.isDestroyed()
                     && !tab.isClosing()
@@ -159,7 +159,11 @@ public final class DownloadController implements PageDownloadHandler {
         }
 
         @Override
-        public void onDownloadLocationDialogCanceled() {}
+        public void onDownloadLocationDialogCanceled() {
+            if (response != null) {
+                try { response.close(); } catch (java.io.IOException ignored) {}
+            }
+        }
 
         private void confirmFile(File destination) {
             var activity = window.getActivity().get();
@@ -270,9 +274,9 @@ public final class DownloadController implements PageDownloadHandler {
 
         private void enqueue(DownloadDestination destination) {
             if (OfflineContentAggregatorFactory.enqueueNetworkDownload(destination, url, userAgent,
-                    mimeType, totalBytes, cookies == null ? null : cookies.header(), otrProfileId)) {
+                    mimeType, totalBytes, cookies == null ? null : cookies.header(), otrProfileId, response)) {
                 DownloadUtils.showDownloadStartToast(context);
-                if (otrProfileId == null && (cookies == null || cookies.header().isEmpty())) {
+                if (response == null && otrProfileId == null && (cookies == null || cookies.header().isEmpty())) {
                     DownloadTaskScheduler.scheduleTask(DownloadTaskType.DOWNLOAD_AUTO_RESUMPTION_TASK,
                             false, false, 0, 0, 3600);
                 }

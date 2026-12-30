@@ -62,7 +62,7 @@ public final class WebViewBrowserStartup implements BrowserStartup {
 
     @Override
     public void prepareProfilePreconnect(@Nullable String regularId) {
-        if (mStarted) {
+        if (mStarted && EngineRegistry.SYSTEM.equals(EngineRegistry.selected(mApplicationContext))) {
             WebViewProfileSessions.getInstance(mApplicationContext)
                     .prepareProfilePreconnect(regularId);
         }
@@ -70,14 +70,14 @@ public final class WebViewBrowserStartup implements BrowserStartup {
 
     @Override
     public boolean preconnect(@Nullable String regularId, String url) {
-        return mStarted
+        return mStarted && EngineRegistry.SYSTEM.equals(EngineRegistry.selected(mApplicationContext))
                 && WebViewProfileSessions.getInstance(mApplicationContext)
                         .preconnect(regularId, url);
     }
 
     @Override
     public boolean prefetch(@Nullable String regularId, String url) {
-        return mStarted
+        return mStarted && EngineRegistry.SYSTEM.equals(EngineRegistry.selected(mApplicationContext))
                 && WebViewProfileSessions.getInstance(mApplicationContext)
                         .prefetch(regularId, url);
     }

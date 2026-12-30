@@ -29,6 +29,7 @@ public final class PagePermissionRequest {
     private final String mTopLevelOrigin;
     private final Set<Kind> mKinds;
     private final boolean mSystemPermissionUpdate;
+    private final boolean mEngineRequestsAndroidPermissions;
     private final Consumer<Decision> mRespond;
 
     public PagePermissionRequest(
@@ -36,11 +37,13 @@ public final class PagePermissionRequest {
             String topLevelOrigin,
             Set<Kind> kinds,
             boolean systemPermissionUpdate,
+            boolean engineRequestsAndroidPermissions,
             Consumer<Decision> respond) {
         mOrigin = origin;
         mTopLevelOrigin = topLevelOrigin;
         mKinds = Collections.unmodifiableSet(EnumSet.copyOf(kinds));
         mSystemPermissionUpdate = systemPermissionUpdate;
+        mEngineRequestsAndroidPermissions = engineRequestsAndroidPermissions;
         mRespond = respond;
     }
 
@@ -58,6 +61,10 @@ public final class PagePermissionRequest {
 
     public boolean isSystemPermissionUpdate() {
         return mSystemPermissionUpdate;
+    }
+
+    public boolean engineRequestsAndroidPermissions() {
+        return mEngineRequestsAndroidPermissions;
     }
 
     public void respond(Decision decision) {

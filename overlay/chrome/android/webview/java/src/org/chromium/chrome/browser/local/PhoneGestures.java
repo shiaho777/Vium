@@ -126,7 +126,7 @@ final class PhoneGestures implements SwipeHandler {
             default -> dy;
         };
         float across = mDirection == ScrollDirection.LEFT || mDirection == ScrollDirection.RIGHT ? dy : dx;
-        if (distance >= 40 * mActivity.getResources().getDisplayMetrics().density
+        if (distance >= mPrefs.getInt(PhoneBrowsing.STYLE + "distance",40) * mActivity.getResources().getDisplayMetrics().density
                 && distance > Math.abs(across)) action.run(mActivity);
     }
 }

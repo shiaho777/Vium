@@ -126,7 +126,7 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
     private final ChromeTabbedActivity mActivity;
     private final SharedPreferences mPrefs;
     private final BottomSheetDialog mSheet;
-    private final int mAccent;
+    private int mAccent;
     private final int mSecondary;
     private QuickOrder mOrder;
     private TextView mPinSlot;
@@ -251,7 +251,7 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
     @Override
     public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
         if ((mLink == null ? QuickOrder.PREF : LINK_PREF).equals(key)
-                || PhoneBrowsing.CLASSIC.equals(key)) post(this::refresh);
+                || PhoneBrowsing.CLASSIC.equals(key) || (key != null && key.startsWith(PhoneBrowsing.STYLE))) post(this::refresh);
     }
 
     private int dp(int value) {
@@ -261,7 +261,7 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
     private TextView label(CharSequence text, int size, int color) {
         var view = new TextView(mActivity);
         view.setText(text);
-        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP,size * mPrefs.getInt(PhoneBrowsing.STYLE + "size",100) / 100f);
         view.setTextColor(color);
         view.setGravity(Gravity.CENTER);
         view.setPadding(dp(4), dp(6), dp(4), dp(6));
@@ -292,17 +292,31 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
         var tab = mActivity.getActivityTab();
         if (tab == null || tab.isDestroyed() || tab.isOffTheRecord()) return;
         setVisibility(VISIBLE);
+        boolean hints = mPrefs.getBoolean(PhoneBrowsing.STYLE + "hints",true);
+        boolean dark = androidx.core.graphics.ColorUtils.calculateLuminance(
+                SemanticColorUtils.getColorSurfaceContainerHigh(mActivity)) < 0.35;
+        mAccent = switch (mPrefs.getInt(PhoneBrowsing.STYLE + "palette",0)) {
+            case 1 -> SemanticColorUtils.getDefaultTextColor(mActivity);
+            case 2 -> dark ? 0xffa8c7fa : 0xff0b57d0;
+            case 3 -> dark ? 0xff80d9b0 : 0xff006c48;
+            case 4 -> dark ? 0xffd0bcff : 0xff6442a5;
+            case 5 -> dark ? 0xffffb1c8 : 0xff99305a;
+            default -> SemanticColorUtils.getColorPrimary(mActivity);
+        };
         if (mLink != null) {
             mOrder = QuickOrder.read(LINK_DEFAULTS, mPrefs.getString(LINK_PREF, ""));
             var origin = label(UrlFormatter.formatUrlForSecurityDisplay(mLink.url(), SchemeDisplay.SHOW),
                     15, SemanticColorUtils.getDefaultTextColor(mActivity));
             origin.setTextDirection(TEXT_DIRECTION_LTR);
             addView(origin);
-            addView(label(mActivity.getString(R.string.vium_link_hint), 13, mSecondary));
+            if (hints) addView(label(mActivity.getString(R.string.vium_link_hint), 13, mSecondary));
         } else {
             mOrder = read(mPrefs);
-            if (mSheet != null) addView(label(mActivity.getString(R.string.vium_drag_hint), 13, mSecondary));
+            if (mSheet != null && hints) addView(label(mActivity.getString(R.string.vium_drag_hint), 13, mSecondary));
         }
+        int width = getResources().getConfiguration().screenWidthDp;
+        int columns = Math.max(2,Math.min(Math.max(2,(width - 32) / 60),
+                mPrefs.getInt(PhoneBrowsing.STYLE + "columns",4)));
         int count = 0;
         LinearLayout row = null;
         String previous = null;
@@ -310,16 +324,16 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
             var action = Action.valueOf(key);
             if (mSheet == null && action.pageOnly()) continue;
             if (mLink != null ? !mLink.labels().containsKey(action.command) : !action.available(tab)) continue;
-            if (count % 4 == 0) {
+            if (count % columns == 0) {
                 row = new LinearLayout(mActivity);
                 if (count == 0) surface(row, SemanticColorUtils.getColorSurfaceContainerHigh(mActivity));
                 addView(row, new LayoutParams(-1, -2));
             }
             row.addView(tile(action, tab, previous), new LayoutParams(0, -1, 1));
             previous = key;
-            if (++count == 4 && mSheet == null) break;
+            if (++count == columns && mSheet == null) break;
         }
-        if (row != null && count % 4 != 0) row.setWeightSum(4);
+        if (row != null && count % columns != 0) row.setWeightSum(columns);
         if (mLink == null) addPinSlot();
         if (mSheet == null) {
             addRecentTabs();
@@ -341,7 +355,8 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
         view.setCompoundDrawablePadding(dp(5));
         var icon = mActivity.getDrawable(action.icon(tab)).mutate();
         icon.setTint(pinned ? mAccent : SemanticColorUtils.getDefaultIconColor(mActivity));
-        icon.setBounds(0, 0, dp(24), dp(24));
+        int iconSize = dp(Math.round(24 * mPrefs.getInt(PhoneBrowsing.STYLE + "size",100) / 100f));
+        icon.setBounds(0,0,iconSize,iconSize);
         view.setCompoundDrawables(null, icon, null, null);
         view.setOnClickListener(v -> {
             if (mLink != null) {
@@ -485,27 +500,27 @@ final class QuickActions extends LinearLayout implements SharedPreferences.OnSha
     private void addRecentTabs() {
         var model = mActivity.getCurrentTabModel();
         if (model.isIncognito()) return;
-        Tab first = null;
-        Tab second = null;
+        int limit = mPrefs.getInt(PhoneBrowsing.STYLE + "recent",2);
+        if (limit <= 0) return;
+        var recent = new ArrayList<Tab>();
         for (int i = 0; i < model.getCount(); i++) {
             var tab = model.getTabAt(i);
             if (tab == null || tab == mActivity.getActivityTab() || tab.isClosing() || tab.isDestroyed()
                     || tab.isOffTheRecord() || tab.getTabHasSensitiveContent()
                     || !UrlUtilities.isHttpOrHttps(tab.getUrl())) continue;
-            if (first == null || first.getTimestampMillis() < tab.getTimestampMillis()) {
-                second = first;
-                first = tab;
-            } else if (second == null || second.getTimestampMillis() < tab.getTimestampMillis()) {
-                second = tab;
-            }
+            int index = 0;
+            while (index < recent.size() && recent.get(index).getTimestampMillis() >= tab.getTimestampMillis())
+                index++;
+            if (index >= limit) continue;
+            recent.add(index,tab);
+            if (recent.size() > limit) recent.remove(limit);
         }
-        if (first == null) return;
+        if (recent.isEmpty()) return;
         var header = label(mActivity.getString(R.string.vium_continue), 14, mSecondary);
         header.setGravity(Gravity.START);
         header.setTypeface(null, Typeface.BOLD);
         addView(header);
-        addRecentTab(first);
-        if (second != null) addRecentTab(second);
+        for (Tab item : recent) addRecentTab(item);
     }
 
     private void addRecentTab(Tab tab) {

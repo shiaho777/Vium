@@ -1,0 +1,27 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <queries><package android:name="vium.browser"/></queries>
+    <application android:networkSecurityConfig="@xml/engine_trust" android:allowNativeHeapPointerTagging="false" android:label="${engineTitle}" android:allowBackup="false" android:usesCleartextTraffic="true" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <receiver android:name="vium.engine.ServoCleanup" android:exported="false"/>
+        <activity android:name="vium.engine.PermissionActivity" android:permission="vium.browser.permission.ENGINE" android:exported="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <service android:name="vium.engine.EngineService" android:exported="true" android:permission="vium.browser.permission.ENGINE">
+            <meta-data android:name="vium.engine.private_mode" android:value="true"/>
+            <meta-data android:name="vium.engine.storage_api" android:value="2"/>
+            <intent-filter><action android:name="vium.engine.BIND_V1"/></intent-filter>
+        </service>
+        <service android:name="vium.engine.ServoService$Page0" android:process=":page0" android:exported="true" android:permission="vium.browser.permission.ENGINE"/>
+        <service android:name="vium.engine.ServoService$Page1" android:process=":page1" android:exported="true" android:permission="vium.browser.permission.ENGINE"/>
+        <service android:name="vium.engine.ServoService$Page2" android:process=":page2" android:exported="true" android:permission="vium.browser.permission.ENGINE"/>
+        <service android:name="vium.engine.ServoService$Page3" android:process=":page3" android:exported="true" android:permission="vium.browser.permission.ENGINE"/>
+        <service android:name="vium.engine.ServoService$Page4" android:process=":page4" android:exported="true" android:permission="vium.browser.permission.ENGINE"/>
+        <service android:name="vium.engine.ServoService$Page5" android:process=":page5" android:exported="true" android:permission="vium.browser.permission.ENGINE"/>
+    </application>
+</manifest>

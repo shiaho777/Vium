@@ -65,6 +65,7 @@ public final class LocalFeatures implements LocalBrowserFeatures {
     public void addSettings(PreferenceFragmentCompat fragment, Profile profile) {
         Context context = fragment.requireContext();
         PhoneBrowsing.addSetting(fragment);
+        EngineSettings.addSetting(fragment);
         Controller controller = new Controller(fragment, profile);
         ChromeBasePreference backup = new ChromeBasePreference(context);
         backup.setKey("vium_backup");

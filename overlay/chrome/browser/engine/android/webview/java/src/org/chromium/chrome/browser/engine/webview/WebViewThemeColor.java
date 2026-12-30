@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 @NullMarked
 final class WebViewThemeColor {
     private static final long REFRESH_INTERVAL_MS = 700;
-    private static final String READ_THEME_COLOR =
+    static final String READ_THEME_COLOR =
             """
             const elements = document.querySelectorAll('meta[name="theme-color" i]');
             if (!elements.length) return 0;

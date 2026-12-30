@@ -28,6 +28,10 @@ final class ViumReadAloudVoices {
     private boolean mInitialized;
     private boolean mInitializing;
     private long mLastRefreshMs;
+    private int mAttempt;
+    private boolean mRetried;
+    private final android.os.Handler mHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable mTimeout = () -> onReady(mAttempt, TextToSpeech.ERROR);
 
     private ViumReadAloudVoices(Context context) {
         mContext = context.getApplicationContext();
@@ -48,15 +52,32 @@ final class ViumReadAloudVoices {
         mCallbacks.add(callback);
         if (mInitializing) return;
         mInitializing = true;
+        mRetried = false;
+        connect();
+    }
+
+    static void release(TextToSpeech engine) {
+        PostTask.postTask(TaskTraits.USER_VISIBLE_MAY_BLOCK, () -> {
+            try {
+                engine.shutdown();
+            } catch (RuntimeException ignored) {}
+        });
+    }
+
+    private void connect() {
+        int attempt = ++mAttempt;
+        mHandler.postDelayed(mTimeout, 8000);
         try {
             mCatalog = new TextToSpeech(mContext, status ->
-                    PostTask.postTask(TaskTraits.UI_DEFAULT, () -> onReady(status)));
+                    PostTask.postTask(TaskTraits.UI_DEFAULT, () -> onReady(attempt, status)));
         } catch (RuntimeException e) {
-            onReady(TextToSpeech.ERROR);
+            onReady(attempt, TextToSpeech.ERROR);
         }
     }
 
-    private void onReady(int status) {
+    private void onReady(int attempt, int status) {
+        if (!mInitializing || mAttempt != attempt) return;
+        mHandler.removeCallbacks(mTimeout);
         List<PlaybackVoice> voices = new ArrayList<>();
         TextToSpeech catalog = mCatalog;
         mCatalog = null;
@@ -74,13 +95,18 @@ final class ViumReadAloudVoices {
                 }
             } catch (RuntimeException ignored) {
             } finally {
-                catalog.shutdown();
+                release(catalog);
             }
+        }
+        if (status != TextToSpeech.SUCCESS && !mRetried) {
+            mRetried = true;
+            connect();
+            return;
         }
         voices.sort(Comparator.comparing(PlaybackVoice::getLanguage).thenComparing(PlaybackVoice::getVoiceId));
         mVoices = List.copyOf(voices);
         mInitialized = true;
-        mLastRefreshMs = SystemClock.elapsedRealtime();
+        mLastRefreshMs = voices.isEmpty() ? -60_000 : SystemClock.elapsedRealtime();
         mInitializing = false;
         var callbacks = new ArrayList<>(mCallbacks);
         mCallbacks.clear();

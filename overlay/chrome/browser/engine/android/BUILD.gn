@@ -87,7 +87,7 @@ android_library("app_runtime_java") {
   ]
   if (vium_webview_apk) {
     deps += [ "//chrome/browser/autofill/android:local_personal_data_assets" ]
-    deps += [ ":translate_assets" ]
+    deps += [ ":translate_assets", ":site_video_assets" ]
   }
 }
 
@@ -286,6 +286,11 @@ android_library("webview_state_java") {
 }
 
 if (vium_webview_apk) {
+  android_assets("site_video_assets") {
+    renaming_sources = [ "webview/assets/viumpage/mobile-video.js" ]
+    renaming_destinations = [ "viumpage/mobile-video.js" ]
+  }
+
   android_assets("translate_assets") {
     sources = [ "$root_gen_dir/components/resources/vium_translate.pak" ]
     disable_compression = true
@@ -377,12 +382,19 @@ android_library("webview_java") {
     "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewOfflineArchive.java",
     "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewOfflineError.java",
     "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewPageSecurity.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/EngineRegistry.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/EngineData.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/PortableHistory.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/PluginPageSession.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/PluginDocument.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/PluginArchive.java",
     "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewPageSession.java",
     "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewPageZoom.java",
     "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewPermissionRequests.java",
     "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewProfileSessions.java",
     "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewReaderPage.java",
     "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewSiteData.java",
+    "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewSiteVideo.java",
     "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewSitePermissions.java",
     "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewTabInteractions.java",
     "webview/java/src/org/chromium/chrome/browser/engine/webview/WebViewThemeColor.java",
@@ -390,9 +402,14 @@ android_library("webview_java") {
   deps = [
     ":java",
     ":webview_state_java",
+    "//base:file_utils_java",
     "//base:log_java",
+    "//base:tasks_java",
     "//build/android:build_java",
+    "//third_party/android_deps:guava_java",
+    "//net/android:net_java",
     "//third_party/androidx:androidx_annotation_annotation_experimental_java",
     "//third_party/androidx:androidx_webkit_webkit_java",
+    "//ui/android:ui_no_recycler_view_java",
   ]
 }

@@ -2,3 +2,5 @@ overlay/** -text
 patches/** -text -whitespace
 *.jar binary
 *.bat whitespace=cr-at-eol
+tools/engines/src/webkit/*.patch -text -whitespace
+tools/engines/notices/** -text -whitespace

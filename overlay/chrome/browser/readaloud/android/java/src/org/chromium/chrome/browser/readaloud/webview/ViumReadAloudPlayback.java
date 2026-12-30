@@ -128,7 +128,9 @@ final class ViumReadAloudPlayback implements Playback {
         private boolean mDone;
         private int mSampleRate;
         private int mPartIndex;
-        private final Runnable mTimeout = () -> fail(new IOException("Speech synthesis timed out"));
+        private int mAttempt;
+        private boolean mRetried;
+        private final Runnable mTimeout = () -> retry(new IOException("Speech service timed out"));
 
         Synthesis(Context context, ViumReadAloudDocument document, List<PlaybackArgs.PlaybackVoice> voices,
                 File directory, BooleanSupplier current, ReadAloudPlaybackHooks.CreatePlaybackCallback callback) {
@@ -145,21 +147,33 @@ final class ViumReadAloudPlayback implements Playback {
                 fail(new CancellationException("Article playback canceled"));
                 return;
             }
+            int attempt = ++mAttempt;
             try {
                 mEngine = new TextToSpeech(mContext,
-                        status -> mHandler.post(() -> initialized(status)));
-                mHandler.postDelayed(mTimeout, 30000);
+                        status -> mHandler.post(() -> initialized(attempt, status)));
+                mHandler.postDelayed(mTimeout, 8000);
             } catch (RuntimeException e) {
-                fail(e);
+                retry(e);
             }
         }
 
-        private void initialized(int status) {
+        private void retry(Exception error) {
             if (mDone) return;
+            if (mRetried || !mCurrent.getAsBoolean()) {
+                fail(error);
+                return;
+            }
+            mRetried = true;
+            shutdown();
+            start();
+        }
+
+        private void initialized(int attempt, int status) {
+            if (mDone || mAttempt != attempt) return;
             mHandler.removeCallbacks(mTimeout);
             TextToSpeech engine = mEngine;
             if (engine == null || status != TextToSpeech.SUCCESS) {
-                fail(new IOException("Android speech service is unavailable"));
+                retry(new IOException("Android speech service is unavailable"));
                 return;
             }
             try {
@@ -181,7 +195,7 @@ final class ViumReadAloudPlayback implements Playback {
                 }
                 engine.setSpeechRate(1f);
                 engine.setOnUtteranceProgressListener(this);
-                splitText(Math.min(2500, TextToSpeech.getMaxSpeechInputLength()));
+                if (mParts.isEmpty()) splitText(Math.min(2500, TextToSpeech.getMaxSpeechInputLength()));
                 if (mParts.isEmpty()) { fail(new IOException("No readable text")); return; }
                 synthesizeNext();
             } catch (RuntimeException e) {
@@ -223,23 +237,41 @@ final class ViumReadAloudPlayback implements Playback {
             TextToSpeech engine = mEngine;
             if (engine == null) { fail(new IOException("Speech service disconnected")); return; }
             Part part = mParts.get(mPartIndex);
-            File currentFile = new File(mDirectory, "paragraph-" + mPartIndex + ".wav");
+            File currentFile = new File(mDirectory, "paragraph-" + utteranceId() + ".wav");
             mCurrentFile = currentFile;
             mRanges.clear();
             mSampleRate = 0;
             String text = mDocument.text().substring(part.getOffset(), part.getOffset() + part.getLength());
-            mHandler.postDelayed(mTimeout, 30000);
-            int result = engine.synthesizeToFile(text, new Bundle(), currentFile, Integer.toString(mPartIndex));
-            if (result != TextToSpeech.SUCCESS) fail(new IOException("Speech synthesis failed"));
+            String id = utteranceId();
+            armTimeout(id, 10000);
+            PostTask.postTask(TaskTraits.USER_VISIBLE_MAY_BLOCK, () -> {
+                try {
+                    int result = engine.synthesizeToFile(text, new Bundle(), currentFile, id);
+                    if (result != TextToSpeech.SUCCESS) onError(id, result);
+                } catch (RuntimeException e) {
+                    mHandler.post(() -> { if (current(id)) retry(e); });
+                }
+            });
         }
 
-        @Override public void onStart(String utteranceId) {}
+        private String utteranceId() { return mAttempt + "-" + mPartIndex; }
+
+        private void armTimeout(String id, long millis) {
+            if (!current(id)) return;
+            mHandler.removeCallbacks(mTimeout);
+            mHandler.postDelayed(mTimeout, millis);
+        }
+
+        @Override public void onStart(String id) { mHandler.post(() -> armTimeout(id, 30000)); }
         @Override public void onBeginSynthesis(String id, int sampleRate, int format, int channels) {
             mHandler.post(() -> { if (current(id)) mSampleRate = sampleRate; });
         }
         @Override public void onRangeStart(String id, int start, int end, int frame) {
             mHandler.post(() -> {
-                if (current(id)) mRanges.add(new RawRange(start, end, frame));
+                if (current(id)) {
+                    armTimeout(id, 30000);
+                    mRanges.add(new RawRange(start, end, frame));
+                }
             });
         }
         @Override public void onDone(String id) {
@@ -265,21 +297,21 @@ final class ViumReadAloudPlayback implements Playback {
                             synthesizeNext();
                         });
                     } catch (IOException | RuntimeException e) {
-                        mHandler.post(() -> fail(e));
+                        mHandler.post(() -> { if (current(id)) fail(e); });
                     }
                 });
             });
         }
         @Override public void onError(String id) { onError(id, TextToSpeech.ERROR); }
         @Override public void onError(String id, int error) {
-            mHandler.post(() -> { if (current(id)) fail(new IOException("Speech synthesis error " + error)); });
+            mHandler.post(() -> { if (current(id)) retry(new IOException("Speech synthesis error " + error)); });
         }
-        private boolean current(String id) { return !mDone && id.equals(Integer.toString(mPartIndex)); }
+        private boolean current(String id) { return !mDone && id.equals(utteranceId()); }
         private void shutdown() {
             mHandler.removeCallbacks(mTimeout);
             TextToSpeech engine = mEngine;
             mEngine = null;
-            if (engine != null) { engine.stop(); engine.shutdown(); }
+            if (engine != null) ViumReadAloudVoices.release(engine);
         }
         private void fail(Exception error) {
             if (mDone) return;

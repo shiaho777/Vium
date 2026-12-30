@@ -1,0 +1,46 @@
+--- a/java/org/wpewebkit/wpeview/AndroidLocationSource.java
++++ b/java/org/wpewebkit/wpeview/AndroidLocationSource.java
+@@ -41,4 +41,5 @@
+ 
+     private final Context context;
++    private final android.os.Handler fallback = new android.os.Handler(android.os.Looper.getMainLooper());
+     private @Nullable LocationManager locationManager;
+     private @Nullable LocationListener locationListener;
+@@ -75,4 +76,6 @@
+             @Override
+             public void onLocationChanged(@NonNull Location location) {
++                if (AndroidLocationSource.this.locationListener != this) return;
++                fallback.removeCallbacksAndMessages(null);
+                 listener.onLocationChanged(location);
+             }
+@@ -80,5 +83,6 @@
+             @Override
+             public void onProviderDisabled(@NonNull String disabledProvider) {
+-                listener.onLocationUnavailable("The location is turned off on the device");
++                if (AndroidLocationSource.this.locationListener == this && !manager.isLocationEnabled())
++                    listener.onLocationUnavailable("The location is turned off on the device");
+             }
+         };
+@@ -91,4 +95,16 @@
+         this.locationManager = manager;
+         this.locationListener = locationListener;
++        if (LocationManager.FUSED_PROVIDER.equals(provider)) {
++            fallback.postDelayed(() -> {
++                if (this.locationListener != locationListener || !manager.isLocationEnabled()) return;
++                for (String alternate : new String[]{LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER}) {
++                    if (!fine && LocationManager.GPS_PROVIDER.equals(alternate)) continue;
++                    try {
++                        if (manager.isProviderEnabled(alternate))
++                            manager.requestLocationUpdates(alternate, request, context.getMainExecutor(), locationListener);
++                    } catch (SecurityException | IllegalArgumentException ignored) {}
++                }
++            }, highAccuracy ? 500 : 1500);
++        }
+         if (!manager.isLocationEnabled() || !manager.isProviderEnabled(provider))
+             listener.onLocationUnavailable("The location is turned off on the device");
+@@ -97,4 +113,5 @@
+     @Override
+     public void stop() {
++        fallback.removeCallbacksAndMessages(null);
+         if (locationManager != null && locationListener != null)
+             locationManager.removeUpdates(locationListener);

@@ -7,7 +7,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
-import android.webkit.WebView;
+import android.view.View;
 
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
@@ -31,19 +31,19 @@ import java.util.function.Supplier;
 @NullMarked
 final class WebViewPermissionRequests {
     private record Pending(
-            Object token, WebView view, PagePermissionRequest request, Consumer<Boolean> reply) {}
+            Object token, View view, PagePermissionRequest request, Consumer<Boolean> reply) {}
 
     private final IdentityHashMap<Object, Pending> mPending = new IdentityHashMap<>();
     private final Handler mHandler = new Handler(Looper.getMainLooper());
     private final WebViewSitePermissions mSettings;
     private final Supplier<PageLoadObserver> mObserver;
-    private final Function<WebView, @Nullable String> mTopLevelOrigin;
+    private final Function<View, @Nullable String> mTopLevelOrigin;
     private BooleanSupplier mProtectedMediaIdentifierPolicy = () -> true;
 
     WebViewPermissionRequests(
             WebViewSitePermissions settings,
             Supplier<PageLoadObserver> observer,
-            Function<WebView, @Nullable String> topLevelOrigin) {
+            Function<View, @Nullable String> topLevelOrigin) {
         mSettings = settings;
         mObserver = observer;
         mTopLevelOrigin = topLevelOrigin;
@@ -53,7 +53,7 @@ final class WebViewPermissionRequests {
         mProtectedMediaIdentifierPolicy = policy;
     }
 
-    void requestMedia(WebView view, PermissionRequest platformRequest) {
+    void requestMedia(View view, PermissionRequest platformRequest) {
         String[] resources = platformRequest.getResources().clone();
         var kinds = EnumSet.noneOf(Kind.class);
         for (String resource : resources) {
@@ -86,7 +86,7 @@ final class WebViewPermissionRequests {
     }
 
     void requestLocation(
-            WebView view, Object key, String origin, GeolocationPermissions.Callback callback) {
+            View view, Object key, String origin, GeolocationPermissions.Callback callback) {
         cancel(key, true);
         request(
                 view,
@@ -97,7 +97,17 @@ final class WebViewPermissionRequests {
     }
 
     private void request(
-            WebView view, Object key, String requested, Set<Kind> kinds, Consumer<Boolean> reply) {
+            View view, Object key, String requested, Set<Kind> kinds, Consumer<Boolean> reply) {
+        request(view, key, requested, kinds, false, reply);
+    }
+
+    void requestFromPlugin(
+            View view, Object key, String requested, Set<Kind> kinds, Consumer<Boolean> reply) {
+        request(view, key, requested, kinds, true, reply);
+    }
+
+    private void request(View view, Object key, String requested, Set<Kind> kinds,
+            boolean plugin, Consumer<Boolean> reply) {
         String topLevel = mTopLevelOrigin.apply(view);
         String origin = secureOrigin(requested);
         if (topLevel == null || origin == null || kinds.isEmpty() || !isAllowedByPolicy(kinds)) {
@@ -113,7 +123,7 @@ final class WebViewPermissionRequests {
             }
             allAllowed &= hasSiteGrant(topLevel, origin, kind, decision);
         }
-        if (allAllowed && hasSystemPermissions(view.getContext(), kinds)) {
+        if (allAllowed && (plugin || hasSystemPermissions(view.getContext(), kinds))) {
             reply.accept(true);
             return;
         }
@@ -124,6 +134,7 @@ final class WebViewPermissionRequests {
                         topLevel,
                         kinds,
                         allAllowed,
+                        plugin,
                         decision -> {
                             if (Looper.myLooper() == mHandler.getLooper())
                                 respond(key, token, decision);
@@ -169,7 +180,9 @@ final class WebViewPermissionRequests {
                 }
             }
         }
-        allowed = allowed && hasSystemPermissions(pending.view().getContext(), request.getKinds());
+        if (!request.engineRequestsAndroidPermissions()) {
+            allowed = allowed && hasSystemPermissions(pending.view().getContext(), request.getKinds());
+        }
         if (stillVisible && (decision == Decision.BLOCK || allowed)) {
             mSettings.put(
                     request.getTopLevelOrigin(), request.getOrigin(), request.getKinds(), decision);

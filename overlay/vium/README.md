@@ -1,8 +1,14 @@
 # Vium Android migration
 
-Vium is an Android browser built from Chromium’s original browser application code and powered by Android System WebView.
+Vium keeps Chromium’s Android browser application and decouples it from the rendering engine. Preserving Chromium’s visual style, familiar interactions and mature browser features is a long-term goal. Customization builds on those features so users can choose which parts of their browsing experience to change.
 
 Vium is developed in the Chromium source tree. The Android reference is Chromium main at `48e0e9abd1d9d5168d4f8d7fe1cf8efde008a0b5`. Reference screenshots and build evidence live in the workspace's `audit/baseline` directory.
+
+## Engine integration
+
+Use the pinned Chromium version as the behavioral reference. Start with the existing activity, controller or browser service and trace the user action through to its visible result. For example, when a user goes back, check the resulting history position, displayed URL and available navigation actions together.
+
+`BrowserStartup` supplies the backend for the build. Tabs use `PageSession` to control pages and receive events through `PageLoadObserver`. Keep WebView-specific behavior in the adapter and reuse the existing Chromium UI and services. If a WebView API cannot reproduce the original behavior, document the affected flow and the remaining difference.
 
 ## Android application build
 
@@ -220,6 +226,8 @@ The WebView session can hand website-created windows to Chromium's existing tab 
 The WebView session rejects requests whose header rules it cannot preserve, including POST with custom headers and rules that require stripping custom headers on a cross-origin redirect. Browser-initiated tab-close handling for before-unload prompts remains open. The current restore evidence covers the same provider version across a process restart.
 
 ## Migration and acceptance
+
+This table records the original migration plan. The default build already uses WebView. Use the criteria below to assess individual flows as coverage improves.
 
 | Phase | Work and completion criteria |
 | --- | --- |

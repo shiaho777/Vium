@@ -945,7 +945,7 @@ index f0ae23da484b025b1e410d6888b610de375a2417..e00e977c436e736e5ba3cf55b0500f70
    resources_package = "org.chromium.chrome.browser.browsing_data"
  }
 diff --git a/chrome/browser/browsing_data/android/java/src/org/chromium/chrome/browser/browsing_data/BrowsingDataBridge.java b/chrome/browser/browsing_data/android/java/src/org/chromium/chrome/browser/browsing_data/BrowsingDataBridge.java
-index 1dacd00fa5676d939396833090a981827e4409bd..1e1683a76cd5bcd46688597d318e77d1d900efa5 100644
+index 1dacd00fa5676d939396833090a981827e4409bd..7035ad9c1ff705c946ce504b51520848b67ddfd4 100644
 --- a/chrome/browser/browsing_data/android/java/src/org/chromium/chrome/browser/browsing_data/BrowsingDataBridge.java
 +++ b/chrome/browser/browsing_data/android/java/src/org/chromium/chrome/browser/browsing_data/BrowsingDataBridge.java
 @@ -9,12 +9,28 @@ import org.jni_zero.JniType;
@@ -1086,7 +1086,7 @@ index 1dacd00fa5676d939396833090a981827e4409bd..1e1683a76cd5bcd46688597d318e77d1
      /** Return the {@link BrowsingDataBridge} associated with the given {@link Profile}. */
      public static BrowsingDataBridge getForProfile(Profile profile) {
          ThreadUtils.assertOnUiThread();
-@@ -118,11 +221,179 @@ public final class BrowsingDataBridge {
+@@ -118,11 +221,185 @@ public final class BrowsingDataBridge {
              @TimePeriod int timePeriod,
              String[] excludedDomains,
              String @Nullable [] ignoredDomains) {
@@ -1243,10 +1243,16 @@ index 1dacd00fa5676d939396833090a981827e4409bd..1e1683a76cd5bcd46688597d318e77d1
 +            return;
 +        }
 +
++        Runnable completed = finish;
 +        if (timePeriod == TimePeriod.ALL_TIME
 +                && excludedDomains.length == 0
 +                && LocalBrowsingData.clearProfileData(
-+                        profileId, offTheRecordId, siteDataSelected, cacheSelected, finish)) {
++                        profileId, offTheRecordId, siteDataSelected, cacheSelected,
++                        (sitesOk, cacheOk) -> {
++                            if (!sitesOk) remainingDataTypes.add(BrowsingDataType.SITE_DATA);
++                            if (!cacheOk) remainingDataTypes.add(BrowsingDataType.CACHE);
++                            completed.run();
++                        })) {
 +            return;
 +        }
 +        if (siteDataSelected) remainingDataTypes.add(BrowsingDataType.SITE_DATA);
@@ -1267,7 +1273,7 @@ index 1dacd00fa5676d939396833090a981827e4409bd..1e1683a76cd5bcd46688597d318e77d1
      /**
       * This method tests clearing of specified types of browsing data for primary Incognito profile.
       *
-@@ -132,14 +403,16 @@ public final class BrowsingDataBridge {
+@@ -132,14 +409,16 @@ public final class BrowsingDataBridge {
       */
      public void clearBrowsingDataIncognitoForTesting(
              OnClearBrowsingDataListener listener, int[] dataTypes, @TimePeriod int timePeriod) {
@@ -1291,7 +1297,7 @@ index 1dacd00fa5676d939396833090a981827e4409bd..1e1683a76cd5bcd46688597d318e77d1
      }
  
      /**
-@@ -153,7 +426,12 @@ public final class BrowsingDataBridge {
+@@ -153,7 +432,12 @@ public final class BrowsingDataBridge {
       * @param callback The callback that will be used to set the list of important sites.
       */
      public void fetchImportantSites(ImportantSitesCallback callback) {
@@ -1305,7 +1311,7 @@ index 1dacd00fa5676d939396833090a981827e4409bd..1e1683a76cd5bcd46688597d318e77d1
      }
  
      /**
-@@ -161,12 +439,18 @@ public final class BrowsingDataBridge {
+@@ -161,12 +445,18 @@ public final class BrowsingDataBridge {
       *     is a constant that won't change.
       */
      public static int getMaxImportantSites() {
@@ -1326,7 +1332,7 @@ index 1dacd00fa5676d939396833090a981827e4409bd..1e1683a76cd5bcd46688597d318e77d1
      }
  
      /**
-@@ -176,7 +460,8 @@ public final class BrowsingDataBridge {
+@@ -176,7 +466,8 @@ public final class BrowsingDataBridge {
       */
      public void requestInfoAboutOtherFormsOfBrowsingHistory(
              OtherFormsOfBrowsingHistoryListener listener) {
@@ -1336,7 +1342,7 @@ index 1dacd00fa5676d939396833090a981827e4409bd..1e1683a76cd5bcd46688597d318e77d1
      }
  
      /**
-@@ -187,7 +472,11 @@ public final class BrowsingDataBridge {
+@@ -187,7 +478,11 @@ public final class BrowsingDataBridge {
       * @return The state of the corresponding deletion preference.
       */
      public boolean getBrowsingDataDeletionPreference(int dataType) {
@@ -1349,7 +1355,7 @@ index 1dacd00fa5676d939396833090a981827e4409bd..1e1683a76cd5bcd46688597d318e77d1
      }
  
      /**
-@@ -198,7 +487,12 @@ public final class BrowsingDataBridge {
+@@ -198,7 +493,12 @@ public final class BrowsingDataBridge {
       * @param value The state to be set.
       */
      public void setBrowsingDataDeletionPreference(int dataType, boolean value) {
@@ -1363,7 +1369,7 @@ index 1dacd00fa5676d939396833090a981827e4409bd..1e1683a76cd5bcd46688597d318e77d1
      }
  
      /**
-@@ -207,7 +501,11 @@ public final class BrowsingDataBridge {
+@@ -207,7 +507,11 @@ public final class BrowsingDataBridge {
       * @return The currently selected browsing data deletion time period.
       */
      public @TimePeriod int getBrowsingDataDeletionTimePeriod() {
@@ -1376,7 +1382,7 @@ index 1dacd00fa5676d939396833090a981827e4409bd..1e1683a76cd5bcd46688597d318e77d1
      }
  
      /**
-@@ -216,7 +514,37 @@ public final class BrowsingDataBridge {
+@@ -216,7 +520,37 @@ public final class BrowsingDataBridge {
       * @param timePeriod The selected browsing data deletion time period.
       */
      public void setBrowsingDataDeletionTimePeriod(@TimePeriod int timePeriod) {
@@ -1415,7 +1421,7 @@ index 1dacd00fa5676d939396833090a981827e4409bd..1e1683a76cd5bcd46688597d318e77d1
      }
  
      /**
-@@ -224,9 +552,31 @@ public final class BrowsingDataBridge {
+@@ -224,9 +558,31 @@ public final class BrowsingDataBridge {
       *
       * @param callback Callback runs with the BrowsingDataModel object when the model is built.
       */

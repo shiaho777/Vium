@@ -39,6 +39,7 @@ import java.util.List;
 
 public final class PhoneBrowsing extends ActivityTabTabObserver
         implements DestroyObserver, SnackbarController, SharedPreferences.OnSharedPreferenceChangeListener {
+    static final String STYLE = "style_";
     static final String CLASSIC = "vium_classic_layout";
     private static final String CLASSIC_TOP = "classic_top";
     private static final String PHONE_TOP = "phone_top";
@@ -91,6 +92,71 @@ public final class PhoneBrowsing extends ActivityTabTabObserver
             return true;
         });
         fragment.getPreferenceScreen().addPreference(toggle);
+        var style = new org.chromium.components.browser_ui.settings.ChromeBasePreference(context);
+        style.setTitle(R.string.vium_style);
+        style.setSummary(R.string.vium_style_hint);
+        style.setPersistent(false);
+        style.setOrder(3);
+        style.setOnPreferenceClickListener(pref -> {
+            customize(context);
+            return true;
+        });
+        fragment.getPreferenceScreen().addPreference(style);
+    }
+
+    private static void customize(Context context) {
+        var prefs = prefs(context);
+        String[] flags = {"back","keep","menu","hints","keep_first"};
+        String[] choices = {"columns","size","distance","recent","palette"};
+        int[][] values = {{2,3,4,5,6},{90,100,110,120},{24,32,40,56,72},{0,1,2,3,4,6,8},{0,1,2,3,4,5}};
+        int[] defaults = {4,100,40,2,0};
+        String[] suffix = {"","%"," dp","",""};
+        int[] palettes = {R.string.vium_color_system,R.string.vium_color_mono,R.string.vium_color_blue,
+                R.string.vium_color_green,R.string.vium_color_violet,R.string.vium_color_rose};
+        int[] titles = {R.string.vium_style_back,R.string.vium_keep_back,R.string.vium_style_menu,
+                R.string.vium_style_hints,R.string.vium_keep_first,R.string.vium_style_columns,
+                R.string.vium_style_size,R.string.vium_style_distance,R.string.vium_style_recent,R.string.vium_style_accent,
+                R.string.vium_reset_options};
+        String[] labels = new String[titles.length];
+        for (int i = 0; i < titles.length; ++i) {
+            labels[i] = context.getString(titles[i]);
+            int n = i - flags.length;
+            if (n < 0 && prefs.getBoolean(STYLE + flags[i],true)) labels[i] = "✓  " + labels[i];
+            if (n >= 0 && n < choices.length) {
+                int value = prefs.getInt(STYLE + choices[n],defaults[n]);
+                labels[i] += " · " + ("palette".equals(choices[n]) && value >= 0 && value < palettes.length
+                        ? context.getString(palettes[value]) : value + suffix[n]);
+            }
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(context).setTitle(R.string.vium_style)
+                .setItems(labels,(dialog,index) -> {
+                    int n = index - flags.length;
+                    if (n < 0) {
+                        String key = STYLE + flags[index];
+                        prefs.edit().putBoolean(key,!prefs.getBoolean(key,true)).apply();
+                    } else if (n < choices.length) {
+                        String[] options = new String[values[n].length];
+                        int selected = -1;
+                        for (int i = 0; i < options.length; ++i) {
+                            options[i] = "palette".equals(choices[n])
+                                    ? context.getString(palettes[i]) : values[n][i] + suffix[n];
+                            if (values[n][i] == prefs.getInt(STYLE + choices[n],defaults[n])) selected = i;
+                        }
+                        new androidx.appcompat.app.AlertDialog.Builder(context).setTitle(titles[index])
+                                .setSingleChoiceItems(options,selected,(picker,i) -> {
+                                    prefs.edit().putInt(STYLE + choices[n],values[n][i]).apply();
+                                    picker.dismiss();
+                                    customize(context);
+                                }).show();
+                        return;
+                    } else {
+                        var edit = prefs.edit();
+                        for (String flag : flags) edit.remove(STYLE + flag);
+                        for (String choice : choices) edit.remove(STYLE + choice);
+                        edit.apply();
+                    }
+                    customize(context);
+                }).setNegativeButton(android.R.string.cancel,null).show();
     }
 
     static void attach(ChromeTabbedActivity activity) {
@@ -186,9 +252,16 @@ public final class PhoneBrowsing extends ActivityTabTabObserver
     private void update() {
         Tab tab = mActivity.getActivityTabProvider().get();
         boolean active = enabled() && tab != null && !tab.isDestroyed() && !tab.isNativePage();
-        mToolbar.setShowNavigationBackButton(active && tab.canGoBack());
-        mKeep.setVisibility(canKeep(tab) ? View.VISIBLE : View.GONE);
-        boolean quick = enabled() && tab != null && !tab.isDestroyed() && !tab.isOffTheRecord();
+        mToolbar.setShowNavigationBackButton(active && mPrefs.getBoolean(STYLE + "back",true) && tab.canGoBack());
+        int keepIndex = mButtons.indexOfChild(mKeep);
+        int pinIndex = mButtons.indexOfChild(mPinned);
+        if (keepIndex >= 0 && pinIndex >= 0 && (keepIndex < pinIndex) != mPrefs.getBoolean(STYLE + "keep_first",true)) {
+            var layout = mKeep.getLayoutParams();
+            mButtons.removeView(mKeep);
+            mButtons.addView(mKeep,pinIndex,layout);
+        }
+        mKeep.setVisibility(mPrefs.getBoolean(STYLE + "keep",true) && canKeep(tab) ? View.VISIBLE : View.GONE);
+        boolean quick = enabled() && mPrefs.getBoolean(STYLE + "menu",true) && tab != null && !tab.isDestroyed() && !tab.isOffTheRecord();
         mMenu.setMenuClickListener(quick ? mShowMenu : null);
         mMenu.getImageButton().setOnLongClickListener(quick ? mHoldMenu : null);
         mMenu.getImageButton().setLongClickable(quick);
@@ -299,7 +372,7 @@ public final class PhoneBrowsing extends ActivityTabTabObserver
     @Override
     public void onSharedPreferenceChanged(SharedPreferences prefs, String key) {
         if (CLASSIC.equals(key)) onObservingDifferentTab(mActivity.getActivityTabProvider().get());
-        if (QuickOrder.PREF.equals(key)) update();
+        if (QuickOrder.PREF.equals(key) || (key != null && key.startsWith(STYLE))) update();
     }
 
     @Override

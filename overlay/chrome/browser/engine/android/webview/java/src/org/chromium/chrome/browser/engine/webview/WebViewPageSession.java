@@ -183,6 +183,7 @@ public final class WebViewPageSession implements PageSession {
     private boolean mReloading;
     private @Nullable PageState mDiscardedState;
     private @Nullable PageHistory mDiscardedHistory;
+    private @Nullable PortableHistory mImportedHistory;
     private @Nullable String mRestoredBrowserPageMarker;
     private boolean mNeedsReload;
     private boolean mClosed;
@@ -621,6 +622,7 @@ public final class WebViewPageSession implements PageSession {
             boolean wasLoading = mLoadingUrl != null;
             if (previous != null && mTabInteractions != null) mTabInteractions.reset();
             mView = mPreparedView;
+            mImportedHistory = ((SessionView) mPreparedView).mImported;
             mUseDesktopSite = desktopSite(mPreparedView).isEnabled();
             mBrowserPages.clear();
             mBrowserPages.putAll(mRestoredBrowserPages);
@@ -745,28 +747,49 @@ public final class WebViewPageSession implements PageSession {
             boolean initiallyHidden,
             @Nullable NavigationRequest replacement) {
         if (!(state instanceof PageState pageState)
-                || !Objects.equals(pageState.profile, mProfileName)
-                || !pageState.provider.equals(providerPackageName())) {
-            return null;
+                || !Objects.equals(pageState.profile, mProfileName)) return null;
+        boolean sameProvider = pageState.provider.equals(providerPackageName());
+        boolean plugin = EngineRegistry.isPluginPackage(pageState.provider);
+        if (!sameProvider && (!plugin || mPrivateProfile != null)) return null;
+        Bundle saved = sameProvider ? PortableHistory.nativeBundle(pageState) : new Bundle();
+        boolean restoreNative = !saved.isEmpty();
+        PortableHistory imported = null;
+        if (mPrivateProfile == null && (plugin || !restoreNative
+                || PortableHistory.imported(pageState.historyBundle()))) {
+            imported = PortableHistory.read(pageState,url ->
+                    (isWebUrl(url) || mBrowserPageResolver.test(url)) && canNavigate(urlRequest(url)));
         }
         NavigationRequest pending = replacement == null ? pageState.pending : replacement;
-        if (!pageState.hasHistory() && pending == null && pageState.url != null) {
+        if (plugin && replacement == null && pending != null
+                && (pending.hasPostData() || pending.hasOpaqueInitiator)) return null;
+        boolean resumeCurrent = !restoreNative && pending == null && pageState.url != null;
+        if (resumeCurrent && pageState.url != null) {
+            if (plugin && !isWebUrl(pageState.url) && !mBrowserPageResolver.test(pageState.url)) return null;
             pending = urlRequest(pageState.url);
         }
+        if (!restoreNative && pending == null) return null;
         if (pending != null && !canNavigate(pending)) return null;
         SessionView view = createView();
         applyDesktopSiteForUrl(view, pending == null ? pageState.url : pending.url);
         applyAutoDarkening(view, pending == null ? pageState.url : pending.url);
         applyPageContentSettings(view, pending == null ? pageState.url : pending.url);
         Map<String, BrowserPageEntry> browserPages = Collections.emptyMap();
-        if (pageState.hasHistory()) {
+        view.mImported = imported;
+        if (resumeCurrent && imported != null && pageState.url != null) {
+            int position = imported.index();
+            imported.select(position,imported.offset(position));
+            view.mReadingUrl = pageState.url;
+            view.mReadingOffset = Math.round(imported.offset(position) * view.getResources().getDisplayMetrics().density);
+        }
+        if (restoreNative) {
             try {
-                WebBackForwardList history = view.restoreState(pageState.historyBundle());
+                WebBackForwardList history = view.restoreState(saved);
                 if (history == null) {
                     destroyPreparedView(view);
                     return null;
                 }
                 browserPages = getBrowserPagesInHistory(history, pageState.browserPages);
+                if (imported != null) imported.restored(history.getCurrentIndex());
                 if (pending == null && pageState.scrollY > 0 && pageState.url != null
                         && isWebUrl(pageState.url) && history.getCurrentItem() != null
                         && pageState.url.equals(history.getCurrentItem().getUrl())) {
@@ -1048,6 +1071,7 @@ public final class WebViewPageSession implements PageSession {
         private boolean mTrackingTouch;
         private boolean mVerticalDrag;
         private boolean mReportedScroll;
+        private @Nullable PortableHistory mImported;
         private @Nullable String mReadingUrl;
         private int mReadingOffset;
         private long mReadingDeadline;
@@ -1770,6 +1794,9 @@ public final class WebViewPageSession implements PageSession {
                             .getSiteData(mProfileName, mPrivateProfile != null)
                             .observePage(view, url);
                 }
+                if (mJavaScriptPolicy.test(url) && view.getSettings().getJavaScriptEnabled()) {
+                    WebViewSiteVideo.attach(WebViewPageSession.this, url);
+                }
                 mCredentialInteraction.onPageFinished(view, url);
                 mAutofillInteraction.onPageFinished(view, url);
             }
@@ -1886,6 +1913,24 @@ public final class WebViewPageSession implements PageSession {
     }
 
     private void publishPrimaryNavigationFinished(PrimaryPageNavigation navigation) {
+        var imported = mImportedHistory;
+        if (imported != null && mView != null) {
+            if (navigation.committed()) {
+                String url = visibleUrl(navigation.url());
+                if (isWebUrl(url) || mBrowserPageResolver.test(url)) {
+                    boolean traversal = imported.traversing();
+                    int previous = imported.index();
+                    imported.commit(url,mView.copyBackForwardList().getCurrentIndex());
+                    if (imported.index() != previous && traversal) {
+                        navigation = new PrimaryPageNavigation(navigation.url(),navigation.sameDocument(),
+                                true,navigation.errorPage(),navigation.failed(),imported.index() < previous,
+                                imported.index() > previous,navigation.browserPage());
+                    }
+                } else {
+                    mImportedHistory = null;
+                }
+            } else if (navigation.failed()) imported.cancel();
+        }
         if (navigation.committed() && mView != null) {
             applyAutoDarkening(mView, navigation.url());
             if (!navigation.errorPage()) {
@@ -1988,12 +2033,12 @@ public final class WebViewPageSession implements PageSession {
         return retained;
     }
 
-    private @Nullable String getPermissionRequestOrigin(WebView view) {
+    private @Nullable String getPermissionRequestOrigin(View view) {
         if (view != mView
                 || mVisibility != PageVisibility.VISIBLE
                 || view.getParent() == null
                 || mPendingUrl != null) return null;
-        return getSitePermissionOrigin(view);
+        return getSitePermissionOrigin(mView);
     }
 
     private @Nullable String getSitePermissionOrigin(@Nullable WebView view) {
@@ -3115,19 +3160,36 @@ public final class WebViewPageSession implements PageSession {
         }
 
         long version = mCaptureVersion;
+        Consumer<Boolean> done = saved -> onComplete.accept(saved && view == mView
+                && version == mCaptureVersion && canSaveOfflinePage() && expectedUrl.equals(view.getUrl()));
+        if (!view.getSettings().getJavaScriptEnabled()) {
+            saveNativeArchive(view,archive,done);
+            return;
+        }
+        evaluatePageScript(expectedUrl, "!!document.querySelector('canvas,input[value],textarea,select')",
+                sensitive -> {
+                    if (view != mView || version != mCaptureVersion || sensitive == null) {
+                        done.accept(false);
+                    } else if ("false".equals(sensitive)) {
+                        saveNativeArchive(view,archive,done);
+                    } else {
+                        PluginDocument.readDocument(this,expectedUrl,PluginDocument.SNAPSHOT,
+                                PluginDocument.LIMIT,html -> {
+                                    if (html == null) done.accept(false);
+                                    else PluginDocument.save(archive,expectedUrl,html,mUiHandler,done);
+                                });
+                    }
+                });
+    }
+
+    private static void saveNativeArchive(WebView view, File archive, Consumer<Boolean> done) {
         try {
             view.saveWebArchive(
                     archive.getAbsolutePath(),
                     false,
-                    saved ->
-                            onComplete.accept(
-                                    archive.getAbsolutePath().equals(saved)
-                                            && view == mView
-                                            && version == mCaptureVersion
-                                            && canSaveOfflinePage()
-                                            && expectedUrl.equals(view.getUrl())));
+                    saved -> done.accept(archive.getAbsolutePath().equals(saved)));
         } catch (RuntimeException failure) {
-            onComplete.accept(false);
+            done.accept(false);
         }
     }
 
@@ -3249,6 +3311,15 @@ public final class WebViewPageSession implements PageSession {
                     Collections.emptyMap());
         }
         String url = rawUrl == null ? null : visibleUrl(rawUrl);
+        if (view != null && mPrivateProfile == null && url != null) {
+            var historySnapshot = getNavigationHistory();
+            if (historySnapshot != null && historySnapshot.currentIndex() >= 0
+                    && historySnapshot.currentIndex() < historySnapshot.urls().size()
+                    && url.equals(historySnapshot.urls().get(historySnapshot.currentIndex()))) {
+                PortableHistory.write(historyBundle,historySnapshot,view.getScrollY(),mImportedHistory,
+                        view.getResources().getDisplayMetrics().density);
+            }
+        }
         String title = entry == null ? (view == null ? null : view.getTitle()) : entry.getTitle();
         BrowserPageEntry browserPage = rawUrl == null ? null : mBrowserPages.get(rawUrl);
         if (browserPage != null && browserPage.title() != null) {
@@ -3310,6 +3381,7 @@ public final class WebViewPageSession implements PageSession {
     public @Nullable PageHistory getNavigationHistory() {
         WebView view = mView;
         if (view == null) return mDiscardedHistory;
+        if (mImportedHistory != null) return mImportedHistory.snapshot();
         WebBackForwardList history = view.copyBackForwardList();
         var current = history.getCurrentItem();
         if (current != null && isOpaqueDocument(current.getUrl())) return null;
@@ -3330,7 +3402,7 @@ public final class WebViewPageSession implements PageSession {
 
     @Override
     public void copyNavigationHistoryFrom(PageSession source) {
-        if (!(source instanceof WebViewPageSession) || source == this) return;
+        if (source == this || (!(source instanceof WebViewPageSession) && !(source instanceof PluginPageSession))) return;
         SavedPageState state = source.capturePageState(null);
         PreparedPage copy =
                 state == null
@@ -3351,6 +3423,29 @@ public final class WebViewPageSession implements PageSession {
     public void goToNavigationIndex(int index) {
         WebView view = mView;
         if (view == null) return;
+        var imported = mImportedHistory;
+        if (imported != null && view instanceof SessionView session) {
+            if (!imported.canMove(index)) return;
+            float density = view.getResources().getDisplayMetrics().density;
+            String url = imported.select(index,Math.round(view.getScrollY() / density));
+            if (!canNavigate(urlRequest(url))) {
+                imported.cancel();
+                return;
+            }
+            int nativeEntry = imported.nativeEntry(index);
+            var nativeHistory = view.copyBackForwardList();
+            if (nativeEntry >= 0 && nativeEntry < nativeHistory.getSize()
+                    && nativeEntry != nativeHistory.getCurrentIndex()
+                    && url.equals(visibleUrl(nativeHistory.getItemAtIndex(nativeEntry).getUrl()))) {
+                traverseHistory(view,nativeHistory,nativeEntry);
+                return;
+            }
+            session.mReadingUrl = url;
+            session.mReadingOffset = Math.round(imported.offset(index) * density);
+            session.mReadingDeadline = 0;
+            navigate(urlRequest(url));
+            return;
+        }
         WebBackForwardList history = view.copyBackForwardList();
         if (index >= 0 && index < history.getSize() && index != history.getCurrentIndex()) {
             traverseHistory(view, history, index);
@@ -3418,7 +3513,8 @@ public final class WebViewPageSession implements PageSession {
         if (view != mView) return;
         applyDesktopSiteForUrl(view, getCurrentHistoryUrl());
         applyPageContentSettings(view, getCurrentHistoryUrl());
-        reloadUsingCurrentUserAgent(view, bypassCache);
+        reloadUsingCurrentUserAgent(
+                view, bypassCache || WebViewSiteVideo.refreshPlayer(view.getUrl()));
     }
 
     private void reloadUsingCurrentUserAgent(WebView view, boolean bypassCache) {
@@ -3476,12 +3572,14 @@ public final class WebViewPageSession implements PageSession {
 
     @Override
     public boolean canGoBack() {
-        return isShowingReaderPage() || (mView != null && mView.canGoBack());
+        return isShowingReaderPage() || (mView != null && (mImportedHistory != null
+                ? mImportedHistory.canMove(mImportedHistory.index() - 1) : mView.canGoBack()));
     }
 
     @Override
     public boolean canGoForward() {
-        return !isShowingReaderPage() && mView != null && mView.canGoForward();
+        return !isShowingReaderPage() && mView != null && (mImportedHistory != null
+                ? mImportedHistory.canMove(mImportedHistory.index() + 1) : mView.canGoForward());
     }
 
     @Override
@@ -3499,6 +3597,10 @@ public final class WebViewPageSession implements PageSession {
     }
 
     private void traverseHistory(int offset) {
+        if (mImportedHistory != null) {
+            goToNavigationIndex(mImportedHistory.index() + offset);
+            return;
+        }
         WebView view = mView;
         if (view == null) return;
         WebBackForwardList history = view.copyBackForwardList();

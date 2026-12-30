@@ -81,7 +81,7 @@ final class TabPermissionPrompt {
         }
 
         String origin = request.getOrigin();
-        String message = context.getString(messageId, origin);
+        String message = context.getString(messageId, origin).replace("$1", origin);
         int start = message.indexOf(origin);
         int[] bold = start < 0 ? new int[0] : new int[] {start, start + origin.length()};
         boolean supportsOneTime = !midi && !protectedMedia;
@@ -114,6 +114,7 @@ final class TabPermissionPrompt {
                             @Override
                             public boolean requestAndroidPermissions(
                                     AndroidPermissionRequester.RequestDelegate delegate) {
+                                if (request.engineRequestsAndroidPermissions()) return false;
                                 return requestSystemPermissions(
                                         window,
                                         kinds,

@@ -28,7 +28,7 @@ public final class LocalBrowsingData {
 
         boolean clearProfileData(
                 @Nullable String profileId, @Nullable String offTheRecordId,
-                boolean siteData, boolean cache, Runnable onComplete);
+                boolean siteData, boolean cache, java.util.function.BiConsumer<Boolean, Boolean> onComplete);
 
         void clearSiteSettings(
                 @Nullable String profileId,
@@ -83,7 +83,7 @@ public final class LocalBrowsingData {
 
     static boolean clearProfileData(
             @Nullable String profileId, @Nullable String offTheRecordId,
-                boolean siteData, boolean cache, Runnable onComplete) {
+                boolean siteData, boolean cache, java.util.function.BiConsumer<Boolean, Boolean> onComplete) {
         ThreadUtils.checkUiThread();
         return sProvider != null
                 && sProvider.clearProfileData(profileId, offTheRecordId, siteData, cache, onComplete);

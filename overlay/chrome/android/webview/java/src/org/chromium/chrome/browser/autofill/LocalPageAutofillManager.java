@@ -1,6 +1,9 @@
 package org.chromium.chrome.browser.autofill;
 
 import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 
 import org.chromium.base.task.PostTask;
 import org.chromium.base.task.TaskTraits;
@@ -18,6 +21,7 @@ import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabObserver;
 import org.chromium.components.autofill.Acceptability;
 import org.chromium.components.autofill.AutofillDelegate;
+import org.chromium.components.autofill.AutofillPopup;
 import org.chromium.components.autofill.AutofillProfile;
 import org.chromium.components.autofill.AutofillSuggestion;
 import org.chromium.components.autofill.FieldType;
@@ -62,6 +66,8 @@ public final class LocalPageAutofillManager implements PageAutofillDelegate, Aut
     private final Tab mTab;
     private @Nullable AddressEditorCoordinator mAddressEditor;
     private @Nullable ManualFillingComponent mComponent;
+    private @Nullable View mAnchor;
+    private @Nullable AutofillPopup mPopup;
     private @Nullable FillRequest mRequest;
     private @Nullable ReauthenticatorBridge mAuthenticator;
     private @Nullable PersonalDataManager mPendingDataManager;
@@ -112,7 +118,9 @@ public final class LocalPageAutofillManager implements PageAutofillDelegate, Aut
         var window = mTab.getWindowAndroid();
         var supplier = window == null ? null : ManualFillingComponentSupplier.from(window);
         var component = supplier == null ? null : supplier.get();
-        if (component == null) return;
+        var surface = mTab.getPageSession().getSurface();
+        boolean embedded = surface instanceof android.view.SurfaceView;
+        if (!embedded && component == null) return;
         var choices = new ArrayList<Choice>();
         var suggestions = new ArrayList<AutofillSuggestion>();
         if (payment) {
@@ -141,10 +149,60 @@ public final class LocalPageAutofillManager implements PageAutofillDelegate, Aut
         if (choices.isEmpty()) return;
         mRequest = request;
         mChoices = List.copyOf(choices);
+        if (embedded && surface != null) {
+            showEmbeddedSuggestions(request, surface, suggestions);
+            return;
+        }
+        if (component == null) return;
         mComponent = component;
         component.setFieldBounds(request.bounds());
         component.setSuggestions(suggestions, this);
         component.show(true, true);
+    }
+
+    private void showEmbeddedSuggestions(
+            FillRequest request, View surface, List<AutofillSuggestion> suggestions) {
+        var window = mTab.getWindowAndroid();
+        var activity = window == null ? null : window.getActivity().get();
+        if (activity == null || !surface.isShown() || activity.isFinishing() || activity.isDestroyed()) return;
+        FrameLayout content = activity.findViewById(android.R.id.content);
+        if (content == null) return;
+        int[] offset = new int[2];
+        int[] origin = new int[2];
+        surface.getLocationInWindow(offset);
+        content.getLocationInWindow(origin);
+        var bounds = new android.graphics.RectF(request.bounds());
+        float density = surface.getResources().getDisplayMetrics().density;
+        bounds.set(bounds.left * density, bounds.top * density,
+                bounds.right * density, bounds.bottom * density);
+        if (!bounds.intersect(0, 0, surface.getWidth(), surface.getHeight())) return;
+        var layout = new FrameLayout.LayoutParams(
+                Math.max(1, Math.round(bounds.width())), Math.max(1, Math.round(bounds.height())));
+        layout.gravity = android.view.Gravity.TOP | android.view.Gravity.LEFT;
+        layout.leftMargin = offset[0] - origin[0] + Math.round(bounds.left);
+        layout.topMargin = offset[1] - origin[1] + Math.round(bounds.top);
+        var anchor = new View(activity);
+        mAnchor = anchor;
+        anchor.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        anchor.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b,
+                    int oldL, int oldT, int oldR, int oldB) {
+                v.removeOnLayoutChangeListener(this);
+                if (mAnchor != v || mRequest != request || !isCurrent(request)) return;
+                var popup = new AutofillPopup(activity, v, LocalPageAutofillManager.this);
+                mPopup = popup;
+                popup.setFocusable(false);
+                var items = new AutofillPopup.AutofillDropdownItem[suggestions.size()];
+                for (int i = 0; i < items.length; ++i) {
+                    var item = suggestions.get(i);
+                    items[i] = new AutofillPopup.AutofillDropdownItem(
+                            org.chromium.build.NullUtil.assumeNonNull(item.getLabel()), item.getSublabel());
+                }
+                popup.filterAndShow(items, surface.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
+            }
+        });
+        content.addView(anchor, layout);
     }
 
     private static AutofillSuggestion suggestion(String label, String details, int icon,
@@ -322,6 +380,12 @@ public final class LocalPageAutofillManager implements PageAutofillDelegate, Aut
         mComponent = null;
         mRequest = null;
         mChoices = List.of();
+        var popup = mPopup;
+        mPopup = null;
+        if (popup != null) popup.dismiss();
+        var anchor = mAnchor;
+        mAnchor = null;
+        if (anchor != null && anchor.getParent() instanceof ViewGroup parent) parent.removeView(anchor);
         if (component != null) {
             component.setSuggestions(List.of(), this);
             component.hide();

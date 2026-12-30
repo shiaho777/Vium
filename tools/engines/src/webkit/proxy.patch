@@ -1,0 +1,51 @@
+--- a/java/org/wpewebkit/wpeview/WebView.java
++++ b/java/org/wpewebkit/wpeview/WebView.java
+@@ -1323,2 +1323,8 @@
+ 
++    public void setNetworkProxy(String address, String bypass) {
++        WebContext context = currentContext();
++        if (context != null)
++            context.getWebKitNetworkSession().setNetworkProxy(address, bypass);
++    }
++
+     /** Sets the policy for TLS errors of the {@link WebContext} of the page, or of the view while it shows no page. */
+--- a/java/org/wpewebkit/wpe/WebKitNetworkSession.java
++++ b/java/org/wpewebkit/wpe/WebKitNetworkSession.java
+@@ -64,2 +64,8 @@
+     public void setTLSErrorsPolicy(int policy) { nativeSetTLSErrorsPolicy(mNativePtr, policy); }
++
++    public void setNetworkProxy(String address, String bypass) {
++        nativeSetNetworkProxy(mNativePtr, address, bypass);
++    }
++
++    private native void nativeSetNetworkProxy(long ptr, String address, String bypass);
+ 
+--- a/cpp/capi/WebKitNetworkSession.cpp
++++ b/cpp/capi/WebKitNetworkSession.cpp
+@@ -150,2 +150,3 @@
+             JNI::NativeMethod<jlong(jlong)>("nativeWebsiteDataManager", nativeWebsiteDataManager),
++            JNI::NativeMethod<void(jlong, jstring, jstring)>("nativeSetNetworkProxy", nativeSetNetworkProxy),
+             JNI::NativeMethod<void(jlong, jint)>("nativeSetTLSErrorsPolicy", nativeSetTLSErrorsPolicy),
+@@ -161,2 +162,22 @@
+ private:
++    static void nativeSetNetworkProxy(JNIEnv*, jobject, jlong ptr, jstring address, jstring bypass)
++    {
++        auto* session = JNI::from_jlong<WebKitNetworkSession>(ptr);
++        if (!session)
++            return;
++        if (!address) {
++            webkit_network_session_set_proxy_settings(session, WEBKIT_NETWORK_PROXY_MODE_DEFAULT, nullptr);
++            return;
++        }
++        auto uri = JNI::String(address);
++        auto exclude = JNI::String(bypass);
++        auto hosts = g_strsplit(exclude.getContent().get(), ",", -1);
++        auto* settings = webkit_network_proxy_settings_new(uri.getContent().get(), hosts);
++        g_strfreev(hosts);
++        if (settings) {
++            webkit_network_session_set_proxy_settings(session, WEBKIT_NETWORK_PROXY_MODE_CUSTOM, settings);
++            webkit_network_proxy_settings_free(settings);
++        }
++    }
++
+     static jlong nativeInit(JNIEnv*, jobject, jlong contextPtr, jboolean automationMode, jboolean ephemeral,

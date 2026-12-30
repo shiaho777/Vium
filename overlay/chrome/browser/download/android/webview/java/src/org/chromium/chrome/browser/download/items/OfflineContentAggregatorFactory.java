@@ -41,10 +41,11 @@ public class OfflineContentAggregatorFactory {
 
     public static boolean enqueueNetworkDownload(DownloadDestination destination, String url,
             String userAgent, @Nullable String mimeType, long total, @Nullable String cookies,
-            @Nullable String otrProfileId) {
+            @Nullable String otrProfileId,
+            java.io.@Nullable InputStream response) {
         return get() instanceof PlatformDownloadProvider provider
                 && provider.enqueueNetworkDownload(destination, url, userAgent, mimeType, total,
-                        cookies, otrProfileId);
+                        cookies, otrProfileId, response);
     }
 
     public static void resumePendingNetworkDownloads() {

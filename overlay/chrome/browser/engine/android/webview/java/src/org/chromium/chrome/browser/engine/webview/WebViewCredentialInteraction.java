@@ -21,6 +21,9 @@ import org.chromium.chrome.browser.engine.PageCredentialDelegate;
 
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 @NullMarked
@@ -29,7 +32,7 @@ final class WebViewCredentialInteraction {
     private static final String MESSAGE_OBJECT = "ViumCredentials";
     private static final long MAX_USER_INTERACTION_AGE_MS = 10_000;
     private static final long SUBMISSION_TIMEOUT_MS = 30_000;
-    private static final String FORM_SCRIPT = """
+    static final String FORM_SCRIPT = """
             (() => {
                 if (window !== window.top || location.protocol !== 'https:') return;
                 const channel = ViumCredentials;
@@ -47,18 +50,38 @@ final class WebViewCredentialInteraction {
                         element instanceof HTMLInputElement && !element.disabled && !element.readOnly
                         && element.getClientRects().length > 0);
                     const passwords = inputs.filter(input => input.type === 'password');
-                    if (passwords.length !== 1 || passwords[0].autocomplete === 'new-password') return null;
-                    const password = passwords[0];
+                    const hint = field => field.autocomplete.toLowerCase().trim().split(/\\s+/).pop();
+                    const current = passwords.filter(field => hint(field) === 'current-password');
+                    const password = passwords.length === 1 ? passwords[0] :
+                        current.length === 1 && passwords.every(field => field === current[0]
+                        || hint(field) === 'new-password') ? current[0] : null;
+                    if (!password || ['new-password','one-time-code'].includes(hint(password))) return null;
                     const candidates = inputs.slice(0, inputs.indexOf(password)).filter(input =>
-                        ['text', 'email', 'tel'].includes(input.type));
-                    const username = candidates.find(input => input.autocomplete === 'username')
+                        ['text', 'email', 'tel'].includes(input.type) && hint(input) !== 'one-time-code');
+                    const username = candidates.find(input => hint(input) === 'username')
                         || candidates[candidates.length - 1] || null;
-                    return {form, action: action.href, username, password};
+                    return {form, action: action.href, username, password, change:passwords.length > 1};
                 };
                 document.addEventListener('submit', event => {
                     if (!event.isTrusted || !navigator.userActivation.isActive) return;
-                    const fields = getFormFields(event.target);
-                    if (!fields || !fields.password.value) return;
+                    const form = event.target;
+                    if (!(form instanceof HTMLFormElement)) return;
+                    const fields = getFormFields(form);
+                    if (!fields) {
+                        if (form.method.toLowerCase() !== 'post' || !['','_self'].includes(form.target.toLowerCase())) return;
+                        let action;
+                        try { action = new URL(form.action,location.href); } catch (_) { return; }
+                        if (action.origin !== location.origin || action.username || action.password) return;
+                        const inputs = Array.from(form.elements).filter(field => field instanceof HTMLInputElement);
+                        if (inputs.some(field => field.type === 'password')) return;
+                        const names = inputs.filter(field => ['text','email','tel'].includes(field.type)
+                            && !field.disabled && !field.readOnly && field.getClientRects().length
+                            && field.autocomplete.toLowerCase().split(/\\s+/).includes('username'));
+                        if (names.length === 1 && names[0].value)
+                            send(JSON.stringify({type:'username',url:location.href,action:action.href,username:names[0].value}));
+                        return;
+                    }
+                    if (fields.change || !fields.password.value) return;
                     send(JSON.stringify({type:'submit', url:location.href, action:fields.action,
                         username:fields.username ? fields.username.value : '', password:fields.password.value}));
                 }, true);
@@ -87,10 +110,15 @@ final class WebViewCredentialInteraction {
                         field.dispatchEvent(new Event('input', {bubbles:true}));
                         field.dispatchEvent(new Event('change', {bubbles:true}));
                     };
-                    if (fields.username && typeof response.username === 'string') {
+                    if (fields.username && fields.username.value && fields.username.value !== response.username) return;
+                    if (fields.username && !fields.username.value && typeof response.username === 'string') {
                         apply(fields.username, response.username);
                     }
-                    if (typeof response.password === 'string') apply(fields.password, response.password);
+                    const verified = getFormFields(fields.form);
+                    if (verified && verified.password === fields.password && verified.action === fields.action
+                        && verified.username === fields.username && document.activeElement === fields.password
+                        && !fields.password.value && typeof response.password === 'string')
+                        apply(fields.password, response.password);
                 });
             })();
             """;
@@ -103,6 +131,27 @@ final class WebViewCredentialInteraction {
     private long mDocumentGeneration;
     private long mSubmissionSequence;
     private @Nullable PendingSubmission mPending;
+    private String mUsername = "";
+    private String mUsernameOrigin = "";
+    private long mUsernameExpires;
+    private long mUsernameGeneration;
+
+    private void rememberUsername(String origin,String name) {
+        if (name.isBlank() || name.length() > 1024) return;
+        mUsername = name;
+        mUsernameOrigin = origin;
+        mUsernameExpires = SystemClock.elapsedRealtime() + 120000;
+        mUsernameGeneration = mDocumentGeneration;
+        mHandler.postDelayed(() -> {
+            if (SystemClock.elapsedRealtime() >= mUsernameExpires) clearUsername();
+        },120000);
+    }
+
+    private void clearUsername() {
+        mUsername = "";
+        mUsernameOrigin = "";
+        mUsernameExpires = 0;
+    }
 
     private record PendingSubmission(String sourceUrl, String actionUrl, String origin,
             PageCredentialDelegate.Login credential, long sourceGeneration, long sequence) {}
@@ -159,9 +208,15 @@ final class WebViewCredentialInteraction {
                 || !hadRecentUserInteraction() || message.getType() != WebMessageCompat.TYPE_STRING) {
             return;
         }
+        String page = view.getUrl();
+        if (page != null) accept(message.getData(), sourceOrigin,
+                () -> mSecureAndVisible.test(view) && page.equals(view.getUrl()) && page.equals(mCommittedUrl.get()),
+                reply::postMessage);
+    }
+
+    void accept(@Nullable String data, Uri sourceOrigin, BooleanSupplier current, Consumer<String> reply) {
         String currentUrl = mCommittedUrl.get();
-        String data = message.getData();
-        if (currentUrl == null || !currentUrl.equals(view.getUrl())
+        if (!current.getAsBoolean() || !isEnabled() || !hadRecentUserInteraction() || currentUrl == null
                 || data == null || data.length() > 24_576) return;
         String origin = httpsOrigin(currentUrl);
         if (origin == null || !origin.equals(httpsOrigin(sourceOrigin.toString()))) return;
@@ -171,8 +226,9 @@ final class WebViewCredentialInteraction {
             String action = request.getString("action");
             if (!currentUrl.equals(url) || !origin.equals(httpsOrigin(action))) return;
             switch (request.getString("type")) {
+                case "username" -> rememberUsername(origin,request.getString("username"));
                 case "submit" -> receiveSubmission(request, currentUrl, action, origin);
-                case "fill" -> receiveFillRequest(view, request, currentUrl, reply);
+                case "fill" -> receiveFillRequest(current, request, currentUrl, reply);
             }
         } catch (JSONException invalid) {
             return;
@@ -182,6 +238,9 @@ final class WebViewCredentialInteraction {
     private void receiveSubmission(JSONObject request, String url, String action, String origin)
             throws JSONException {
         String username = request.getString("username");
+        if (username.isEmpty() && origin.equals(mUsernameOrigin) && SystemClock.elapsedRealtime() < mUsernameExpires)
+            username = mUsername;
+        clearUsername();
         String password = request.getString("password");
         if (username.length() > 1024 || password.isEmpty() || password.length() > 4096) return;
         long sequence = ++mSubmissionSequence;
@@ -192,34 +251,39 @@ final class WebViewCredentialInteraction {
         }, SUBMISSION_TIMEOUT_MS);
     }
 
-    private boolean isCurrent(WebView view, String url, long generation) {
-        return generation == mDocumentGeneration && isEnabled() && mSecureAndVisible.test(view)
-                && url.equals(mCommittedUrl.get()) && url.equals(view.getUrl());
+    private boolean isCurrent(BooleanSupplier current, String url, long generation) {
+        return generation == mDocumentGeneration && isEnabled() && current.getAsBoolean()
+                && url.equals(mCommittedUrl.get());
     }
 
-    private void receiveFillRequest(WebView view, JSONObject request, String url,
-            JavaScriptReplyProxy reply) throws JSONException {
+    private void receiveFillRequest(BooleanSupplier current, JSONObject request, String url,
+            Consumer<String> reply) throws JSONException {
         String requestId = request.getString("requestId");
         if (requestId.isEmpty() || requestId.length() > 32) return;
         long generation = mDocumentGeneration;
         var delegate = mDelegate.get();
         if (delegate == null) return;
         delegate.onFillRequested(new PageCredentialDelegate.FillRequest(url, credential -> {
-            if (!isCurrent(view, url, generation)) return;
+            if (!isCurrent(current, url, generation)) return;
+            if (!mUsername.isEmpty() && mUsernameOrigin.equals(httpsOrigin(url))
+                    && mUsernameExpires > SystemClock.elapsedRealtime()
+                    && !mUsername.equals(credential.username())) return;
             try {
                 var response = new JSONObject();
                 response.put("requestId", requestId);
                 response.put("username", credential.username());
                 response.put("password", credential.password());
-                reply.postMessage(response.toString());
+                reply.accept(response.toString());
             } catch (JSONException | IllegalStateException ignored) {
                 return;
             }
-        }, () -> isCurrent(view, url, generation)));
+        }, () -> isCurrent(current, url, generation)));
     }
 
     void onNavigationStarted(String url) {
         mDocumentGeneration++;
+        if (!mUsernameOrigin.equals(httpsOrigin(url)) || mDocumentGeneration > mUsernameGeneration + 3)
+            clearUsername();
         if (mPending == null) return;
         if (!mPending.origin().equals(httpsOrigin(url))) {
             mPending = null;
@@ -236,23 +300,30 @@ final class WebViewCredentialInteraction {
     }
 
     void onPageFinished(WebView view, String url) {
+        onPageFinished(url, () -> mSecureAndVisible.test(view) && url.equals(view.getUrl()),
+                (script, reply) -> view.evaluateJavascript(script, reply::accept));
+    }
+
+    void onPageFinished(String url, BooleanSupplier current,
+            BiConsumer<String, Consumer<@Nullable String>> evaluate) {
         var pending = mPending;
         if (pending == null || pending.sourceGeneration() == mDocumentGeneration) return;
         mPending = null;
         long generation = mDocumentGeneration;
-        if (!pending.origin().equals(httpsOrigin(url)) || !isCurrent(view, url, generation)) return;
-        view.evaluateJavascript("!Array.from(document.querySelectorAll('input[type=password]'))"
+        if (!pending.origin().equals(httpsOrigin(url)) || !isCurrent(current, url, generation)) return;
+        evaluate.accept("!Array.from(document.querySelectorAll('input[type=password]'))"
                 + ".some(input=>!input.disabled && input.getClientRects().length>0)", result -> {
-                    if (!"true".equals(result) || !isCurrent(view, url, generation)) return;
+                    if (!"true".equals(result) || !isCurrent(current, url, generation)) return;
                     var delegate = mDelegate.get();
                     if (delegate == null) return;
                     delegate.onSubmission(new PageCredentialDelegate.Submission(pending.sourceUrl(),
                             pending.actionUrl(), pending.credential(),
-                            () -> isCurrent(view, url, generation)));
+                            () -> isCurrent(current, url, generation)));
                 });
     }
 
     void invalidate() {
+        clearUsername();
         mDocumentGeneration++;
         mPending = null;
         mLastUserInteraction = Long.MIN_VALUE;

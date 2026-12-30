@@ -2,15 +2,17 @@
 
 [简体中文](README.md) · **English**　｜　[Website](https://shiaho.sbs/en/vium/) · [User guide](docs/guide.en.md) · [Join the discussion](https://github.com/shiaho777/Vium/issues)
 
-Vium is an open-source Android browser in early development. Our goal is a powerful, modern browser **you can shape around the way you browse**.
+Vium is a highly customizable, open-source Android browser based on Chromium. **Preserving Chromium’s familiar interface, interactions and mature browser features is a long-term goal.** We’re decoupling the browser application from the rendering engine to bring that experience to Android System WebView.
 
-When you’re using one hand, you might want the controls you use most within reach of your thumb. When you’re researching a topic, you might want a dozen tabs arranged by task so you can pick up where you left off. We want you to decide how the interface, controls and tabs work together.
+You can keep Chromium’s classic layout or move frequently used buttons within reach of your thumb. You can also customize address bar gestures. For example, a swipe to the left can switch tabs or open your history.
 
-**Vium is still an early build.** On a phone, use the bottom toolbar to switch pages. Tap **Keep** to set an article aside and return to the list, then open another one to compare. You can switch back to the classic layout in Settings. [Try one-handed browsing](docs/guide.en.md#one-handed-browsing)
+**Vium is still an early build.** On a phone, use the bottom toolbar to switch pages. Tap **Keep** to set an article aside and return to the list, then open another one to compare. [Try one-handed browsing](docs/guide.en.md#one-handed-browsing)
 
 ## What works today
 
-Vium reuses Chromium’s Android interface, tab management and browser services. Android System WebView renders pages. A shared interface handles navigation, page state and website requests, so developers can change how tabs and toolbars behave independently of the rendering engine.
+The default build uses Android System WebView to render pages. Chromium’s tabs, address bar and browser services interact with WebView through a shared page interface. When you tap Back, for example, the tab uses this interface to ask WebView to return to the previous page. The browser then updates the address bar and checks whether you can go forward.
+
+We use Chromium’s original behavior as the reference when closing gaps in the WebView integration. Some capabilities depend on the WebView version installed on your device and the APIs it exposes.
 
 | Task | Current capabilities | Source |
 | --- | --- | --- |
@@ -18,7 +20,29 @@ Vium reuses Chromium’s Android interface, tab management and browser services.
 | Browse and read | Address bar navigation, long-press link menus, find in page and translation | [Page interface](overlay/chrome/browser/engine/android/java/src/org/chromium/chrome/browser/engine/PageSession.java) · [Translation](overlay/chrome/browser/language/android/java/src/org/chromium/chrome/browser/translate) |
 | Interact with sites | Site permissions, file selection, uploads and downloads | [WebView integration](overlay/chrome/browser/engine/android/webview/java/src/org/chromium/chrome/browser/engine/webview) · [Downloads](overlay/chrome/browser/download/android) |
 
-Vium is available as source code. There is no APK on GitHub Releases yet. The default build targets **ARM64 devices running Android 10 or later**. Site compatibility can vary with the WebView version installed on your device.
+The default build targets **ARM64 devices running Android 10 or later**. GitHub Releases currently hosts only the optional engine packages. Published plugins check Vium’s signing certificate. If you sign the browser with your own key, [build and sign matching plugins](tools/engines/README.md#构建和签名).
+
+## Switch browser engines
+
+The default APK uses Android System WebView. Optional renderers are separate packages. In builds with the engine store, open **Settings → Browser engine**.
+
+1. Open **Engine store**. Search for a name or a technology such as Gecko or Blink. Tap the entry to see its download size and project links.
+2. Select **Download** and confirm installation in Android. If prompted, allow Vium to install apps and return. Alternatively, choose **Import an engine** and select an intact [signed ZIP](https://github.com/shiaho777/Vium/releases/tag/engines-v1).
+3. Tap the installed engine, choose **Set as default**, and open a new regular tab. Select **Android System WebView** to switch back.
+
+**Download source** offers direct GitHub access, an accelerated mirror, and custom HTTPS directories. Automatic mode remembers a working route and retries another on failure. Partial downloads can resume on servers supporting byte ranges. The same signature checks apply to every source. The importer accepts Vium plugin archives only.
+
+The new plugins support both 4 KB and 16 KB memory pages on ARM64. **GeckoView 162**, **Chromium 158** and experimental **Servo 0.9.0** require Android 11 or later. Experimental **WPE WebKit 2.55.2.4** requires Android 12 or later.
+
+Existing tabs keep their engine. New and restored regular tabs follow site rules and the default engine setting. Incognito tabs and separate profiles use the system WebView when the selected plugin lacks the required isolation.
+
+Each engine keeps its own cookies and site data. In **Settings → Browser engine**, choose **Manage site data and cache** under Android System WebView or open an installed plugin and select that option. Available actions depend on the engine version. Uninstalling a plugin removes its data.
+
+In Servo 18, tap the cover on a [mobile Bilibili video page](https://m.bilibili.com/video/BV18h411r7Z7) to play inline when the site supplies a playable source. Desktop mode is optional. Servo supports progressive playback, byte-range seeking, HLS and MSE. Temporary ClearKey and Widevine sessions depend on the system WebView, the device and site authorization.
+
+Update the browser APK and wait for the page to finish loading before saving. Offline copies can include content loaded after sign-in, same-origin frames and images, stylesheets and fonts that the site lets the page read. A saved page may contain private information. Check it before sharing. If the speech service stalls, Read Aloud attempts to reconnect and preserves the paragraphs already synthesized.
+
+The updated browser can fill saved logins, addresses and payment methods in plugin tabs. When a site first requests the camera, microphone or location, grant access to the site and then to the engine plugin when Android prompts you. Complex forms, video calls and some page tools still vary by engine. See the [test results](tools/engines/VALIDATION.md) for details.
 
 ## Help shape Vium
 

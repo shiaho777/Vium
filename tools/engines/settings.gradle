@@ -1,0 +1,21 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+        maven { url = uri("https://maven.cefrium.com") }
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url = uri("https://maven.mozilla.org/maven2"); content { includeGroup "org.mozilla.geckoview" } }
+        maven { url = uri("https://maven.cefrium.com"); content { includeGroup "com.cefrium" } }
+    }
+}
+rootProject.name = "ViumEngines"
+if (providers.gradleProperty('engine').orNull == 'webkit') {
+    include ':wpeview'
+    project(':wpeview').projectDir = file('src/webkit/library')
+}

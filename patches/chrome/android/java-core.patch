@@ -1,8 +1,20 @@
 diff --git a/chrome/android/java/AndroidManifest.xml b/chrome/android/java/AndroidManifest.xml
-index d1682586580eac50b0143401b62a69802ad26085..87c0ba0828c11f88d6e0803ee453e5b370f1fe54 100644
+index d1682586580eac50b0143401b62a69802ad26085..c8f42bc97ac7882aac23e7080c39896cb8d306ca 100644
 --- a/chrome/android/java/AndroidManifest.xml
 +++ b/chrome/android/java/AndroidManifest.xml
-@@ -155,7 +155,9 @@ by a child template that "extends" this file.
+@@ -67,6 +67,11 @@ by a child template that "extends" this file.
+ 
+     <!--  Needed for allowing downloaded APKs to be installed. -->
+     <uses-permission-sdk-23 android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
++    {% if use_system_webview|default('false') == 'true' %}
++    <permission android:name="vium.browser.permission.ENGINE" android:protectionLevel="signature"/>
++    <uses-permission android:name="vium.browser.permission.ENGINE"/>
++    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
++    {% endif %}
+ 
+     <uses-permission android:name="android.permission.CAMERA" />
+     <uses-permission android:name="android.permission.CAPTURE_KEYBOARD" />
+@@ -155,7 +160,9 @@ by a child template that "extends" this file.
      <uses-permission-sdk-23 android:name="android.permission.HAND_TRACKING" />
      {% endif %}
  
@@ -12,7 +24,7 @@ index d1682586580eac50b0143401b62a69802ad26085..87c0ba0828c11f88d6e0803ee453e5b3
      <permission android:name="{{ manifest_package }}.permission.READ_WRITE_BOOKMARK_FOLDERS" android:protectionLevel="signatureOrSystem" />
      <permission android:name="{{ manifest_package }}.TOS_ACKED" android:protectionLevel="signatureOrSystem" />
      <!-- Only chrome can receive the messages and registration result -->
-@@ -198,7 +200,7 @@ by a child template that "extends" this file.
+@@ -198,7 +205,7 @@ by a child template that "extends" this file.
      {% block extra_keyset_definitions %}
      {% endblock %}
  
@@ -21,12 +33,15 @@ index d1682586580eac50b0143401b62a69802ad26085..87c0ba0828c11f88d6e0803ee453e5b3
        <!--
          Android 11 (R) restricts querying for installed packages. WebXR uses
          ARCore and/or GVR, and needs to be able to check their installation
-@@ -210,7 +212,31 @@ by a child template that "extends" this file.
+@@ -210,7 +217,34 @@ by a child template that "extends" this file.
          alternate mechanism.
        -->
        <queries>
 -        {% if enable_vr == "true" %}
 +        {% if use_system_webview|default('false') == 'true' %}
++          <intent>
++            <action android:name="vium.engine.BIND_V1" />
++          </intent>
 +          <intent>
 +            <action android:name="android.intent.action.TTS_SERVICE" />
 +          </intent>
@@ -54,7 +69,7 @@ index d1682586580eac50b0143401b62a69802ad26085..87c0ba0828c11f88d6e0803ee453e5b3
            <package android:name="com.google.vr.vrcore" />
          {% endif %}
        </queries>
-@@ -221,12 +247,14 @@ by a child template that "extends" this file.
+@@ -221,12 +255,14 @@ by a child template that "extends" this file.
        <application android:name="{% block application_name %}org.chromium.chrome.browser.base.SplitChromeApplication{% endblock %}"
          android:icon="@drawable/ic_launcher"
          android:roundIcon="@drawable/ic_launcher_round"
@@ -70,7 +85,7 @@ index d1682586580eac50b0143401b62a69802ad26085..87c0ba0828c11f88d6e0803ee453e5b3
          {% if backup_key is defined %}
          android:allowBackup="true"
          android:backupAgent="org.chromium.chrome.browser.backup.ChromeBackupAgent"
-@@ -238,7 +266,9 @@ by a child template that "extends" this file.
+@@ -238,7 +274,9 @@ by a child template that "extends" this file.
          android:networkSecurityConfig="@xml/network_security_config"
          android:appComponentFactory="org.chromium.chrome.browser.base.SplitCompatAppComponentFactory"
          android:enableOnBackInvokedCallback="true"
@@ -80,7 +95,7 @@ index d1682586580eac50b0143401b62a69802ad26085..87c0ba0828c11f88d6e0803ee453e5b3
          {% block extra_application_attributes %}{% endblock %}>
  
          {% if channel in ['canary', 'dev', 'default'] %}
-@@ -1165,6 +1195,7 @@ by a child template that "extends" this file.
+@@ -1165,6 +1203,7 @@ by a child template that "extends" this file.
          <service android:name="org.chromium.chrome.browser.incognito.IncognitoNotificationService"
              android:exported="false"/>
  
@@ -88,7 +103,7 @@ index d1682586580eac50b0143401b62a69802ad26085..87c0ba0828c11f88d6e0803ee453e5b3
          <!-- Service used by payment apps to notify the browser about changes in user selected
               payment method, shipping address, or shipping option. -->
          <service
-@@ -1175,6 +1206,7 @@ by a child template that "extends" this file.
+@@ -1175,6 +1214,7 @@ by a child template that "extends" this file.
                <action android:name="org.chromium.intent.action.UPDATE_PAYMENT_DETAILS" />
              </intent-filter>
          </service>
@@ -96,7 +111,7 @@ index d1682586580eac50b0143401b62a69802ad26085..87c0ba0828c11f88d6e0803ee453e5b3
  
          <receiver android:name="org.chromium.chrome.browser.data_sharing.DataSharingNotificationManager$Receiver"
              android:exported="false" />
-@@ -1244,10 +1276,18 @@ by a child template that "extends" this file.
+@@ -1244,10 +1284,18 @@ by a child template that "extends" this file.
          <receiver android:name="org.chromium.chrome.browser.sharing.sms_fetcher.SmsFetcherMessageHandler$NotificationReceiver"
              android:exported="false"/>
  
@@ -115,7 +130,7 @@ index d1682586580eac50b0143401b62a69802ad26085..87c0ba0828c11f88d6e0803ee453e5b3
  
          <service android:name="org.chromium.chrome.browser.media.MediaCaptureNotificationService"
              {% if enable_screen_capture == "true" %}
-@@ -1351,6 +1391,7 @@ by a child template that "extends" this file.
+@@ -1351,6 +1399,7 @@ by a child template that "extends" this file.
        {{ application_definitions() }}
        {% endif %}
  
@@ -123,7 +138,7 @@ index d1682586580eac50b0143401b62a69802ad26085..87c0ba0828c11f88d6e0803ee453e5b3
        <!-- The following service entries exist in order to allow us to
             start more than one sandboxed process. -->
  
-@@ -1407,6 +1448,7 @@ by a child template that "extends" this file.
+@@ -1407,6 +1456,7 @@ by a child template that "extends" this file.
            android:exported="false" />
        {% endfor %}
  
@@ -131,7 +146,7 @@ index d1682586580eac50b0143401b62a69802ad26085..87c0ba0828c11f88d6e0803ee453e5b3
        <meta-data android:name="android.allow_multiple_resumed_activities" android:value="true" />
  
        <!-- Samsung MultiWindow Support -->
-@@ -1472,6 +1514,12 @@ by a child template that "extends" this file.
+@@ -1472,6 +1522,12 @@ by a child template that "extends" this file.
                android:resource="@xml/file_paths" />
        </provider>
  

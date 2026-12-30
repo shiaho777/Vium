@@ -257,6 +257,7 @@ public final class InterceptNavigationDelegateTabHelper implements TabObserver, 
 
     @Override
     public void onContentChanged(Tab tab) {
+        mTab.getPageSession().setExternalNavigationInterceptor(this::shouldOverrideUrlLoading);
         mTrackingNavigation = false;
         invalidateDecision();
     }

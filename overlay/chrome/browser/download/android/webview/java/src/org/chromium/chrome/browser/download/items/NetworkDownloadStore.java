@@ -216,10 +216,20 @@ final class NetworkDownloadStore {
 
     boolean enqueue(File directory, String name, String url, String userAgent,
             @Nullable String mimeType, long size, @Nullable String cookies, @Nullable String otrProfileId) {
+        return enqueue(directory, name, url, userAgent, mimeType, size, cookies, otrProfileId, null);
+    }
+
+    boolean enqueue(File directory, String name, String url, String userAgent,
+            @Nullable String mimeType, long size, @Nullable String cookies, @Nullable String otrProfileId,
+            java.io.@Nullable InputStream response) {
         String id = UUID.randomUUID().toString();
         var transfer = new Transfer(id, directory, name, url, userAgent,
                 mimeType == null || mimeType.isBlank() ? "application/octet-stream" : mimeType,
                 size, cookies, otrProfileId, System.currentTimeMillis());
+        if (response != null) {
+            transfer.mResponse = response;
+            transfer.mPersistent = false;
+        }
         mTransfers.put(id, transfer);
         transfer.resume();
         changed();
@@ -337,7 +347,8 @@ final class NetworkDownloadStore {
         private final File mFile;
         private final long mCreated;
         private final @Nullable String mOtrProfileId;
-        private final boolean mPersistent;
+        private boolean mPersistent;
+        private java.io.@Nullable InputStream mResponse;
         private @Nullable String mCookies;
         private @Nullable String mValidator;
         private @Nullable String mResponseUrl;
@@ -417,6 +428,7 @@ final class NetworkDownloadStore {
         synchronized void cancel() {
             mState = OfflineItemState.CANCELLED;
             mGeneration++;
+            closeResponse();
             mCookies = null;
             if (mConnection != null) mConnection.disconnect();
             mTransfers.remove(mId, this);
@@ -459,15 +471,50 @@ final class NetworkDownloadStore {
             mWorkers.execute(() -> run(generation));
         }
 
+        private void closeResponse() {
+            if (mResponse == null) return;
+            try { mResponse.close(); } catch (IOException ignored) {}
+        }
+
+        private void consumeResponse(java.io.InputStream input, int generation) throws IOException {
+            try (var output = new java.io.RandomAccessFile(mFile, "rw")) {
+                output.seek(mReceived);
+                byte[] block = new byte[65536];
+                while (current(generation)) {
+                    int length = input.read(block);
+                    if (length < 0) {
+                        synchronized (this) {
+                            if (mSize >= 0 && mReceived != mSize)
+                                throw new TransferFailure(FailState.SERVER_BAD_CONTENT, false);
+                            mSize = mReceived;
+                        }
+                        output.getFD().sync();
+                        input.close();
+                        return;
+                    }
+                    if (mSize >= 0 && mReceived + length > mSize)
+                        throw new TransferFailure(FailState.SERVER_BAD_CONTENT, false);
+                    output.write(block, 0, length);
+                    synchronized (this) { mReceived += length; }
+                }
+            }
+        }
+
         private void run(int generation) {
             try {
                 if (!mStaging.isDirectory() && !mStaging.mkdirs()) throw new TransferFailure(FailState.FILE_FAILED, false);
-                if (CookieHandler.getDefault() != null) throw new TransferFailure(FailState.CANNOT_DOWNLOAD, false);
-                transfer(generation);
+                var response = mResponse;
+                if (response != null) {
+                    consumeResponse(response, generation);
+                } else {
+                    if (CookieHandler.getDefault() != null) throw new TransferFailure(FailState.CANNOT_DOWNLOAD, false);
+                    transfer(generation);
+                }
                 if (current(generation)) {
                     try {
                         publish(generation);
                     } catch (IOException | RuntimeException publicationFailure) {
+                        Log.w(TAG, "Publishing received file failed (%s)", publicationFailure.getClass().getSimpleName());
                         throw new TransferFailure(FailState.FILE_FAILED, false);
                     }
                 }
@@ -475,6 +522,9 @@ final class NetworkDownloadStore {
                 synchronized (this) {
                     if (current(generation)) {
                         mState = OfflineItemState.FAILED;
+                        if (mResponse != null) Log.w(TAG, "Engine transfer failed at %d of %d bytes (%s)",
+                                mReceived, mSize, failure.getClass().getSimpleName());
+                        closeResponse();
                         if (failure instanceof TransferFailure transferFailure) {
                             mFailure = transferFailure.reason;
                             mRetryableFailure = transferFailure.retryable;
@@ -687,6 +737,7 @@ final class NetworkDownloadStore {
                 if (!mPendingPublications.edit().putString(mId, pendingRecord).commit()) throw new IOException("publication metadata");
                 try (var cursor = resolver.query(uri, new String[]{MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) {
                     if (cursor == null || !cursor.moveToFirst() || !mName.equals(cursor.getString(0))) {
+                        Log.w(TAG, "Reserved name differs from the MediaStore entry");
                         throw new IOException("filename conflict");
                     }
                 }

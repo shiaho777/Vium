@@ -81,7 +81,7 @@ def main():
     if not re.fullmatch("[a-f0-9]{40}", revision) or git(src, "rev-parse", "HEAD") != revision:
         parser.error(f"Expected Chromium revision {revision}")
     patches = sorted((ROOT / "patches").rglob("*.patch"))
-    files = sorted(p for p in OVERLAY.rglob("*") if p.is_file())
+    files = sorted(p for p in OVERLAY.rglob("*") if p.is_file() and p.name != ".DS_Store")
     if not patches or not files:
         parser.error("Incomplete Vium checkout")
     count = check_patches(src, patches, args.verify)

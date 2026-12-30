@@ -191,10 +191,11 @@ final class PlatformDownloadProvider implements OfflineContentProvider {
     }
 
     boolean enqueueNetworkDownload(DownloadDestination destination, String url, String userAgent,
-            @Nullable String mimeType, long total, @Nullable String cookies, @Nullable String otrProfileId) {
+            @Nullable String mimeType, long total, @Nullable String cookies, @Nullable String otrProfileId,
+            java.io.@Nullable InputStream response) {
         ThreadUtils.checkUiThread();
         boolean accepted = mNetworkDownloads.enqueue(destination.directory(), destination.fileName(),
-                url, userAgent, mimeType, total, cookies, otrProfileId);
+                url, userAgent, mimeType, total, cookies, otrProfileId, response);
         finishDownloadReservation(destination, null);
         refresh(null);
         return accepted;

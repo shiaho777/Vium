@@ -22,6 +22,7 @@ import org.chromium.base.Log;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.engine.PageLoadObserver;
+import org.chromium.chrome.browser.engine.PageSession;
 import org.chromium.chrome.browser.engine.PageSessionFactory;
 
 import java.nio.charset.StandardCharsets;
@@ -50,6 +51,7 @@ public final class WebViewProfileSessions {
     private final Map<@Nullable String, WebViewSitePermissions> mRegularProfiles = new HashMap<>();
     private final Map<@Nullable String, WebViewSiteData> mSiteData = new HashMap<>();
     private final Map<WebViewPageSession, Boolean> mPageSessions = new WeakHashMap<>();
+    private final Map<PluginPageSession,Boolean> mPlugins = new WeakHashMap<>();
     private boolean mBlockRegularNetwork;
     private boolean mBlockPrivateNetwork;
     private boolean mSessionCookieCleanupPending;
@@ -64,8 +66,16 @@ public final class WebViewProfileSessions {
         return sInstance;
     }
 
+    @SuppressWarnings("deprecation")
     private WebViewProfileSessions(Context applicationContext) {
         mApplicationContext = applicationContext;
+        applicationContext.registerComponentCallbacks(new android.content.ComponentCallbacks2() {
+            @Override public void onConfigurationChanged(android.content.res.Configuration configuration) {}
+            @Override public void onLowMemory() { trimPlugins(); }
+            @Override public void onTrimMemory(int level) {
+                if (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND) trimPlugins();
+            }
+        });
         if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             var store = ProfileStore.getInstance();
             for (String name : store.getAllProfileNames()) {
@@ -83,11 +93,38 @@ public final class WebViewProfileSessions {
                 offTheRecord ? profiles.mBlockPrivateNetwork : profiles.mBlockRegularNetwork);
     }
 
+    private void trimPlugins() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            new android.os.Handler(Looper.getMainLooper()).post(this::trimPlugins);
+            return;
+        }
+        for (var session : new java.util.ArrayList<>(mPlugins.keySet())) session.trimMemory();
+    }
+
+    List<PluginPageSession> regularPlugins(String id) {
+        checkMainThread();
+        var pages = new ArrayList<PluginPageSession>();
+        new HashMap<>(mPlugins).forEach((page,privateMode) -> {
+            if (!privateMode && id.equals(page.engineId())) pages.add(page);
+        });
+        return pages;
+    }
+
+    static void registerPlugin(PluginPageSession session,boolean offTheRecord) {
+        var profiles = sInstance;
+        if (profiles == null) return;
+        checkMainThread();
+        profiles.mPlugins.put(session,offTheRecord);
+        session.setNetworkBlocked(offTheRecord ? profiles.mBlockPrivateNetwork : profiles.mBlockRegularNetwork);
+    }
+
     void setNetworkRestrictions(boolean blockRegular, boolean blockPrivate) {
         checkMainThread();
         if (mBlockRegularNetwork == blockRegular && mBlockPrivateNetwork == blockPrivate) return;
         mBlockRegularNetwork = blockRegular;
         mBlockPrivateNetwork = blockPrivate;
+        new HashMap<>(mPlugins).forEach((session,privateMode) ->
+                session.setNetworkBlocked(privateMode ? blockPrivate : blockRegular));
         new HashMap<>(mPageSessions)
                 .forEach(
                         (session, offTheRecord) ->
@@ -115,6 +152,7 @@ public final class WebViewProfileSessions {
 
     @OptIn(markerClass = Profile.ExperimentalPreconnect.class)
     boolean preconnect(@Nullable String regularId, String url) {
+        if (!EngineRegistry.SYSTEM.equals(EngineRegistry.forUrl(mApplicationContext,url))) return false;
         Uri uri = parseSpeculativeUrl(url);
         if (uri == null) return false;
         var profile = speculationProfile(regularId, WebViewFeature.PRECONNECT);
@@ -137,6 +175,7 @@ public final class WebViewProfileSessions {
     @SuppressWarnings("deprecation")
     @OptIn(markerClass = Profile.ExperimentalUrlPrefetch.class)
     boolean prefetch(@Nullable String regularId, String url) {
+        if (!EngineRegistry.SYSTEM.equals(EngineRegistry.forUrl(mApplicationContext,url))) return false;
         Uri uri = parseSpeculativeUrl(url);
         if (uri == null || !"https".equals(uri.getScheme())) return false;
         var profile = speculationProfile(regularId, WebViewFeature.PROFILE_URL_PREFETCH);
@@ -178,31 +217,79 @@ public final class WebViewProfileSessions {
             @Nullable String regularId, @Nullable String offTheRecordId) {
         checkMainThread();
         if (offTheRecordId != null) {
-            var key = new PrivateProfileKey(regularId, offTheRecordId);
-            return (Context context,
-                    Consumer<@Nullable View> surfaceChanged,
-                    PageLoadObserver observer) -> {
+            return privateFactory(new PrivateProfileKey(regularId,offTheRecordId),null);
+        }
+        return regularFactory(regularId,null);
+    }
+
+    private String privateEngine(@Nullable String url) {
+        if (android.os.Build.VERSION.SDK_INT < 30) return EngineRegistry.SYSTEM;
+        String id = EngineRegistry.forUrl(mApplicationContext,url);
+        if (EngineRegistry.SYSTEM.equals(id)) return id;
+        var installed = EngineRegistry.installed(mApplicationContext,id);
+        return EngineRegistry.capabilities(installed,id).privateMode() ? id : EngineRegistry.SYSTEM;
+    }
+
+    private PageSessionFactory privateFactory(PrivateProfileKey key,@Nullable String url) {
+        return new PageSessionFactory() {
+            @Override public PageSessionFactory forUrl(@Nullable String target) {
+                return privateFactory(key,target);
+            }
+
+            @Override public boolean routesStartPage() { return true; }
+
+            @Override public @Nullable PageSessionFactory redirectFromStartPage(PageSession current,String target) {
+                String previous = current instanceof PluginPageSession plugin
+                        ? plugin.engineId() : EngineRegistry.SYSTEM;
+                return previous.equals(privateEngine(target)) ? null : forUrl(target);
+            }
+
+            @Override public PageSession create(Context context,
+                    Consumer<@Nullable View> surfaceChanged,PageLoadObserver observer) {
                 checkMainThread();
                 if (!supportsPrivateProfiles()) {
                     throw new UnsupportedOperationException(
                             "This WebView provider cannot isolate private browsing");
                 }
-                return mPrivateProfiles
-                        .computeIfAbsent(key, PrivateProfile::new)
-                        .create(context, surfaceChanged, observer);
-            };
-        }
-        String name = getRegularProfileName(regularId);
-        return (Context context,
-                Consumer<@Nullable View> surfaceChanged,
-                PageLoadObserver observer) -> {
-            checkMainThread();
-            var permissions = getRegularSitePermissions(name);
-            return new WebViewPageSession(context, name, surfaceChanged, observer, permissions);
+                return mPrivateProfiles.computeIfAbsent(key,PrivateProfile::new)
+                        .createSelected(context,surfaceChanged,observer,privateEngine(url));
+            }
         };
     }
 
-    private static @Nullable String getRegularProfileName(@Nullable String regularId) {
+    private PageSessionFactory regularFactory(@Nullable String regularId, @Nullable String url) {
+        String name = getRegularProfileName(regularId);
+        return new PageSessionFactory() {
+            @Override public PageSessionFactory forUrl(@Nullable String target) {
+                return regularFactory(regularId,target);
+            }
+
+            @Override public boolean routesStartPage() { return regularId == null; }
+
+            @Override public @Nullable PageSessionFactory redirectFromStartPage(PageSession current, String target) {
+                if (regularId != null || android.os.Build.VERSION.SDK_INT < 30) return null;
+                String previous = current instanceof PluginPageSession plugin
+                        ? plugin.engineId() : EngineRegistry.SYSTEM;
+                return previous.equals(EngineRegistry.forUrl(mApplicationContext,target)) ? null : forUrl(target);
+            }
+
+            @Override public PageSession create(Context context,
+                    Consumer<@Nullable View> surfaceChanged, PageLoadObserver observer) {
+                checkMainThread();
+                var permissions = getRegularSitePermissions(name);
+                if (android.os.Build.VERSION.SDK_INT >= 30) {
+                    String id = EngineRegistry.forUrl(context,url);
+                    if (!EngineRegistry.SYSTEM.equals(id) && (name == null ||
+                            EngineRegistry.capabilities(EngineRegistry.installed(context,id),id).isolatedProfiles())) {
+                        return new PluginPageSession(context,id,surfaceChanged,observer,permissions,name,false,() -> {},this,() -> {});
+                    }
+                }
+                return new WebViewPageSession(context,name,surfaceChanged,observer,permissions);
+            }
+        };
+    }
+
+    static @Nullable String getRegularProfileName(@Nullable String regularId) {
         return regularId == null
                 ? null
                 : REGULAR_PROFILE_PREFIX
@@ -300,6 +387,20 @@ public final class WebViewProfileSessions {
                     var result = new ArrayList<SiteDataEntry>(entries.size());
                     for (var entry : entries) {
                         result.add(new SiteDataEntry(entry.origin(), entry.knownStorageBytes()));
+                    }
+                    if (offTheRecordId == null) {
+                        var seen = new java.util.HashSet<String>();
+                        for (var entry : result) seen.add(entry.origin());
+                        var queries = new ArrayList<Consumer<Consumer<Boolean>>>();
+                        for (String id : EngineRegistry.IDS) {
+                            queries.add(next -> EngineData.query(context,id,name == null ? "" : name,origins -> {
+                                for (String origin : origins)
+                                    if (seen.add(origin)) result.add(new SiteDataEntry(origin,0));
+                                next.accept(true);
+                            }));
+                        }
+                        EngineData.runAll(queries,ignored -> callback.accept(result));
+                        return;
                     }
                     callback.accept(result);
                 });
@@ -522,9 +623,20 @@ public final class WebViewProfileSessions {
                             mName, getRegularSitePermissions(getRegularProfileName(key.regularId())));
         }
 
-        WebViewPageSession create(
+        PageSession createSelected(
                 Context context,
                 Consumer<@Nullable View> surfaceChanged,
+                PageLoadObserver observer,String id) {
+            if (!EngineRegistry.SYSTEM.equals(id)) {
+                var plugin = new PluginPageSession(context,id,surfaceChanged,observer,mPermissions,
+                        mName,true,this::release,privateFactory(mKey,null),this::markStorageUsed);
+                mSessions++;
+                return plugin;
+            }
+            return create(context,surfaceChanged,observer);
+        }
+
+        WebViewPageSession create(Context context, Consumer<@Nullable View> surfaceChanged,
                 PageLoadObserver observer) {
             WebViewPageSession session =
                     new WebViewPageSession(

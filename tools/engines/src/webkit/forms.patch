@@ -1,0 +1,106 @@
+--- a/cpp/capi/WebKitWebView.cpp
++++ b/cpp/capi/WebKitWebView.cpp
+@@ -137,4 +137,9 @@
+         if (m_backForwardListChangedId)
+             g_signal_handler_disconnect(webkit_web_view_get_back_forward_list(m_webView), m_backForwardListChangedId);
++        if (m_formHandler) {
++            auto* manager = webkit_web_view_get_user_content_manager(m_webView);
++            g_signal_handler_disconnect(manager, m_formHandler);
++            webkit_user_content_manager_unregister_script_message_handler(manager, "viumForm", "vium.forms");
++        }
+         if (m_downloadStartedId)
+             g_signal_handler_disconnect(webkit_web_view_get_network_session(m_webView), m_downloadStartedId);
+@@ -170,4 +175,5 @@
+     std::vector<gulong> m_signalIds;
+     gulong m_backForwardListChangedId {0};
++    gulong m_formHandler {0};
+     gulong m_downloadStartedId {0};
+     // The downloads that the app asked for (nativeDownloadUri) until it is told of them, once their response is known
+@@ -354,4 +360,5 @@
+         , m_onUriChanged(getMethod<void(jstring)>("onUriChanged"))
+         , m_onEstimatedLoadProgress(getMethod<void(jdouble)>("onEstimatedLoadProgress"))
++        , m_onFormMessage(getMethod<void(jstring)>("onFormMessage"))
+         , m_onTitleChanged(getMethod<void(jstring)>("onTitleChanged"))
+         , m_onHistoryChanged(getMethod<void(jstring, jboolean, jboolean, jboolean)>("onHistoryChanged"))
+@@ -459,4 +466,5 @@
+     const JNI::Method<void(jstring)> m_onUriChanged;
+     const JNI::Method<void(jdouble)> m_onEstimatedLoadProgress;
++    const JNI::Method<void(jstring)> m_onFormMessage;
+     const JNI::Method<void(jstring)> m_onTitleChanged;
+     const JNI::Method<void(jstring, jboolean, jboolean, jboolean)> m_onHistoryChanged;
+@@ -499,4 +507,5 @@
+     static void onUriChanged(GObject* obj, GParamSpec*, WebKitWebViewBridge* bridge);
+     static void onEstimatedLoadProgress(GObject* obj, GParamSpec*, WebKitWebViewBridge* bridge);
++    static void onFormMessage(WebKitUserContentManager*, JSCValue* value, WebKitWebViewBridge* bridge);
+     static void onTitleChanged(GObject* obj, GParamSpec*, WebKitWebViewBridge* bridge);
+     static void reportTitle(WebKitWebViewBridge* bridge);
+@@ -1241,4 +1250,16 @@
+ // set it or send it after its load finished, and it is reported at once. WebKit also empties the title when the web
+ // process ends, and the view keeps the title of its page until the next commit.
++void JNIWebKitWebViewCache::onFormMessage(WebKitUserContentManager*, JSCValue* value, WebKitWebViewBridge* bridge)
++{
++    if (!value || !jsc_value_is_string(value))
++        return;
++    auto* text = jsc_value_to_string(value);
++    if (text && std::strlen(text) <= 196608) {
++        auto message = JNI::String(text);
++        getJNIWebKitWebViewCache().m_onFormMessage.invoke(bridge->m_javaRef.get(), static_cast<jstring>(message));
++    }
++    g_free(text);
++}
++
+ void JNIWebKitWebViewCache::onTitleChanged(GObject*, GParamSpec*, WebKitWebViewBridge* bridge)
+ {
+@@ -2275,4 +2296,8 @@
+     bridge->m_backForwardListChangedId = g_signal_connect(
+         webkit_web_view_get_back_forward_list(webView), "changed", G_CALLBACK(onBackForwardListChanged), bridge);
++    auto* formManager = webkit_web_view_get_user_content_manager(webView);
++    if (webkit_user_content_manager_register_script_message_handler(formManager, "viumForm", "vium.forms"))
++        bridge->m_formHandler = g_signal_connect(formManager, "script-message-received::viumForm",
++            G_CALLBACK(onFormMessage), bridge);
+     bridge->m_downloadStartedId = g_signal_connect(
+         webkit_web_view_get_network_session(webView), "download-started", G_CALLBACK(onDownloadStarted), bridge);
+--- a/java/org/wpewebkit/wpe/WebKitWebView.java
++++ b/java/org/wpewebkit/wpe/WebKitWebView.java
+@@ -449,4 +449,5 @@
+         void onURLChanged(@NonNull String uri);
+         void onLoadProgress(double progress);
++        void onFormMessage(@NonNull String value);
+         void onTitleChanged(@NonNull String title);
+         /** A navigation is done. Committed when it committed a new document, not for a navigation within the page. */
+@@ -609,4 +610,11 @@
+         if (currentListener != null)
+             MainLooperDispatcher.post(() -> currentListener.onLoadProgress(progress));
++    }
++
++    @Keep
++    private void onFormMessage(String value) {
++        Listener target = listener;
++        if (target != null)
++            MainLooperDispatcher.post(() -> target.onFormMessage(value));
+     }
+ 
+--- a/java/org/wpewebkit/wpeview/WebPage.java
++++ b/java/org/wpewebkit/wpeview/WebPage.java
+@@ -234,4 +234,10 @@
+     int microphoneCaptureState = CAPTURE_STATE_NONE;
+     // Whether the app paused the camera, or the microphone, of the page.
++    private @Nullable java.util.function.Consumer<String> formListener;
++
++    public void setFormListener(@Nullable java.util.function.Consumer<String> value) {
++        formListener = value;
++    }
++
+     private boolean cameraMuted;
+     private boolean embeddedVisible;
+@@ -1297,4 +1303,10 @@
+ 
+         @Override
++        public void onFormMessage(@NonNull String value) {
++            if (!destroyed && formListener != null)
++                formListener.accept(value);
++        }
++
++        @Override
+         public void onTitleChanged(@NonNull String newTitle) {
+             title = newTitle;

@@ -273,6 +273,12 @@ public interface PageSession extends AutoCloseable {
     default void setPageContentPolicy(Predicate<String> javaScriptAllowed,
             Predicate<String> automaticPopupsAllowed) {}
 
+    default void setCredentialUiVisible(boolean visible) {}
+
+    default boolean reserveMessageSpace(android.graphics.@Nullable Rect bounds) {
+        return false;
+    }
+
     default void setCredentialDelegate(@Nullable PageCredentialDelegate delegate) {}
 
     default void setAutofillDelegate(@Nullable PageAutofillDelegate delegate) {}

@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.vium.stalltts">
+  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+  <application android:label="Vium Speech Probe">
+    <service android:name=".Stall" android:exported="true">
+      <intent-filter><action android:name="android.intent.action.TTS_SERVICE" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+      <meta-data android:name="android.speech.tts" android:resource="@xml/engine" />
+    </service>
+  </application>
+</manifest>

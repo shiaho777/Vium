@@ -1,0 +1,31 @@
+[package]
+name = "vium-servo"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+name = "viumservo"
+path = "lib.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+vium_media = { package = "servo-media-dummy", version = "=0.9.0" }
+vium_script = { package = "servo-script",version = "=0.9.0",default-features = false }
+vium_net = { package = "servo-net",version = "=0.9.0",default-features = false }
+servo = { version = "=0.9.0", default-features = false, features = ["aws-lc-rs", "bundled", "harfrust", "js_jit"] }
+jni = "0.22.4"
+raw-window-handle = "0.6"
+euclid = "0.22"
+dpi = "0.1.2"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+url = "2"
+serde_json = "1"
+android_logger = "0.15"
+log = "0.4"
+
+[profile.release]
+opt-level = 1
+debug = false
+incremental = false
+strip = "debuginfo"

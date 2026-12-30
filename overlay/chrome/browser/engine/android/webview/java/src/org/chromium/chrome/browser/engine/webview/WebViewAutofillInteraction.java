@@ -24,6 +24,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 @NullMarked
@@ -37,7 +39,7 @@ final class WebViewAutofillInteraction {
             "tel-country-code", "tel-area-code", "tel-local", "tel-local-prefix", "tel-local-suffix",
             "email", "cc-name", "cc-number", "cc-exp",
             "cc-exp-month", "cc-exp-year", "cc-csc");
-    private static final String SCRIPT = """
+    static final String SCRIPT = """
             (() => {
                 if (window !== window.top || location.protocol !== 'https:') return;
                 const channel = ViumAutofill;
@@ -111,13 +113,25 @@ final class WebViewAutofillInteraction {
                     if (!values['street-address'] && !values['address-line1']) return;
                     send(JSON.stringify({type:'address',id:'submit',url:location.href,action:first.action,values}));
                 }, true);
+                document.addEventListener('pointerdown', event => {
+                    if (event.isTrusted && active?.focused.element === event.target) active = null;
+                }, true);
                 document.addEventListener('focusin', request, true);
                 document.addEventListener('click', request, true);
                 document.addEventListener('focusout', event => {
-                    if (active && active.focused.element === event.target) {
-                        const id = active.id;
+                    if (!active || active.focused.element !== event.target) return;
+                    const pending = active;
+                    const dismiss = () => {
+                        if (active !== pending) return;
                         active = null;
-                        send(JSON.stringify({type:'dismiss',id,url:location.href}));
+                        send(JSON.stringify({type:'dismiss',id:pending.id,url:location.href}));
+                    };
+                    if (event.relatedTarget || document.activeElement !== event.target) {
+                        dismiss();
+                    } else {
+                        setTimeout(() => {
+                            if (document.activeElement !== pending.focused.element) dismiss();
+                        }, 0);
                     }
                 }, true);
                 channel.addEventListener('message', event => {
@@ -216,12 +230,19 @@ final class WebViewAutofillInteraction {
     }
 
     void onPageFinished(WebView view, String url) {
+        if (!mCurrentPage.test(view) || !url.equals(view.getUrl())) {
+            mSubmission = null;
+            return;
+        }
+        onPageFinished(url);
+    }
+
+    void onPageFinished(String url) {
         var submission = mSubmission;
         mSubmission = null;
         if (submission == null || !submission.action().equals(url)
                 || SystemClock.elapsedRealtime() - submission.timestamp() > 30_000
-                || !mCurrentPage.test(view) || !url.equals(mCommittedUrl.get())
-                || !url.equals(view.getUrl())) return;
+                || !url.equals(mCommittedUrl.get())) return;
         var delegate = mDelegate.get();
         if (delegate != null) delegate.onAddressSubmitted(submission.fields());
     }
@@ -245,19 +266,26 @@ final class WebViewAutofillInteraction {
         return WebViewPermissionRequests.httpOrigin(url, false);
     }
 
-    private boolean isCurrent(WebView view, String url, String requestId, long generation) {
-        return generation == mGeneration && requestId.equals(mActiveRequest) && mCurrentPage.test(view)
-                && url.equals(mCommittedUrl.get()) && url.equals(view.getUrl());
+    private boolean isCurrent(BooleanSupplier current, String url, String requestId, long generation) {
+        return generation == mGeneration && requestId.equals(mActiveRequest) && current.getAsBoolean()
+                && url.equals(mCommittedUrl.get());
     }
 
     @SuppressWarnings("deprecation")
     private void onMessage(WebView view, WebMessageCompat message, Uri sourceOrigin, boolean mainFrame,
             JavaScriptReplyProxy reply) {
         if (!mainFrame || !mCurrentPage.test(view) || message.getType() != WebMessageCompat.TYPE_STRING) return;
+        String page = view.getUrl();
+        if (page == null) return;
+        accept(message.getData(), sourceOrigin, view.getScale() / view.getResources().getDisplayMetrics().density,
+                () -> mCurrentPage.test(view) && page.equals(view.getUrl()) && page.equals(mCommittedUrl.get()),
+                reply::postMessage);
+    }
+
+    void accept(@Nullable String payload, Uri sourceOrigin, float scale, BooleanSupplier current, Consumer<String> reply) {
         var delegate = mDelegate.get();
         String url = mCommittedUrl.get();
-        String payload = message.getData();
-        if (delegate == null || url == null || !url.equals(view.getUrl()) || payload == null || payload.length() > 8192) return;
+        if (delegate == null || url == null || !current.getAsBoolean() || payload == null || payload.length() > 8192) return;
         String origin = secureOrigin(url);
         if (origin == null || !origin.equals(secureOrigin(sourceOrigin.toString()))) return;
         try {
@@ -297,7 +325,6 @@ final class WebViewAutofillInteraction {
             if (!fields.contains(field)) return;
             var rectangle = data.getJSONArray("rect");
             if (rectangle.length() != 4) return;
-            float scale = view.getScale() / view.getResources().getDisplayMetrics().density;
             var bounds = new RectF((float) rectangle.getDouble(0) * scale,
                     (float) rectangle.getDouble(1) * scale, (float) rectangle.getDouble(2) * scale,
                     (float) rectangle.getDouble(3) * scale);
@@ -306,7 +333,7 @@ final class WebViewAutofillInteraction {
             mActiveRequest = id;
             long generation = ++mGeneration;
             delegate.onFillRequested(new PageAutofillDelegate.FillRequest(url, field, Set.copyOf(fields), bounds, values -> {
-                if (!isCurrent(view, url, id, generation)) return;
+                if (!isCurrent(current, url, id, generation)) return;
                 try {
                     var result = new JSONObject();
                     var selected = new JSONObject();
@@ -317,12 +344,12 @@ final class WebViewAutofillInteraction {
                     }
                     result.put("id", id);
                     result.put("values", selected);
-                    reply.postMessage(result.toString());
+                    reply.accept(result.toString());
                     mActiveRequest = null;
                 } catch (JSONException | IllegalStateException unavailable) {
                     return;
                 }
-            }, () -> isCurrent(view, url, id, generation)));
+            }, () -> isCurrent(current, url, id, generation)));
         } catch (JSONException invalid) {
             return;
         }

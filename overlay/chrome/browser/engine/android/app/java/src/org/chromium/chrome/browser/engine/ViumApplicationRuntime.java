@@ -18,6 +18,7 @@ import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.build.annotations.ServiceImpl;
 import org.chromium.chrome.browser.browsing_data.LocalBrowsingData;
+import org.chromium.chrome.browser.engine.webview.EngineData;
 import org.chromium.chrome.browser.engine.webview.WebViewBrowserStartup;
 import org.chromium.chrome.browser.engine.webview.WebViewProfileSessions;
 import org.chromium.chrome.browser.history.ViumProfileHistory;
@@ -70,6 +71,18 @@ public final class ViumApplicationRuntime {
                     @Override
                     public boolean clearSiteData(@Nullable String profileId,
                             @Nullable String offTheRecordId, String host, Runnable onComplete) {
+                        if (offTheRecordId == null) {
+                            return EngineData.clearBrowsingData(applicationContext,profileId,true,false,host,
+                                    (ok,ignored) -> {
+                                        if (!ok) {
+                                            int message = applicationContext.getResources().getIdentifier(
+                                                    "vium_clear_failed","string",applicationContext.getPackageName());
+                                            if (message != 0) android.widget.Toast.makeText(
+                                                    applicationContext,message,android.widget.Toast.LENGTH_LONG).show();
+                                        }
+                                        onComplete.run();
+                                    });
+                        }
                         return WebViewProfileSessions.clearSiteData(applicationContext,
                                 profileId, offTheRecordId, host, onComplete);
                     }
@@ -77,9 +90,12 @@ public final class ViumApplicationRuntime {
                     @Override
                     public boolean clearProfileData(
                             @Nullable String profileId, @Nullable String offTheRecordId,
-                            boolean siteData, boolean cache, Runnable onComplete) {
+                            boolean siteData, boolean cache, java.util.function.BiConsumer<Boolean, Boolean> onComplete) {
+                        if (offTheRecordId == null) {
+                            return EngineData.clearBrowsingData(applicationContext,profileId,siteData,cache,null,onComplete);
+                        }
                         return WebViewProfileSessions.clearProfileData(applicationContext, profileId,
-                                offTheRecordId, siteData, cache, onComplete);
+                                offTheRecordId, siteData, cache, () -> onComplete.accept(true,true));
                     }
 
                     @Override

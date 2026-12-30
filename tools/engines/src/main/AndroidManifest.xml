@@ -1,0 +1,20 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <queries><package android:name="vium.browser"/></queries>
+    <application android:label="${engineTitle}" android:allowBackup="false" android:usesCleartextTraffic="true" android:hardwareAccelerated="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name="vium.engine.PermissionActivity" android:process="${permissionProcess}" android:permission="vium.browser.permission.ENGINE" android:exported="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>
+        <service android:name="vium.engine.EngineService" android:exported="true" android:permission="vium.browser.permission.ENGINE">
+            <meta-data android:name="vium.engine.isolated_profiles" android:value="${isolatedProfiles}"/>
+            <meta-data android:name="vium.engine.storage_api" android:value="2"/>
+            <intent-filter><action android:name="vium.engine.BIND_V1"/></intent-filter>
+        </service>
+    </application>
+</manifest>

@@ -2,15 +2,17 @@
 
 **简体中文** · [English](README.en.md)　｜　[官网](https://shiaho.sbs/vium/) · [使用指南](docs/guide.md) · [参与讨论](https://github.com/shiaho777/Vium/issues)
 
-Vium 的目标是做一款现代、强大、支持**深度定制**的开源 Android 浏览器。
+Vium 是一款基于 Chromium、支持深度定制的开源 Android 浏览器。**保留 Chromium 的界面风格、操作习惯和成熟功能，是 Vium 的长期目标。** 我们将浏览器应用层与渲染内核解耦，让这套熟悉的浏览体验也能在 Android System WebView 上延续。
 
-单手浏览时，你可能希望把常用按钮放在拇指够得到的位置。查资料时，你可能更想把十几个标签页按任务排好，随时切回上次读到的地方。我们希望把这些选择交给你，从界面布局到操作方式，都能按自己的习惯来。
+你可以沿用 Chromium 的经典布局，也可以把常用按钮移到拇指够得到的位置，给地址栏滑动手势分配常用操作。比如，左滑可以切换标签页，也可以直接打开历史记录。
 
-**目前是基础版。** 手机上可以用底栏切换页面。读到想保留的内容，点「留页返回」就能回到刚才的列表，再打开另一篇对照阅读。随时可在设置里切回经典布局。[试试这套操作](docs/guide.md#单手浏览)
+**目前是基础版。** 手机上可以用底栏切换页面。读到想保留的内容，点「留页返回」就能回到刚才的列表，再打开另一篇对照阅读。[试试这套操作](docs/guide.md#单手浏览)
 
 ## 基础版做到了什么
 
-Vium 复用 Chromium 的 Android 界面、标签页管理和浏览器服务，由 Android System WebView 渲染网页。浏览器通过统一的页面接口控制导航、接收页面状态和处理网站请求。这样，开发者可以单独改进标签页和工具栏的交互，不必同时改动渲染引擎。
+默认构建使用 Android System WebView 渲染网页。Chromium 的标签页、地址栏和浏览器服务通过统一的页面接口与 WebView 协作。比如，你在网页上点「后退」时，标签页会通过这个接口让 WebView 返回上一页。浏览器随后更新地址栏，并判断能否前进。
+
+完善内核适配时，我们以 Chromium 原有的操作和结果为参照，逐项补齐功能。部分能力受设备上的 WebView 版本和公开接口限制。
 
 | 日常操作 | 已接入的能力 | 对应源码 |
 | --- | --- | --- |
@@ -18,7 +20,29 @@ Vium 复用 Chromium 的 Android 界面、标签页管理和浏览器服务，�
 | 阅读与浏览 | 地址栏导航、长按链接菜单、页内查找、页面翻译 | [页面接口](overlay/chrome/browser/engine/android/java/src/org/chromium/chrome/browser/engine/PageSession.java) · [翻译](overlay/chrome/browser/language/android/java/src/org/chromium/chrome/browser/translate) |
 | 与网站交互 | 网站权限、文件选择、上传和下载 | [WebView 适配](overlay/chrome/browser/engine/android/webview/java/src/org/chromium/chrome/browser/engine/webview) · [下载](overlay/chrome/browser/download/android) |
 
-当前提供源码，尚未在 GitHub 发布 APK。默认构建面向 **Android 10 及以上的 ARM64 设备**。网页兼容性会受到设备上 WebView 版本的影响。
+默认构建面向 **Android 10 及以上的 ARM64 设备**。GitHub 目前只发布独立内核包。公开插件会核对 Vium 主程序的签名。使用自己的密钥构建浏览器时，请[配套构建并签名插件](tools/engines/README.md#构建和签名)。
+
+## 更换浏览器内核
+
+默认 APK 使用 Android System WebView，不内置独立网页内核。使用带内核商店的版本时，可以在 **设置 → 浏览器内核** 管理插件。
+
+1. 打开 **内核商店**，按内核或技术名称搜索，例如 Gecko、Blink。点按内核可查看大小和项目主页。
+2. 选择 **下载**。若系统提示，允许 Vium 安装应用，返回后确认安装。已有[内核 ZIP](https://github.com/shiaho777/Vium/releases/tag/engines-v1) 时，也可以点 **从本地导入内核** 直接选择文件，无需解压。
+3. 回到 **浏览器内核**，点已安装的内核，选择 **设为默认内核**，新建普通标签页。要切回系统内核，点 **Android System WebView**。
+
+**下载源** 可选择 GitHub 直连、加速镜像或自定义 HTTPS 目录。自动模式优先沿用上次可用的线路，失败时切换。暂停的下载可继续，服务器支持范围请求时会从断点恢复。所有线路使用同一签名校验。第三方浏览器的 APK、AAR 或任意 ZIP 不能直接导入。
+
+新版插件支持 ARM64 设备的 4 KB 和 16 KB 内存页。**GeckoView 162**、**Chromium 158** 和实验性的 **Servo 0.9.0** 需要 Android 11 或更高版本。实验性的 **WPE WebKit 2.55.2.4** 需要 Android 12 或更高版本。
+
+切换后，当前标签页保留原内核。新建和恢复的普通标签页按网站规则和默认设置选择内核。无痕页和独立配置文件仅使用支持相应隔离方式的插件，否则使用系统 WebView。
+
+各内核分别保存登录状态、Cookie 和网站数据。在 **设置 → 浏览器内核** 中，点按系统内核下方的 **管理网站数据和缓存**，或点按已安装的插件后选择该项。可用操作取决于内核版本。卸载插件会删除该插件的数据。
+
+Servo 18 在 [B 站手机视频页](https://m.bilibili.com/video/BV18h411r7Z7) 上支持直接点封面播放，无需切换桌面版网站。网站需提供可播放的视频源。Servo 也支持大文件边下边播、HLS 直播和通过 MSE 播放分片。ClearKey、Widevine 临时会话取决于系统 WebView、设备和网站授权。
+
+新版 Vium 可以在外置内核中使用保存的账号、地址和付款方式。首次使用摄像头、麦克风或定位时，先向网站授权，再按系统提示向所选插件授权。复杂表单和视频会议的兼容性会随网站和设备变化。
+
+在分享面板点 **打印** 可以另存为 PDF。要离线阅读，点完整菜单顶部的下载图标，之后从 **下载内容** 打开。登录后，等正文和图片出现再保存。外置内核会一并保存已加载的动态正文、同源框架和网站允许读取的图片、样式及字体。存档可以离线阅读，无法继续执行原站操作。存档可能包含私人内容，分享前请检查。翻译、朗读、证书和视频操作见[网页工具使用说明](tools/engines/README.md#在网页上使用工具)和[各内核实测范围](tools/engines/VALIDATION.md)。
 
 ## 参与设计
 

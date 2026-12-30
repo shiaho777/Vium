@@ -1,6 +1,7 @@
 /*
 !/.gitignore
 !/.gitattributes
+!/AGENTS.md
 !/README.md
 !/README.en.md
 !/LICENSE
@@ -26,3 +27,7 @@
 .env.*
 local.properties
 google-services.json
+/tools/engines/.gradle/
+/tools/engines/.cxx/
+/tools/engines/build/
+/tools/engines/.kotlin/
